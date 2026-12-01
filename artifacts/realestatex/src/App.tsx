@@ -15,6 +15,7 @@ import { PropertyTransformer } from '@/pages/property-transformer';
 import { SalesEngine } from '@/pages/sales';
 import { ContentAutopilot } from '@/pages/content-autopilot';
 import { ControlRoom } from '@/pages/control-room';
+import { HomepageManagement } from '@/pages/homepage-management';
 import { InnovationCenter } from '@/pages/innovation-center';
 import { OpportunityEngine } from '@/pages/opportunity-engine';
 import { Landing } from '@/pages/landing';
@@ -193,6 +194,7 @@ function Router() {
     <Route path="/training-room"><ProtectedPage><TrainingRoom /></ProtectedPage></Route>
     <Route path="/sales"><AdminProtectedPage><SalesEngine /></AdminProtectedPage></Route>
     <Route path="/control-room"><AdminProtectedPage><ControlRoom /></AdminProtectedPage></Route>
+    <Route path="/control-room/homepage"><AdminProtectedPage><HomepageManagement /></AdminProtectedPage></Route>
     <Route path="/control-room/content-autopilot"><AdminProtectedPage><ContentAutopilot /></AdminProtectedPage></Route>
     <Route path="/innovation-center"><InnovationCenter /></Route>
     <Route path="/opportunity-engine"><ProtectedPage><OpportunityEngine /></ProtectedPage></Route>

@@ -100,13 +100,23 @@ export function isIndependentAccessRequest(req: Request): boolean {
   if (req.method === "POST" && [
     "/api/public/leads",
     "/api/public/traffic",
+    "/api/community/posts",
     "/api/valuations/calculate",
     "/api/rentals/overview",
     "/api/mortgages/calculate",
   ].includes(path)) return true;
+  if (req.method === "GET" && [
+    "/api/homepage/catch-of-the-day",
+    "/api/homepage/newsfeed",
+    "/api/community/posts",
+    "/api/public/manual-invoice-details",
+  ].includes(path)) return true;
   return isAdminAccessSession(req) && (
     path === "/api/account" ||
     path === "/api/admin/control-room" ||
+    path.startsWith("/api/admin/homepage/") ||
+    path.startsWith("/api/admin/community/") ||
+    path.startsWith("/api/admin/business-settings") ||
     path.startsWith("/api/sales/") ||
     path === "/api/crm/contacts" ||
     path.startsWith("/api/crm/contacts/") ||

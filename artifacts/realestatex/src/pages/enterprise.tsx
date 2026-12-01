@@ -23,6 +23,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
+import { ApiError, customFetch } from "@workspace/api-client-react";
 import {
   createCrmContact,
   createInvestor,
@@ -330,7 +331,68 @@ function DealDetail({ dealId }: { dealId: string }) {
         {matches.isLoading ? <LoadingBlock lines={3} /> : matches.isError ? <ErrorBlock onRetry={() => matches.refetch()} /> : matches.data?.length ? <div className="mt-4 grid gap-2 md:grid-cols-2">{matches.data.map((investor) => <div key={investor.investorId} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-3"><div><p className="text-sm font-bold">{investor.name}</p><p className="text-[11px] text-muted-foreground">{investor.company || "Particuliere investeerder"} · {investor.reasons.join(" · ") || "basis-match"}</p></div><span className={`mono rounded-lg px-2 py-1 text-sm font-medium ${scoreColor(investor.matchScore)}`}>{investor.matchScore}</span></div>)}</div> : <p className="mt-4 text-xs text-muted-foreground">Nog geen investeerdersprofielen beschikbaar.</p>}
       </div>
       <DealSignals dealId={dealId} />
+      <DealInquiryForm title={data.deal.title} />
     </div>
+  );
+}
+
+function DealInquiryForm({ title }: { title: string }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setPending(true);
+    setError("");
+    setSubmitted(false);
+    const message = String(form.get("message") ?? "").trim();
+    try {
+      await customFetch("/api/public/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: String(form.get("name") ?? "").trim(),
+          email: String(form.get("email") ?? "").trim(),
+          phone: String(form.get("phone") ?? "").trim(),
+          roleSegment: "investeerder",
+          interest: "Dealing Room-informatie",
+          message,
+          source: "dealing_room_inquiry",
+          sourceForm: "dealing_room_inquiry",
+          consent: form.get("consent") === "on",
+        }),
+      });
+      formElement.reset();
+      setSubmitted(true);
+    } catch (caught) {
+      setError(caught instanceof ApiError && caught.data && typeof (caught.data as { error?: unknown }).error === "string"
+        ? (caught.data as { error: string }).error
+        : "Je aanvraag kon niet worden verstuurd. Probeer het later opnieuw.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const fieldClass = "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm";
+  return (
+    <section className={cardClass} aria-labelledby="deal-inquiry-title" data-testid="section-deal-inquiry">
+      <p className="mono text-[10px] uppercase tracking-[0.16em] text-[#287b6a]">Contact</p>
+      <h4 id="deal-inquiry-title" className="display mt-2 text-xl font-bold">Vraag informatie aan over deze deal</h4>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">{title} · Je aanvraag komt als lead in het bestaande CRM.</p>
+      {submitted && <p className="mt-4 rounded-xl bg-[#eef7f2] p-3 text-xs font-semibold text-[#287b6a]" role="status">Bedankt. Je aanvraag is ontvangen; het team kan contact met je opnemen.</p>}
+      <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-semibold">Naam *<input name="name" required maxLength={200} autoComplete="name" className={fieldClass} /></label>
+        <label className="text-xs font-semibold">E-mailadres *<input name="email" required type="email" maxLength={254} autoComplete="email" className={fieldClass} /></label>
+        <label className="text-xs font-semibold">Telefoonnummer (optioneel)<input name="phone" type="tel" maxLength={40} autoComplete="tel" className={fieldClass} /></label>
+        <label className="text-xs font-semibold sm:col-span-2">Bericht *<textarea name="message" required minLength={4} maxLength={1500} rows={3} className={fieldClass} placeholder={`Ik ontvang graag meer informatie over ${title}.`} /></label>
+        <label className="flex items-start gap-2 text-[11px] leading-5 text-muted-foreground sm:col-span-2"><input name="consent" type="checkbox" required className="mt-1" /><span>Ik geef toestemming om mijn gegevens voor deze aanvraag in het CRM op te slaan.</span></label>
+        {error && <p className="text-xs font-semibold text-destructive sm:col-span-2" role="alert">{error}</p>}
+        <button type="submit" disabled={pending} className="rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground disabled:opacity-60 sm:col-span-2" data-testid="button-submit-deal-inquiry">{pending ? "Versturen…" : "Aanvraag versturen"}</button>
+      </form>
+    </section>
   );
 }
 

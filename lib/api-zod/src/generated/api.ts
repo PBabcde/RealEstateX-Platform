@@ -55,6 +55,12 @@ export const capturePublicLeadBodyDetailsMax = 6000;
 
 export const capturePublicLeadBodyPhoneMax = 40;
 
+export const capturePublicLeadBodyRoleSegmentMax = 80;
+
+export const capturePublicLeadBodySourceFormMax = 80;
+
+export const capturePublicLeadBodyMessageMax = 6000;
+
 export const capturePublicLeadBodyCompanyMax = 200;
 
 export const capturePublicLeadBodyPropertyCountMin = 0;
@@ -71,12 +77,425 @@ export const CapturePublicLeadBody = zod.object({
   "website": zod.string().optional().describe('Honeypot field; legitimate submissions leave this empty'),
   "details": zod.string().max(capturePublicLeadBodyDetailsMax).optional(),
   "phone": zod.string().max(capturePublicLeadBodyPhoneMax).optional(),
+  "roleSegment": zod.string().max(capturePublicLeadBodyRoleSegmentMax).optional(),
+  "sourceForm": zod.string().max(capturePublicLeadBodySourceFormMax).optional(),
+  "message": zod.string().max(capturePublicLeadBodyMessageMax).optional(),
   "company": zod.string().max(capturePublicLeadBodyCompanyMax).optional(),
   "propertyCount": zod.number().int().min(capturePublicLeadBodyPropertyCountMin).max(capturePublicLeadBodyPropertyCountMax).optional()
 })
 
 export const CapturePublicLeadResponse = zod.object({
   "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Read the currently active homepage property
+ */
+export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "location": zod.string(),
+  "propertyType": zod.string().nullish(),
+  "askingPrice": zod.number().nullish(),
+  "grossYieldPercent": zod.number().nullish(),
+  "energyLabel": zod.string().nullish(),
+  "detailUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()])
+
+
+/**
+ * @summary Read published homepage news and insights
+ */
+export const GetHomepageNewsfeedResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "content": zod.string(),
+  "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().nullish(),
+  "isPublished": zod.boolean(),
+  "publishedAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const GetHomepageNewsfeedResponse = zod.array(GetHomepageNewsfeedResponseItem)
+
+
+/**
+ * @summary Read visible community messages
+ */
+export const ListCommunityPostsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "authorName": zod.string(),
+  "message": zod.string(),
+  "status": zod.enum(['published', 'hidden']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListCommunityPostsResponse = zod.array(ListCommunityPostsResponseItem)
+
+
+/**
+ * @summary Publish a validated community message
+ */
+export const createCommunityPostBodyAuthorNameMin = 2;
+export const createCommunityPostBodyAuthorNameMax = 80;
+
+export const createCommunityPostBodyMessageMin = 4;
+export const createCommunityPostBodyMessageMax = 1200;
+
+
+
+export const CreateCommunityPostBody = zod.object({
+  "authorName": zod.string().min(createCommunityPostBodyAuthorNameMin).max(createCommunityPostBodyAuthorNameMax).optional(),
+  "message": zod.string().min(createCommunityPostBodyMessageMin).max(createCommunityPostBodyMessageMax)
+})
+
+export const CreateCommunityPostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "authorName": zod.string(),
+  "message": zod.string(),
+  "status": zod.enum(['published', 'hidden']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Read manually enabled invoice bank details
+ */
+export const GetPublicManualInvoiceDetailsResponse = zod.object({
+  "enabled": zod.boolean(),
+  "iban": zod.string().optional()
+})
+
+
+/**
+ * @summary List featured properties available to administrators
+ */
+export const ListAdminHomepageCatchItemsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "location": zod.string(),
+  "propertyType": zod.string().nullish(),
+  "askingPrice": zod.number().nullish(),
+  "grossYieldPercent": zod.number().nullish(),
+  "energyLabel": zod.string().nullish(),
+  "detailUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListAdminHomepageCatchItemsResponse = zod.array(ListAdminHomepageCatchItemsResponseItem)
+
+
+/**
+ * @summary Add a featured property and optionally activate it
+ */
+export const createHomepageCatchOfTheDayBodyTitleMin = 3;
+export const createHomepageCatchOfTheDayBodyTitleMax = 180;
+
+export const createHomepageCatchOfTheDayBodySummaryMin = 10;
+export const createHomepageCatchOfTheDayBodySummaryMax = 1200;
+
+export const createHomepageCatchOfTheDayBodyLocationMin = 2;
+export const createHomepageCatchOfTheDayBodyLocationMax = 160;
+
+export const createHomepageCatchOfTheDayBodyPropertyTypeMax = 100;
+
+export const createHomepageCatchOfTheDayBodyAskingPriceMin = 0;
+
+export const createHomepageCatchOfTheDayBodyGrossYieldPercentMin = 0;
+export const createHomepageCatchOfTheDayBodyGrossYieldPercentMax = 100;
+
+export const createHomepageCatchOfTheDayBodyEnergyLabelMax = 10;
+
+
+
+export const CreateHomepageCatchOfTheDayBody = zod.object({
+  "title": zod.string().min(createHomepageCatchOfTheDayBodyTitleMin).max(createHomepageCatchOfTheDayBodyTitleMax),
+  "summary": zod.string().min(createHomepageCatchOfTheDayBodySummaryMin).max(createHomepageCatchOfTheDayBodySummaryMax),
+  "location": zod.string().min(createHomepageCatchOfTheDayBodyLocationMin).max(createHomepageCatchOfTheDayBodyLocationMax),
+  "propertyType": zod.string().max(createHomepageCatchOfTheDayBodyPropertyTypeMax).optional(),
+  "askingPrice": zod.number().min(createHomepageCatchOfTheDayBodyAskingPriceMin).nullish(),
+  "grossYieldPercent": zod.number().min(createHomepageCatchOfTheDayBodyGrossYieldPercentMin).max(createHomepageCatchOfTheDayBodyGrossYieldPercentMax).nullish(),
+  "energyLabel": zod.string().max(createHomepageCatchOfTheDayBodyEnergyLabelMax).optional(),
+  "detailUrl": zod.string().url().optional(),
+  "isActive": zod.boolean().optional()
+})
+
+export const CreateHomepageCatchOfTheDayResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "location": zod.string(),
+  "propertyType": zod.string().nullish(),
+  "askingPrice": zod.number().nullish(),
+  "grossYieldPercent": zod.number().nullish(),
+  "energyLabel": zod.string().nullish(),
+  "detailUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Edit or activate/deactivate a featured property
+ */
+export const UpdateHomepageCatchOfTheDayParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const updateHomepageCatchOfTheDayBodyTitleMin = 3;
+export const updateHomepageCatchOfTheDayBodyTitleMax = 180;
+
+export const updateHomepageCatchOfTheDayBodySummaryMin = 10;
+export const updateHomepageCatchOfTheDayBodySummaryMax = 1200;
+
+export const updateHomepageCatchOfTheDayBodyLocationMin = 2;
+export const updateHomepageCatchOfTheDayBodyLocationMax = 160;
+
+export const updateHomepageCatchOfTheDayBodyPropertyTypeMax = 100;
+
+export const updateHomepageCatchOfTheDayBodyAskingPriceMin = 0;
+
+export const updateHomepageCatchOfTheDayBodyGrossYieldPercentMin = 0;
+export const updateHomepageCatchOfTheDayBodyGrossYieldPercentMax = 100;
+
+export const updateHomepageCatchOfTheDayBodyEnergyLabelMax = 10;
+
+
+
+export const UpdateHomepageCatchOfTheDayBody = zod.object({
+  "title": zod.string().min(updateHomepageCatchOfTheDayBodyTitleMin).max(updateHomepageCatchOfTheDayBodyTitleMax).optional(),
+  "summary": zod.string().min(updateHomepageCatchOfTheDayBodySummaryMin).max(updateHomepageCatchOfTheDayBodySummaryMax).optional(),
+  "location": zod.string().min(updateHomepageCatchOfTheDayBodyLocationMin).max(updateHomepageCatchOfTheDayBodyLocationMax).optional(),
+  "propertyType": zod.string().max(updateHomepageCatchOfTheDayBodyPropertyTypeMax).optional(),
+  "askingPrice": zod.number().min(updateHomepageCatchOfTheDayBodyAskingPriceMin).nullish(),
+  "grossYieldPercent": zod.number().min(updateHomepageCatchOfTheDayBodyGrossYieldPercentMin).max(updateHomepageCatchOfTheDayBodyGrossYieldPercentMax).nullish(),
+  "energyLabel": zod.string().max(updateHomepageCatchOfTheDayBodyEnergyLabelMax).optional(),
+  "detailUrl": zod.string().url().optional(),
+  "isActive": zod.boolean().optional()
+})
+
+export const UpdateHomepageCatchOfTheDayResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "location": zod.string(),
+  "propertyType": zod.string().nullish(),
+  "askingPrice": zod.number().nullish(),
+  "grossYieldPercent": zod.number().nullish(),
+  "energyLabel": zod.string().nullish(),
+  "detailUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Remove a featured property
+ */
+export const DeleteHomepageCatchOfTheDayParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const DeleteHomepageCatchOfTheDayResponse = zod.void()
+
+
+/**
+ * @summary List draft and published homepage posts
+ */
+export const ListAdminHomepageNewsfeedResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "content": zod.string(),
+  "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().nullish(),
+  "isPublished": zod.boolean(),
+  "publishedAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListAdminHomepageNewsfeedResponse = zod.array(ListAdminHomepageNewsfeedResponseItem)
+
+
+/**
+ * @summary Create a homepage news post
+ */
+export const createHomepageNewsfeedPostBodyTitleMin = 3;
+export const createHomepageNewsfeedPostBodyTitleMax = 180;
+
+export const createHomepageNewsfeedPostBodySummaryMin = 10;
+export const createHomepageNewsfeedPostBodySummaryMax = 1200;
+
+export const createHomepageNewsfeedPostBodyContentMin = 10;
+export const createHomepageNewsfeedPostBodyContentMax = 12000;
+
+export const createHomepageNewsfeedPostBodySourceLabelMax = 120;
+
+
+
+export const CreateHomepageNewsfeedPostBody = zod.object({
+  "title": zod.string().min(createHomepageNewsfeedPostBodyTitleMin).max(createHomepageNewsfeedPostBodyTitleMax),
+  "summary": zod.string().min(createHomepageNewsfeedPostBodySummaryMin).max(createHomepageNewsfeedPostBodySummaryMax),
+  "content": zod.string().min(createHomepageNewsfeedPostBodyContentMin).max(createHomepageNewsfeedPostBodyContentMax),
+  "sourceLabel": zod.string().max(createHomepageNewsfeedPostBodySourceLabelMax).optional(),
+  "sourceUrl": zod.string().url().optional(),
+  "isPublished": zod.boolean().optional()
+})
+
+export const CreateHomepageNewsfeedPostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "content": zod.string(),
+  "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().nullish(),
+  "isPublished": zod.boolean(),
+  "publishedAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Edit or publish/unpublish a homepage post
+ */
+export const UpdateHomepageNewsfeedPostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const updateHomepageNewsfeedPostBodyTitleMin = 3;
+export const updateHomepageNewsfeedPostBodyTitleMax = 180;
+
+export const updateHomepageNewsfeedPostBodySummaryMin = 10;
+export const updateHomepageNewsfeedPostBodySummaryMax = 1200;
+
+export const updateHomepageNewsfeedPostBodyContentMin = 10;
+export const updateHomepageNewsfeedPostBodyContentMax = 12000;
+
+export const updateHomepageNewsfeedPostBodySourceLabelMax = 120;
+
+
+
+export const UpdateHomepageNewsfeedPostBody = zod.object({
+  "title": zod.string().min(updateHomepageNewsfeedPostBodyTitleMin).max(updateHomepageNewsfeedPostBodyTitleMax).optional(),
+  "summary": zod.string().min(updateHomepageNewsfeedPostBodySummaryMin).max(updateHomepageNewsfeedPostBodySummaryMax).optional(),
+  "content": zod.string().min(updateHomepageNewsfeedPostBodyContentMin).max(updateHomepageNewsfeedPostBodyContentMax).optional(),
+  "sourceLabel": zod.string().max(updateHomepageNewsfeedPostBodySourceLabelMax).nullish(),
+  "sourceUrl": zod.string().url().nullish(),
+  "isPublished": zod.boolean().optional()
+})
+
+export const UpdateHomepageNewsfeedPostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "content": zod.string(),
+  "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().nullish(),
+  "isPublished": zod.boolean(),
+  "publishedAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a homepage post
+ */
+export const DeleteHomepageNewsfeedPostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const DeleteHomepageNewsfeedPostResponse = zod.void()
+
+
+/**
+ * @summary List published and hidden community posts
+ */
+export const ListAdminCommunityPostsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "authorName": zod.string(),
+  "message": zod.string(),
+  "status": zod.enum(['published', 'hidden']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListAdminCommunityPostsResponse = zod.array(ListAdminCommunityPostsResponseItem)
+
+
+/**
+ * @summary Publish or hide a community post
+ */
+export const ModerateCommunityPostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const ModerateCommunityPostBody = zod.object({
+  "status": zod.enum(['published', 'hidden'])
+})
+
+export const ModerateCommunityPostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "authorName": zod.string(),
+  "message": zod.string(),
+  "status": zod.enum(['published', 'hidden']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a community post
+ */
+export const DeleteCommunityPostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const DeleteCommunityPostResponse = zod.void()
+
+
+/**
+ * @summary Read manual invoice display settings
+ */
+export const GetBusinessSettingsResponse = zod.object({
+  "id": zod.string(),
+  "iban": zod.string().nullish(),
+  "showIbanOnManualInvoices": zod.boolean(),
+  "updatedAt": zod.coerce.date().nullish(),
+  "updatedBy": zod.string().nullish()
+})
+
+
+/**
+ * @summary Save an optional IBAN for manual invoice confirmations
+ */
+export const updateBusinessSettingsBodyIbanMax = 42;
+
+
+
+export const UpdateBusinessSettingsBody = zod.object({
+  "iban": zod.string().max(updateBusinessSettingsBodyIbanMax).optional(),
+  "showIbanOnManualInvoices": zod.boolean()
+})
+
+export const UpdateBusinessSettingsResponse = zod.object({
+  "id": zod.string(),
+  "iban": zod.string().nullish(),
+  "showIbanOnManualInvoices": zod.boolean(),
+  "updatedAt": zod.coerce.date().nullish(),
+  "updatedBy": zod.string().nullish()
 })
 
 

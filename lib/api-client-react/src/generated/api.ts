@@ -29,6 +29,8 @@ import type {
   BadGatewayResponse,
   BadRequestResponse,
   BillingReadiness,
+  BusinessSettings,
+  BusinessSettingsInput,
   ChatHistoryResponse,
   ChatMessageInput,
   ChatReplyResponse,
@@ -36,6 +38,9 @@ import type {
   ChatStartInput,
   CoInvestmentCommitmentInput,
   CoInvestmentSummary,
+  CommunityModerationInput,
+  CommunityPost,
+  CommunityPostInput,
   ControlRoomSnapshot,
   CrmActivityInput,
   CrmActivityRecord,
@@ -64,6 +69,9 @@ import type {
   GetSaasEntitlementsParams,
   GetVisitorIntentSummaryParams,
   HealthStatus,
+  HomepageCatch,
+  HomepageCatchInput,
+  HomepageCatchUpdate,
   InvestorInput,
   InvestorMatch,
   InvestorRecommendations,
@@ -74,6 +82,9 @@ import type {
   MortgageInput,
   MortgageResult,
   NeighborhoodSentimentSnapshot,
+  NewsfeedPost,
+  NewsfeedPostInput,
+  NewsfeedPostUpdate,
   NotFoundResponse,
   PaymentHoldResponse,
   Property,
@@ -87,6 +98,7 @@ import type {
   PropertyUpdate,
   PublicLeadInput,
   PublicLeadReceipt,
+  PublicManualInvoiceDetails,
   RentalInput,
   RentalResult,
   RetrievalInput,
@@ -462,6 +474,1463 @@ export const useCapturePublicLead = <TError = ErrorType<BadRequestResponse | voi
         TContext
       > => {
       return useMutation(getCapturePublicLeadMutationOptions(options));
+    }
+
+export const getGetHomepageCatchOfTheDayUrl = () => {
+
+
+
+
+  return `/api/homepage/catch-of-the-day`
+}
+
+/**
+ * @summary Read the currently active homepage property
+ */
+export const getHomepageCatchOfTheDay = async ( options?: Parameters<typeof customFetch>[1]): Promise<HomepageCatch | null> => {
+
+  return customFetch<HomepageCatch | null>(getGetHomepageCatchOfTheDayUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetHomepageCatchOfTheDayQueryKey = () => {
+    return [
+    `/api/homepage/catch-of-the-day`
+    ] as const;
+    }
+
+
+export const getGetHomepageCatchOfTheDayQueryOptions = <TData = Awaited<ReturnType<typeof getHomepageCatchOfTheDay>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getHomepageCatchOfTheDay>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetHomepageCatchOfTheDayQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getHomepageCatchOfTheDay>>> = ({ signal }) => getHomepageCatchOfTheDay({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getHomepageCatchOfTheDay>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetHomepageCatchOfTheDayQueryResult = NonNullable<Awaited<ReturnType<typeof getHomepageCatchOfTheDay>>>
+export type GetHomepageCatchOfTheDayQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read the currently active homepage property
+ */
+
+export function useGetHomepageCatchOfTheDay<TData = Awaited<ReturnType<typeof getHomepageCatchOfTheDay>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getHomepageCatchOfTheDay>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetHomepageCatchOfTheDayQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetHomepageNewsfeedUrl = () => {
+
+
+
+
+  return `/api/homepage/newsfeed`
+}
+
+/**
+ * @summary Read published homepage news and insights
+ */
+export const getHomepageNewsfeed = async ( options?: Parameters<typeof customFetch>[1]): Promise<NewsfeedPost[]> => {
+
+  return customFetch<NewsfeedPost[]>(getGetHomepageNewsfeedUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetHomepageNewsfeedQueryKey = () => {
+    return [
+    `/api/homepage/newsfeed`
+    ] as const;
+    }
+
+
+export const getGetHomepageNewsfeedQueryOptions = <TData = Awaited<ReturnType<typeof getHomepageNewsfeed>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getHomepageNewsfeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetHomepageNewsfeedQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getHomepageNewsfeed>>> = ({ signal }) => getHomepageNewsfeed({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getHomepageNewsfeed>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetHomepageNewsfeedQueryResult = NonNullable<Awaited<ReturnType<typeof getHomepageNewsfeed>>>
+export type GetHomepageNewsfeedQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read published homepage news and insights
+ */
+
+export function useGetHomepageNewsfeed<TData = Awaited<ReturnType<typeof getHomepageNewsfeed>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getHomepageNewsfeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetHomepageNewsfeedQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListCommunityPostsUrl = () => {
+
+
+
+
+  return `/api/community/posts`
+}
+
+/**
+ * @summary Read visible community messages
+ */
+export const listCommunityPosts = async ( options?: Parameters<typeof customFetch>[1]): Promise<CommunityPost[]> => {
+
+  return customFetch<CommunityPost[]>(getListCommunityPostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCommunityPostsQueryKey = () => {
+    return [
+    `/api/community/posts`
+    ] as const;
+    }
+
+
+export const getListCommunityPostsQueryOptions = <TData = Awaited<ReturnType<typeof listCommunityPosts>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCommunityPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCommunityPostsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCommunityPosts>>> = ({ signal }) => listCommunityPosts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCommunityPosts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCommunityPostsQueryResult = NonNullable<Awaited<ReturnType<typeof listCommunityPosts>>>
+export type ListCommunityPostsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Read visible community messages
+ */
+
+export function useListCommunityPosts<TData = Awaited<ReturnType<typeof listCommunityPosts>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCommunityPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCommunityPostsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateCommunityPostUrl = () => {
+
+
+
+
+  return `/api/community/posts`
+}
+
+/**
+ * @summary Publish a validated community message
+ */
+export const createCommunityPost = async (communityPostInput: CommunityPostInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityPost>(getCreateCommunityPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityPostInput)
+  }
+);}
+
+
+
+
+
+export const getCreateCommunityPostMutationKey = () => ['createCommunityPost'] as const;
+
+export const getCreateCommunityPostMutationOptions = <TError = ErrorType<BadRequestResponse | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCommunityPost>>, TError,CreateCommunityPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCommunityPost>>, TError,CreateCommunityPostMutationVariables, TContext> => {
+
+const mutationKey = getCreateCommunityPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCommunityPost>>, CreateCommunityPostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCommunityPost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCommunityPostMutationResult = NonNullable<Awaited<ReturnType<typeof createCommunityPost>>>
+    export type CreateCommunityPostMutationBody = BodyType<CommunityPostInput>
+    export type CreateCommunityPostMutationError = ErrorType<BadRequestResponse | void>
+    export type CreateCommunityPostMutationVariables = {data: BodyType<CommunityPostInput>}
+
+    /**
+ * @summary Publish a validated community message
+ */
+export const useCreateCommunityPost = <TError = ErrorType<BadRequestResponse | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCommunityPost>>, TError,CreateCommunityPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCommunityPost>>,
+        TError,
+        CreateCommunityPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCommunityPostMutationOptions(options));
+    }
+
+export const getGetPublicManualInvoiceDetailsUrl = () => {
+
+
+
+
+  return `/api/public/manual-invoice-details`
+}
+
+/**
+ * @summary Read manually enabled invoice bank details
+ */
+export const getPublicManualInvoiceDetails = async ( options?: Parameters<typeof customFetch>[1]): Promise<PublicManualInvoiceDetails> => {
+
+  return customFetch<PublicManualInvoiceDetails>(getGetPublicManualInvoiceDetailsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicManualInvoiceDetailsQueryKey = () => {
+    return [
+    `/api/public/manual-invoice-details`
+    ] as const;
+    }
+
+
+export const getGetPublicManualInvoiceDetailsQueryOptions = <TData = Awaited<ReturnType<typeof getPublicManualInvoiceDetails>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicManualInvoiceDetails>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicManualInvoiceDetailsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicManualInvoiceDetails>>> = ({ signal }) => getPublicManualInvoiceDetails({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicManualInvoiceDetails>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPublicManualInvoiceDetailsQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicManualInvoiceDetails>>>
+export type GetPublicManualInvoiceDetailsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Read manually enabled invoice bank details
+ */
+
+export function useGetPublicManualInvoiceDetails<TData = Awaited<ReturnType<typeof getPublicManualInvoiceDetails>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicManualInvoiceDetails>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPublicManualInvoiceDetailsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminHomepageCatchItemsUrl = () => {
+
+
+
+
+  return `/api/admin/homepage/catch-of-the-day`
+}
+
+/**
+ * @summary List featured properties available to administrators
+ */
+export const listAdminHomepageCatchItems = async ( options?: Parameters<typeof customFetch>[1]): Promise<HomepageCatch[]> => {
+
+  return customFetch<HomepageCatch[]>(getListAdminHomepageCatchItemsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminHomepageCatchItemsQueryKey = () => {
+    return [
+    `/api/admin/homepage/catch-of-the-day`
+    ] as const;
+    }
+
+
+export const getListAdminHomepageCatchItemsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminHomepageCatchItems>>, TError = ErrorType<ForbiddenResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminHomepageCatchItems>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminHomepageCatchItemsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminHomepageCatchItems>>> = ({ signal }) => listAdminHomepageCatchItems({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminHomepageCatchItems>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminHomepageCatchItemsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminHomepageCatchItems>>>
+export type ListAdminHomepageCatchItemsQueryError = ErrorType<ForbiddenResponse>
+
+
+/**
+ * @summary List featured properties available to administrators
+ */
+
+export function useListAdminHomepageCatchItems<TData = Awaited<ReturnType<typeof listAdminHomepageCatchItems>>, TError = ErrorType<ForbiddenResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminHomepageCatchItems>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminHomepageCatchItemsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateHomepageCatchOfTheDayUrl = () => {
+
+
+
+
+  return `/api/admin/homepage/catch-of-the-day`
+}
+
+/**
+ * @summary Add a featured property and optionally activate it
+ */
+export const createHomepageCatchOfTheDay = async (homepageCatchInput: HomepageCatchInput, options?: Parameters<typeof customFetch>[1]): Promise<HomepageCatch> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<HomepageCatch>(getCreateHomepageCatchOfTheDayUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(homepageCatchInput)
+  }
+);}
+
+
+
+
+
+export const getCreateHomepageCatchOfTheDayMutationKey = () => ['createHomepageCatchOfTheDay'] as const;
+
+export const getCreateHomepageCatchOfTheDayMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createHomepageCatchOfTheDay>>, TError,CreateHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createHomepageCatchOfTheDay>>, TError,CreateHomepageCatchOfTheDayMutationVariables, TContext> => {
+
+const mutationKey = getCreateHomepageCatchOfTheDayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createHomepageCatchOfTheDay>>, CreateHomepageCatchOfTheDayMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createHomepageCatchOfTheDay(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateHomepageCatchOfTheDayMutationResult = NonNullable<Awaited<ReturnType<typeof createHomepageCatchOfTheDay>>>
+    export type CreateHomepageCatchOfTheDayMutationBody = BodyType<HomepageCatchInput>
+    export type CreateHomepageCatchOfTheDayMutationError = ErrorType<BadRequestResponse | ForbiddenResponse>
+    export type CreateHomepageCatchOfTheDayMutationVariables = {data: BodyType<HomepageCatchInput>}
+
+    /**
+ * @summary Add a featured property and optionally activate it
+ */
+export const useCreateHomepageCatchOfTheDay = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createHomepageCatchOfTheDay>>, TError,CreateHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createHomepageCatchOfTheDay>>,
+        TError,
+        CreateHomepageCatchOfTheDayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateHomepageCatchOfTheDayMutationOptions(options));
+    }
+
+export const getUpdateHomepageCatchOfTheDayUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/homepage/catch-of-the-day/${id}`
+}
+
+/**
+ * @summary Edit or activate/deactivate a featured property
+ */
+export const updateHomepageCatchOfTheDay = async (id: string,
+    homepageCatchUpdate: HomepageCatchUpdate, options?: Parameters<typeof customFetch>[1]): Promise<HomepageCatch> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<HomepageCatch>(getUpdateHomepageCatchOfTheDayUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(homepageCatchUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateHomepageCatchOfTheDayMutationKey = () => ['updateHomepageCatchOfTheDay'] as const;
+
+export const getUpdateHomepageCatchOfTheDayMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>, TError,UpdateHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>, TError,UpdateHomepageCatchOfTheDayMutationVariables, TContext> => {
+
+const mutationKey = getUpdateHomepageCatchOfTheDayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>, UpdateHomepageCatchOfTheDayMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateHomepageCatchOfTheDay(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateHomepageCatchOfTheDayMutationResult = NonNullable<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>>
+    export type UpdateHomepageCatchOfTheDayMutationBody = BodyType<HomepageCatchUpdate>
+    export type UpdateHomepageCatchOfTheDayMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>
+    export type UpdateHomepageCatchOfTheDayMutationVariables = {id: string;data: BodyType<HomepageCatchUpdate>}
+
+    /**
+ * @summary Edit or activate/deactivate a featured property
+ */
+export const useUpdateHomepageCatchOfTheDay = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>, TError,UpdateHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>,
+        TError,
+        UpdateHomepageCatchOfTheDayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateHomepageCatchOfTheDayMutationOptions(options));
+    }
+
+export const getDeleteHomepageCatchOfTheDayUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/homepage/catch-of-the-day/${id}`
+}
+
+/**
+ * @summary Remove a featured property
+ */
+export const deleteHomepageCatchOfTheDay = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteHomepageCatchOfTheDayUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteHomepageCatchOfTheDayMutationKey = () => ['deleteHomepageCatchOfTheDay'] as const;
+
+export const getDeleteHomepageCatchOfTheDayMutationOptions = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteHomepageCatchOfTheDay>>, TError,DeleteHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteHomepageCatchOfTheDay>>, TError,DeleteHomepageCatchOfTheDayMutationVariables, TContext> => {
+
+const mutationKey = getDeleteHomepageCatchOfTheDayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteHomepageCatchOfTheDay>>, DeleteHomepageCatchOfTheDayMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteHomepageCatchOfTheDay(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteHomepageCatchOfTheDayMutationResult = NonNullable<Awaited<ReturnType<typeof deleteHomepageCatchOfTheDay>>>
+
+    export type DeleteHomepageCatchOfTheDayMutationError = ErrorType<ForbiddenResponse | NotFoundResponse>
+    export type DeleteHomepageCatchOfTheDayMutationVariables = {id: string}
+
+    /**
+ * @summary Remove a featured property
+ */
+export const useDeleteHomepageCatchOfTheDay = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteHomepageCatchOfTheDay>>, TError,DeleteHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteHomepageCatchOfTheDay>>,
+        TError,
+        DeleteHomepageCatchOfTheDayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteHomepageCatchOfTheDayMutationOptions(options));
+    }
+
+export const getListAdminHomepageNewsfeedUrl = () => {
+
+
+
+
+  return `/api/admin/homepage/newsfeed`
+}
+
+/**
+ * @summary List draft and published homepage posts
+ */
+export const listAdminHomepageNewsfeed = async ( options?: Parameters<typeof customFetch>[1]): Promise<NewsfeedPost[]> => {
+
+  return customFetch<NewsfeedPost[]>(getListAdminHomepageNewsfeedUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminHomepageNewsfeedQueryKey = () => {
+    return [
+    `/api/admin/homepage/newsfeed`
+    ] as const;
+    }
+
+
+export const getListAdminHomepageNewsfeedQueryOptions = <TData = Awaited<ReturnType<typeof listAdminHomepageNewsfeed>>, TError = ErrorType<ForbiddenResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminHomepageNewsfeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminHomepageNewsfeedQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminHomepageNewsfeed>>> = ({ signal }) => listAdminHomepageNewsfeed({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminHomepageNewsfeed>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminHomepageNewsfeedQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminHomepageNewsfeed>>>
+export type ListAdminHomepageNewsfeedQueryError = ErrorType<ForbiddenResponse>
+
+
+/**
+ * @summary List draft and published homepage posts
+ */
+
+export function useListAdminHomepageNewsfeed<TData = Awaited<ReturnType<typeof listAdminHomepageNewsfeed>>, TError = ErrorType<ForbiddenResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminHomepageNewsfeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminHomepageNewsfeedQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateHomepageNewsfeedPostUrl = () => {
+
+
+
+
+  return `/api/admin/homepage/newsfeed`
+}
+
+/**
+ * @summary Create a homepage news post
+ */
+export const createHomepageNewsfeedPost = async (newsfeedPostInput: NewsfeedPostInput, options?: Parameters<typeof customFetch>[1]): Promise<NewsfeedPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<NewsfeedPost>(getCreateHomepageNewsfeedPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(newsfeedPostInput)
+  }
+);}
+
+
+
+
+
+export const getCreateHomepageNewsfeedPostMutationKey = () => ['createHomepageNewsfeedPost'] as const;
+
+export const getCreateHomepageNewsfeedPostMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createHomepageNewsfeedPost>>, TError,CreateHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createHomepageNewsfeedPost>>, TError,CreateHomepageNewsfeedPostMutationVariables, TContext> => {
+
+const mutationKey = getCreateHomepageNewsfeedPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createHomepageNewsfeedPost>>, CreateHomepageNewsfeedPostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createHomepageNewsfeedPost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateHomepageNewsfeedPostMutationResult = NonNullable<Awaited<ReturnType<typeof createHomepageNewsfeedPost>>>
+    export type CreateHomepageNewsfeedPostMutationBody = BodyType<NewsfeedPostInput>
+    export type CreateHomepageNewsfeedPostMutationError = ErrorType<BadRequestResponse | ForbiddenResponse>
+    export type CreateHomepageNewsfeedPostMutationVariables = {data: BodyType<NewsfeedPostInput>}
+
+    /**
+ * @summary Create a homepage news post
+ */
+export const useCreateHomepageNewsfeedPost = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createHomepageNewsfeedPost>>, TError,CreateHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createHomepageNewsfeedPost>>,
+        TError,
+        CreateHomepageNewsfeedPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateHomepageNewsfeedPostMutationOptions(options));
+    }
+
+export const getUpdateHomepageNewsfeedPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/homepage/newsfeed/${id}`
+}
+
+/**
+ * @summary Edit or publish/unpublish a homepage post
+ */
+export const updateHomepageNewsfeedPost = async (id: string,
+    newsfeedPostUpdate: NewsfeedPostUpdate, options?: Parameters<typeof customFetch>[1]): Promise<NewsfeedPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<NewsfeedPost>(getUpdateHomepageNewsfeedPostUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(newsfeedPostUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateHomepageNewsfeedPostMutationKey = () => ['updateHomepageNewsfeedPost'] as const;
+
+export const getUpdateHomepageNewsfeedPostMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHomepageNewsfeedPost>>, TError,UpdateHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateHomepageNewsfeedPost>>, TError,UpdateHomepageNewsfeedPostMutationVariables, TContext> => {
+
+const mutationKey = getUpdateHomepageNewsfeedPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateHomepageNewsfeedPost>>, UpdateHomepageNewsfeedPostMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateHomepageNewsfeedPost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateHomepageNewsfeedPostMutationResult = NonNullable<Awaited<ReturnType<typeof updateHomepageNewsfeedPost>>>
+    export type UpdateHomepageNewsfeedPostMutationBody = BodyType<NewsfeedPostUpdate>
+    export type UpdateHomepageNewsfeedPostMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>
+    export type UpdateHomepageNewsfeedPostMutationVariables = {id: string;data: BodyType<NewsfeedPostUpdate>}
+
+    /**
+ * @summary Edit or publish/unpublish a homepage post
+ */
+export const useUpdateHomepageNewsfeedPost = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHomepageNewsfeedPost>>, TError,UpdateHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateHomepageNewsfeedPost>>,
+        TError,
+        UpdateHomepageNewsfeedPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateHomepageNewsfeedPostMutationOptions(options));
+    }
+
+export const getDeleteHomepageNewsfeedPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/homepage/newsfeed/${id}`
+}
+
+/**
+ * @summary Delete a homepage post
+ */
+export const deleteHomepageNewsfeedPost = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteHomepageNewsfeedPostUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteHomepageNewsfeedPostMutationKey = () => ['deleteHomepageNewsfeedPost'] as const;
+
+export const getDeleteHomepageNewsfeedPostMutationOptions = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteHomepageNewsfeedPost>>, TError,DeleteHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteHomepageNewsfeedPost>>, TError,DeleteHomepageNewsfeedPostMutationVariables, TContext> => {
+
+const mutationKey = getDeleteHomepageNewsfeedPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteHomepageNewsfeedPost>>, DeleteHomepageNewsfeedPostMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteHomepageNewsfeedPost(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteHomepageNewsfeedPostMutationResult = NonNullable<Awaited<ReturnType<typeof deleteHomepageNewsfeedPost>>>
+
+    export type DeleteHomepageNewsfeedPostMutationError = ErrorType<ForbiddenResponse | NotFoundResponse>
+    export type DeleteHomepageNewsfeedPostMutationVariables = {id: string}
+
+    /**
+ * @summary Delete a homepage post
+ */
+export const useDeleteHomepageNewsfeedPost = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteHomepageNewsfeedPost>>, TError,DeleteHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteHomepageNewsfeedPost>>,
+        TError,
+        DeleteHomepageNewsfeedPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteHomepageNewsfeedPostMutationOptions(options));
+    }
+
+export const getListAdminCommunityPostsUrl = () => {
+
+
+
+
+  return `/api/admin/community/posts`
+}
+
+/**
+ * @summary List published and hidden community posts
+ */
+export const listAdminCommunityPosts = async ( options?: Parameters<typeof customFetch>[1]): Promise<CommunityPost[]> => {
+
+  return customFetch<CommunityPost[]>(getListAdminCommunityPostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminCommunityPostsQueryKey = () => {
+    return [
+    `/api/admin/community/posts`
+    ] as const;
+    }
+
+
+export const getListAdminCommunityPostsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminCommunityPosts>>, TError = ErrorType<ForbiddenResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminCommunityPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminCommunityPostsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminCommunityPosts>>> = ({ signal }) => listAdminCommunityPosts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminCommunityPosts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminCommunityPostsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminCommunityPosts>>>
+export type ListAdminCommunityPostsQueryError = ErrorType<ForbiddenResponse>
+
+
+/**
+ * @summary List published and hidden community posts
+ */
+
+export function useListAdminCommunityPosts<TData = Awaited<ReturnType<typeof listAdminCommunityPosts>>, TError = ErrorType<ForbiddenResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminCommunityPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminCommunityPostsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getModerateCommunityPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/community/posts/${id}`
+}
+
+/**
+ * @summary Publish or hide a community post
+ */
+export const moderateCommunityPost = async (id: string,
+    communityModerationInput: CommunityModerationInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityPost> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityPost>(getModerateCommunityPostUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityModerationInput)
+  }
+);}
+
+
+
+
+
+export const getModerateCommunityPostMutationKey = () => ['moderateCommunityPost'] as const;
+
+export const getModerateCommunityPostMutationOptions = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moderateCommunityPost>>, TError,ModerateCommunityPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof moderateCommunityPost>>, TError,ModerateCommunityPostMutationVariables, TContext> => {
+
+const mutationKey = getModerateCommunityPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moderateCommunityPost>>, ModerateCommunityPostMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  moderateCommunityPost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ModerateCommunityPostMutationResult = NonNullable<Awaited<ReturnType<typeof moderateCommunityPost>>>
+    export type ModerateCommunityPostMutationBody = BodyType<CommunityModerationInput>
+    export type ModerateCommunityPostMutationError = ErrorType<ForbiddenResponse | NotFoundResponse>
+    export type ModerateCommunityPostMutationVariables = {id: string;data: BodyType<CommunityModerationInput>}
+
+    /**
+ * @summary Publish or hide a community post
+ */
+export const useModerateCommunityPost = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moderateCommunityPost>>, TError,ModerateCommunityPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof moderateCommunityPost>>,
+        TError,
+        ModerateCommunityPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getModerateCommunityPostMutationOptions(options));
+    }
+
+export const getDeleteCommunityPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/community/posts/${id}`
+}
+
+/**
+ * @summary Delete a community post
+ */
+export const deleteCommunityPost = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteCommunityPostUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteCommunityPostMutationKey = () => ['deleteCommunityPost'] as const;
+
+export const getDeleteCommunityPostMutationOptions = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCommunityPost>>, TError,DeleteCommunityPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCommunityPost>>, TError,DeleteCommunityPostMutationVariables, TContext> => {
+
+const mutationKey = getDeleteCommunityPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCommunityPost>>, DeleteCommunityPostMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteCommunityPost(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCommunityPostMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCommunityPost>>>
+
+    export type DeleteCommunityPostMutationError = ErrorType<ForbiddenResponse | NotFoundResponse>
+    export type DeleteCommunityPostMutationVariables = {id: string}
+
+    /**
+ * @summary Delete a community post
+ */
+export const useDeleteCommunityPost = <TError = ErrorType<ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCommunityPost>>, TError,DeleteCommunityPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCommunityPost>>,
+        TError,
+        DeleteCommunityPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteCommunityPostMutationOptions(options));
+    }
+
+export const getGetBusinessSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/business-settings`
+}
+
+/**
+ * @summary Read manual invoice display settings
+ */
+export const getBusinessSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<BusinessSettings> => {
+
+  return customFetch<BusinessSettings>(getGetBusinessSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBusinessSettingsQueryKey = () => {
+    return [
+    `/api/admin/business-settings`
+    ] as const;
+    }
+
+
+export const getGetBusinessSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getBusinessSettings>>, TError = ErrorType<ForbiddenResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBusinessSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBusinessSettings>>> = ({ signal }) => getBusinessSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBusinessSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBusinessSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getBusinessSettings>>>
+export type GetBusinessSettingsQueryError = ErrorType<ForbiddenResponse>
+
+
+/**
+ * @summary Read manual invoice display settings
+ */
+
+export function useGetBusinessSettings<TData = Awaited<ReturnType<typeof getBusinessSettings>>, TError = ErrorType<ForbiddenResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBusinessSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateBusinessSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/business-settings`
+}
+
+/**
+ * @summary Save an optional IBAN for manual invoice confirmations
+ */
+export const updateBusinessSettings = async (businessSettingsInput: BusinessSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<BusinessSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BusinessSettings>(getUpdateBusinessSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(businessSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateBusinessSettingsMutationKey = () => ['updateBusinessSettings'] as const;
+
+export const getUpdateBusinessSettingsMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBusinessSettings>>, TError,UpdateBusinessSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBusinessSettings>>, TError,UpdateBusinessSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBusinessSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBusinessSettings>>, UpdateBusinessSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateBusinessSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBusinessSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateBusinessSettings>>>
+    export type UpdateBusinessSettingsMutationBody = BodyType<BusinessSettingsInput>
+    export type UpdateBusinessSettingsMutationError = ErrorType<BadRequestResponse | ForbiddenResponse>
+    export type UpdateBusinessSettingsMutationVariables = {data: BodyType<BusinessSettingsInput>}
+
+    /**
+ * @summary Save an optional IBAN for manual invoice confirmations
+ */
+export const useUpdateBusinessSettings = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBusinessSettings>>, TError,UpdateBusinessSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateBusinessSettings>>,
+        TError,
+        UpdateBusinessSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBusinessSettingsMutationOptions(options));
     }
 
 export const getListEnergyXRenovationScenariosUrl = (params: ListEnergyXRenovationScenariosParams,) => {

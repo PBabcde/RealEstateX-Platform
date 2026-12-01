@@ -55,6 +55,9 @@ test("a consented lead is stored in the public tenant with a score and audit eve
     email: `${marker}@Example.com`,
     phone: "0612345678",
     company: "Testbedrijf",
+    roleSegment: "vastgoedprofessional",
+    sourceForm: "public_report_unlock",
+    message: "Ik ontvang graag meer informatie.",
     consent: true,
   });
   assert.equal(response.status, 201);
@@ -64,6 +67,9 @@ test("a consented lead is stored in the public tenant with a score and audit eve
   assert.equal(rows[0].status, "new");
   assert.equal(rows[0].consent, true);
   assert.equal(rows[0].lead_score, 70);
+  assert.equal(rows[0].role_segment, "vastgoedprofessional");
+  assert.equal(rows[0].source_form, "public_report_unlock");
+  assert.equal(rows[0].message, "Ik ontvang graag meer informatie.");
   const audit = await pool.query(
     "SELECT 1 FROM audit_events WHERE action = 'sales.lead.captured' AND entity_id = $1",
     [rows[0].id],

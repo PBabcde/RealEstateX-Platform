@@ -105,6 +105,355 @@ paths:
           description: Too many capture attempts
         "503":
           description: Registration temporarily unavailable
+  /homepage/catch-of-the-day:
+    get:
+      operationId: getHomepageCatchOfTheDay
+      tags: [enterprise]
+      summary: Read the currently active homepage property
+      responses:
+        "200":
+          description: Active featured property, or null when none is active
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: "#/components/schemas/HomepageCatch"
+                  - type: "null"
+        "503":
+          description: Homepage content temporarily unavailable
+  /homepage/newsfeed:
+    get:
+      operationId: getHomepageNewsfeed
+      tags: [enterprise]
+      summary: Read published homepage news and insights
+      responses:
+        "200":
+          description: Latest published posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NewsfeedPost"
+        "503":
+          description: Newsfeed temporarily unavailable
+  /community/posts:
+    get:
+      operationId: listCommunityPosts
+      tags: [enterprise]
+      summary: Read visible community messages
+      responses:
+        "200":
+          description: Visible posts ordered newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CommunityPost"
+    post:
+      operationId: createCommunityPost
+      tags: [enterprise]
+      summary: Publish a validated community message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityPostInput"
+      responses:
+        "201":
+          description: Community message saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityPost"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          description: Posting rate limit exceeded
+  /public/manual-invoice-details:
+    get:
+      operationId: getPublicManualInvoiceDetails
+      tags: [enterprise]
+      summary: Read manually enabled invoice bank details
+      responses:
+        "200":
+          description: Enabled IBAN details, or disabled status without account data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicManualInvoiceDetails"
+  /admin/homepage/catch-of-the-day:
+    get:
+      operationId: listAdminHomepageCatchItems
+      tags: [enterprise]
+      summary: List featured properties available to administrators
+      responses:
+        "200":
+          description: Featured properties ordered by recent changes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HomepageCatch"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createHomepageCatchOfTheDay
+      tags: [enterprise]
+      summary: Add a featured property and optionally activate it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HomepageCatchInput"
+      responses:
+        "201":
+          description: Featured property saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomepageCatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /admin/homepage/catch-of-the-day/{id}:
+    patch:
+      operationId: updateHomepageCatchOfTheDay
+      tags: [enterprise]
+      summary: Edit or activate/deactivate a featured property
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HomepageCatchUpdate"
+      responses:
+        "200":
+          description: Updated featured property
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomepageCatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteHomepageCatchOfTheDay
+      tags: [enterprise]
+      summary: Remove a featured property
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Featured property deleted
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/homepage/newsfeed:
+    get:
+      operationId: listAdminHomepageNewsfeed
+      tags: [enterprise]
+      summary: List draft and published homepage posts
+      responses:
+        "200":
+          description: Posts available to administrators
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NewsfeedPost"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createHomepageNewsfeedPost
+      tags: [enterprise]
+      summary: Create a homepage news post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewsfeedPostInput"
+      responses:
+        "201":
+          description: News post saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsfeedPost"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /admin/homepage/newsfeed/{id}:
+    patch:
+      operationId: updateHomepageNewsfeedPost
+      tags: [enterprise]
+      summary: Edit or publish/unpublish a homepage post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewsfeedPostUpdate"
+      responses:
+        "200":
+          description: Updated homepage post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsfeedPost"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteHomepageNewsfeedPost
+      tags: [enterprise]
+      summary: Delete a homepage post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Homepage post deleted
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/community/posts:
+    get:
+      operationId: listAdminCommunityPosts
+      tags: [enterprise]
+      summary: List published and hidden community posts
+      responses:
+        "200":
+          description: Community posts available to administrators
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CommunityPost"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /admin/community/posts/{id}:
+    patch:
+      operationId: moderateCommunityPost
+      tags: [enterprise]
+      summary: Publish or hide a community post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityModerationInput"
+      responses:
+        "200":
+          description: Moderation status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityPost"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteCommunityPost
+      tags: [enterprise]
+      summary: Delete a community post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Community post deleted
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/business-settings:
+    get:
+      operationId: getBusinessSettings
+      tags: [enterprise]
+      summary: Read manual invoice display settings
+      responses:
+        "200":
+          description: Current business settings for manual invoices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessSettings"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: updateBusinessSettings
+      tags: [enterprise]
+      summary: Save an optional IBAN for manual invoice confirmations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessSettingsInput"
+      responses:
+        "200":
+          description: Settings saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /energyx/renovation-scenarios:
     get:
       operationId: listEnergyXRenovationScenarios
@@ -1858,6 +2207,15 @@ components:
         phone:
           type: string
           maxLength: 40
+        roleSegment:
+          type: string
+          maxLength: 80
+        sourceForm:
+          type: string
+          maxLength: 80
+        message:
+          type: string
+          maxLength: 6000
         company:
           type: string
           maxLength: 200
@@ -1871,6 +2229,252 @@ components:
       properties:
         ok:
           type: boolean
+    HomepageCatch:
+      type: object
+      required: [id, title, summary, location, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        summary:
+          type: string
+        location:
+          type: string
+        propertyType:
+          type: [string, "null"]
+        askingPrice:
+          type: [number, "null"]
+        grossYieldPercent:
+          type: [number, "null"]
+        energyLabel:
+          type: [string, "null"]
+        detailUrl:
+          type: [string, "null"]
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    HomepageCatchInput:
+      type: object
+      required: [title, summary, location]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 180
+        summary:
+          type: string
+          minLength: 10
+          maxLength: 1200
+        location:
+          type: string
+          minLength: 2
+          maxLength: 160
+        propertyType:
+          type: string
+          maxLength: 100
+        askingPrice:
+          type: [number, "null"]
+          minimum: 0
+        grossYieldPercent:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100
+        energyLabel:
+          type: string
+          maxLength: 10
+        detailUrl:
+          type: string
+          format: uri
+        isActive:
+          type: boolean
+    HomepageCatchUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 180
+        summary:
+          type: string
+          minLength: 10
+          maxLength: 1200
+        location:
+          type: string
+          minLength: 2
+          maxLength: 160
+        propertyType:
+          type: string
+          maxLength: 100
+        askingPrice:
+          type: [number, "null"]
+          minimum: 0
+        grossYieldPercent:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100
+        energyLabel:
+          type: string
+          maxLength: 10
+        detailUrl:
+          type: string
+          format: uri
+        isActive:
+          type: boolean
+    NewsfeedPost:
+      type: object
+      required: [id, title, summary, content, isPublished, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        summary:
+          type: string
+        content:
+          type: string
+        sourceLabel:
+          type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+        isPublished:
+          type: boolean
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NewsfeedPostInput:
+      type: object
+      required: [title, summary, content]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 180
+        summary:
+          type: string
+          minLength: 10
+          maxLength: 1200
+        content:
+          type: string
+          minLength: 10
+          maxLength: 12000
+        sourceLabel:
+          type: string
+          maxLength: 120
+        sourceUrl:
+          type: string
+          format: uri
+        isPublished:
+          type: boolean
+    NewsfeedPostUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 180
+        summary:
+          type: string
+          minLength: 10
+          maxLength: 1200
+        content:
+          type: string
+          minLength: 10
+          maxLength: 12000
+        sourceLabel:
+          type: [string, "null"]
+          maxLength: 120
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+        isPublished:
+          type: boolean
+    CommunityPost:
+      type: object
+      required: [id, authorName, message, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        authorName:
+          type: string
+        message:
+          type: string
+        status:
+          type: string
+          enum: [published, hidden]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CommunityPostInput:
+      type: object
+      required: [message]
+      properties:
+        authorName:
+          type: string
+          minLength: 2
+          maxLength: 80
+        message:
+          type: string
+          minLength: 4
+          maxLength: 1200
+    CommunityModerationInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [published, hidden]
+    BusinessSettings:
+      type: object
+      required: [id, showIbanOnManualInvoices]
+      properties:
+        id:
+          type: string
+        iban:
+          type: [string, "null"]
+        showIbanOnManualInvoices:
+          type: boolean
+        updatedAt:
+          type: [string, "null"]
+          format: date-time
+        updatedBy:
+          type: [string, "null"]
+    BusinessSettingsInput:
+      type: object
+      required: [showIbanOnManualInvoices]
+      properties:
+        iban:
+          type: string
+          maxLength: 42
+        showIbanOnManualInvoices:
+          type: boolean
+    PublicManualInvoiceDetails:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        iban:
+          type: string
     ApplicationAccount:
       type: object
       required: [id, role, tenantId]

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'wouter';
 import { Calculator, Globe2, Leaf, Sparkles, TrendingUp, Zap } from 'lucide-react';
 import { LeadCaptureDialog } from '@/components/lead-capture-dialog';
+import { HomepageCatchOfTheDay, HomepageNewsAndCommunity } from '@/components/homepage-modules';
 
 const SITE_URL = 'https://realestatex.nl';
 const TITLE = 'RealEstateX — vastgoedanalyse, rendement en transformatie';
@@ -34,14 +35,16 @@ export function Landing() {
   const [leadTitle, setLeadTitle] = useState('Ontvang het volledige vastgoed- en energierapport');
   const [leadIntro, setLeadIntro] = useState('Laat je e-mailadres achter om meer informatie over RealEstateX te ontvangen.');
   const [leadInterest, setLeadInterest] = useState('Vastgoed- en energierapport');
+  const [leadMessage, setLeadMessage] = useState('');
   const opener = useRef<HTMLButtonElement>(null);
   const lastOpener = useRef<HTMLElement | null>(null);
-  const openLead = (event: MouseEvent<HTMLElement>, source: string, title: string, intro: string, interest: string) => {
+  const openLead = (event: MouseEvent<HTMLElement>, source: string, title: string, intro: string, interest: string, message = '') => {
     lastOpener.current = event.currentTarget;
     setLeadSource(source);
     setLeadTitle(title);
     setLeadIntro(intro);
     setLeadInterest(interest);
+    setLeadMessage(message);
     setLeadOpen(true);
   };
   return (
@@ -95,13 +98,9 @@ export function Landing() {
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground">Vrijwillige bijdrage? Met de Innovation Button kun je RealEstateX helpen verbeteren. Dit is vrijblijvend en verwerkt geen betaling.</p>
             <button onClick={(event) => openLead(event, 'voluntary_contribution', 'Draag vrijwillig bij aan RealEstateX', 'Laat je e-mailadres achter als je wilt meedenken of helpen. Er wordt geen betaling gevraagd.', 'Vrijwillige bijdrage')} className="mt-2 text-xs font-semibold text-[#287b6a] underline underline-offset-4" data-testid="button-innovation-contribution">Ik wil vrijwillig bijdragen</button>
           </article>
-          <article className="rounded-2xl border border-[#e4d8c2] bg-[#f7f1e6] p-5 sm:p-7" data-testid="section-catch-of-the-day-teaser">
-            <p className="mono text-[10px] uppercase tracking-[0.16em] text-[#8b704b]">Binnenkort · Catch of the Day</p>
-            <h2 className="display mt-2 text-xl font-bold">Een kans om rustig te beoordelen</h2>
-            <p className="mt-3 text-sm leading-6 text-[#76674f]">De publieke teaser is voorbereid. Er wordt nog geen object automatisch geselecteerd of als live kans aangeboden.</p>
-            <button onClick={(event) => openLead(event, 'catch_of_the_day', 'Ontvang bericht over Catch of the Day', 'We laten je weten wanneer er een openbare preview beschikbaar is.', 'Catch of the Day')} className="mt-5 rounded-xl border border-[#d8c9ad] bg-white/70 px-4 py-3 text-xs font-bold text-[#654f31] hover:bg-white" data-testid="button-catch-interest">Houd mij op de hoogte</button>
-          </article>
+          <HomepageCatchOfTheDay onInterest={(event, title) => openLead(event, 'catch_of_the_day', 'Vraag informatie aan', `Je vraagt informatie aan over: ${title}.`, 'Catch of the Day', `Graag ontvang ik meer informatie over: ${title}`)} />
         </section>
+        <HomepageNewsAndCommunity />
         <section className="mt-5 rounded-2xl border border-[#d8e3dc] bg-[#f2f6f1] p-5 sm:p-7" aria-labelledby="international-opportunities-title" data-testid="section-international-opportunities">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div><p className="mono text-[10px] uppercase tracking-[0.16em] text-[#58745f]">Try-out · demo data</p><h2 id="international-opportunities-title" className="display mt-2 text-2xl font-bold tracking-[-0.04em]">International Opportunities (Try-out — English)</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground">Three illustrative demo examples, not live offers. Each is scored on four pillars: Location, Facade/Curb Appeal, Permit Greenlight and Yield & Energy ROI. Always verify locally.</p></div>
@@ -120,14 +119,15 @@ export function Landing() {
           <button onClick={(event) => openLead(event, 'international_opportunities', 'Get notified about international opportunities', 'Leave your email to hear when verified international opportunities become available. Name and interest are optional.', 'International Opportunities')} className="mt-4 rounded-xl bg-[#315c45] px-4 py-3 text-xs font-bold text-white hover:bg-[#264b39]" data-testid="button-international-interest">Notify me about new international opportunities</button>
         </section>
         <section className="mt-5 grid gap-4 rounded-2xl border border-border bg-card p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-7" aria-labelledby="community-title" data-testid="section-community-partner">
-          <div><p className="mono text-[10px] uppercase tracking-[0.16em] text-[#287b6a]">Innovation Center</p><h2 id="community-title" className="display mt-2 text-xl font-bold">Denk mee of werk samen</h2><p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Doe mee aan de bètacommunity, of laat weten dat je als makelaar, adviseur of financier wilt samenwerken. Alleen je e-mailadres is nodig. <Link href="/innovation-center" className="font-semibold text-[#287b6a] underline underline-offset-4" data-testid="link-community-innovation-center">Bekijk het Innovation Center</Link></p></div>
+          <div><p className="mono text-[10px] uppercase tracking-[0.16em] text-[#287b6a]">Innovation Center</p><h2 id="community-title" className="display mt-2 text-xl font-bold">Blijf op de hoogte of werk samen</h2><p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Test nieuwe onderdelen, ontvang productupdates of laat weten dat je als makelaar, adviseur of financier wilt samenwerken. <Link href="/innovation-center" className="font-semibold text-[#287b6a] underline underline-offset-4" data-testid="link-community-innovation-center">Bekijk het Innovation Center</Link></p></div>
           <div className="flex flex-wrap gap-2">
             <button onClick={(event) => openLead(event, 'beta_community', 'Doe mee aan de bètacommunity', 'Test nieuwe onderdelen en geef feedback. Je e-mailadres is voldoende.', 'Bètacommunity')} className="rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground" data-testid="button-beta-community">Bètacommunity</button>
             <button onClick={(event) => openLead(event, 'partner_interest', 'Interesse in samenwerking', 'Laat je e-mailadres achter; we nemen contact op over mogelijke samenwerking.', 'Partnerschap')} className="rounded-xl border border-border px-4 py-3 text-xs font-bold hover:bg-secondary" data-testid="button-partner-interest">Partner worden</button>
+            <button onClick={(event) => openLead(event, 'newsletter_signup', 'Ontvang RealEstateX-updates', 'Laat je e-mailadres achter voor product- en marktupdates.', 'Nieuwsbrief en updates')} className="rounded-xl border border-border px-4 py-3 text-xs font-bold hover:bg-secondary" data-testid="button-newsletter-signup">Nieuwsbrief</button>
           </div>
         </section>
       </main>
-      {leadOpen && <LeadCaptureDialog source={leadSource} title={leadTitle} intro={leadIntro} defaultInterest={leadInterest} returnFocusTarget={lastOpener.current ?? opener.current} onClose={() => setLeadOpen(false)} />}
+      {leadOpen && <LeadCaptureDialog source={leadSource} title={leadTitle} intro={leadIntro} defaultInterest={leadInterest} defaultMessage={leadMessage} returnFocusTarget={lastOpener.current ?? opener.current} onClose={() => setLeadOpen(false)} />}
     </div>
   );
 }

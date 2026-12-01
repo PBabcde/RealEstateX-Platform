@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, customFetch } from '@workspace/api-client-react';
 import { X } from 'lucide-react';
 
-export function LeadCaptureDialog({ source, returnFocusTarget, onClose, title = 'Ontvang het volledige vastgoed- en energierapport', intro = 'Laat je e-mailadres achter om meer informatie over RealEstateX te ontvangen.', defaultInterest = '' }: { source: string; returnFocusTarget: HTMLElement | null; onClose: () => void; title?: string; intro?: string; defaultInterest?: string }) {
+export function LeadCaptureDialog({ source, returnFocusTarget, onClose, title = 'Ontvang het volledige vastgoed- en energierapport', intro = 'Laat je e-mailadres achter om meer informatie over RealEstateX te ontvangen.', defaultInterest = '', defaultMessage = '' }: { source: string; returnFocusTarget: HTMLElement | null; onClose: () => void; title?: string; intro?: string; defaultInterest?: string; defaultMessage?: string }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
@@ -43,10 +43,14 @@ export function LeadCaptureDialog({ source, returnFocusTarget, onClose, title = 
         body: JSON.stringify({
           name: form.get('name'),
           email: form.get('email'),
+          phone: form.get('phone'),
+          roleSegment: form.get('roleSegment'),
           interest: form.get('interest'),
+          message: form.get('message'),
           website: form.get('website'),
           consent: form.get('consent') === 'on',
           source,
+          sourceForm: source,
         }),
       });
       setDone(true);
@@ -79,7 +83,18 @@ export function LeadCaptureDialog({ source, returnFocusTarget, onClose, title = 
           <form onSubmit={submit} className="mt-5 space-y-3">
             <label className="block text-xs font-semibold">E-mailadres *<input ref={emailRef} name="email" type="email" required maxLength={254} autoComplete="email" className={field} data-testid="input-lead-email" /></label>
             <label className="block text-xs font-semibold">Naam (optioneel)<input name="name" maxLength={200} autoComplete="name" className={field} data-testid="input-lead-name" /></label>
+            <label className="block text-xs font-semibold">Telefoonnummer (optioneel)<input name="phone" type="tel" maxLength={40} autoComplete="tel" className={field} data-testid="input-lead-phone" /></label>
+            <label className="block text-xs font-semibold">Ik ben (optioneel)
+              <select name="roleSegment" defaultValue="" className={field} data-testid="select-lead-role">
+                <option value="">Selecteer een rol</option>
+                <option value="particulier">Particulier</option>
+                <option value="vastgoedprofessional">Vastgoedprofessional</option>
+                <option value="investeerder">Investeerder</option>
+                <option value="adviseur_partner">Adviseur of partner</option>
+              </select>
+            </label>
             <label className="block text-xs font-semibold">Interessegebied (optioneel)<input name="interest" defaultValue={defaultInterest} maxLength={120} className={field} data-testid="input-lead-interest" /></label>
+            <label className="block text-xs font-semibold">Bericht (optioneel)<textarea name="message" defaultValue={defaultMessage} maxLength={6000} rows={3} className={field} data-testid="textarea-lead-message" /></label>
             <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
             <label className="flex items-start gap-3 text-xs leading-5"><input name="consent" type="checkbox" required className="mt-1 h-4 w-4 accent-[#243b53]" data-testid="checkbox-lead-consent" /><span>Ik geef toestemming dat RealEstateX mijn gegevens opslaat om contact met mij op te nemen over mijn aanvraag (AVG). Je kunt deze toestemming altijd laten intrekken.</span></label>
             {error && <p className="text-xs font-semibold text-[#a4443b]" role="alert" data-testid="text-lead-error">{error}</p>}

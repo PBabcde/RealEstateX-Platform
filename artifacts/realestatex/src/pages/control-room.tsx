@@ -286,6 +286,9 @@ export function ControlRoom() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
+              <Link href="/control-room/homepage" className="inline-flex min-h-[42px] items-center rounded-xl border border-[#dce4e7] bg-white px-4 text-sm font-semibold text-[#334f61] transition-colors hover:bg-[#f3f7f6]" data-testid="link-homepage-management">
+                Homepage beheren
+              </Link>
               <div className="rounded-xl border border-[#dce4e7] bg-white px-3.5 py-2.5">
                 <p className="mono text-[9px] uppercase tracking-[0.12em] text-[#81909b]">Laatste momentopname</p>
                 <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[#334f61]" data-testid="text-generated-at">

@@ -137,12 +137,15 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
     const displayName = name ?? "Website-aanmelding";
     const phone = text(body.phone, 40);
     const company = text(body.company, 200);
+    const roleSegment = text(body.roleSegment, 80);
     const interest = text(body.interest, 120);
     const contribution = text(body.details, 6000);
+    const message = text(body.message, 6000) ?? contribution;
     const propertyCount = Number.isFinite(Number(body.propertyCount))
       ? Math.max(0, Math.min(1000, Math.floor(Number(body.propertyCount))))
       : undefined;
-    const source = text(body.source, 80) ?? "landing";
+    const submittedSource = text(body.sourceForm ?? body.source, 80);
+    const source = submittedSource && /^[a-z0-9_-]+$/iu.test(submittedSource) ? submittedSource : "landing";
     const now = new Date();
 
     const { db } = requireDb();
@@ -166,6 +169,7 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
         source,
         sources,
         ...(interest ? { interest } : {}),
+        ...(roleSegment ? { roleSegment } : {}),
         ...(propertyCount !== undefined ? { propertyCount } : {}),
         ...(contribution ? { contribution } : {}),
       };
@@ -173,6 +177,9 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
         name: name ?? existing?.name ?? displayName,
         phone: phone ?? existing?.phone ?? null,
         company: company ?? existing?.company ?? null,
+        roleSegment: roleSegment ?? existing?.roleSegment ?? null,
+        sourceForm: source,
+        message: message ?? existing?.message ?? null,
         leadScore: computeLeadScore({
           phone: phone ?? existing?.phone ?? undefined,
           company: company ?? existing?.company ?? undefined,
@@ -192,11 +199,11 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
           .set(values)
           .where(eq(leadsTable.id, existing.id))
           .returning({ id: leadsTable.id });
-        if (contribution) await tx.insert(crmInteractionsTable).values({
+        if (message) await tx.insert(crmInteractionsTable).values({
           tenantId: DEFAULT_TENANT_ID,
           leadId: updated!.id,
           actionType: "note",
-          notes: `Bron: ${source}\n\n${contribution}`,
+          notes: `Bron: ${source}\n\n${message}`,
         });
         return { id: updated!.id, created: false };
       }
@@ -209,11 +216,11 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
           ...values,
         })
         .returning({ id: leadsTable.id });
-      if (contribution) await tx.insert(crmInteractionsTable).values({
+      if (message) await tx.insert(crmInteractionsTable).values({
         tenantId: DEFAULT_TENANT_ID,
         leadId: created!.id,
         actionType: "note",
-        notes: `Bron: ${source}\n\n${contribution}`,
+        notes: `Bron: ${source}\n\n${message}`,
       });
       return { id: created!.id, created: true };
     });

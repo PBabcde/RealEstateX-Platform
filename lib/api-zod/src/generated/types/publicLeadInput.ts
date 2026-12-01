@@ -22,6 +22,12 @@ export interface PublicLeadInput {
   details?: string;
   /** @maxLength 40 */
   phone?: string;
+  /** @maxLength 80 */
+  roleSegment?: string;
+  /** @maxLength 80 */
+  sourceForm?: string;
+  /** @maxLength 6000 */
+  message?: string;
   /** @maxLength 200 */
   company?: string;
   /**

@@ -85,6 +85,13 @@
       "when": 1795437021883,
       "tag": "0011_property_dossier",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796120000000,
+      "tag": "0012_homepage_and_public_interactions",
+      "breakpoints": true
     }
   ]
 }

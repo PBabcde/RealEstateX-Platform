@@ -19,6 +19,7 @@ export * from "./auth";
 export * from "./property-beta";
 export * from "./sales";
 export * from "./energyx";
+export * from "./homepage";
 
 export type PropertyFeatures = Record<string, string>;
 

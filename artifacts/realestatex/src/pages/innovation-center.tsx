@@ -42,6 +42,7 @@ const priorities = [
 const innovationSchema = z.object({
   name: z.string().trim().max(120, 'Gebruik maximaal 120 tekens.'),
   email: z.string().trim().email('Vul een geldig e-mailadres in.').max(254),
+  phone: z.string().trim().max(40, 'Gebruik maximaal 40 tekens.'),
   contributionType: z.enum(['Idee', 'Suggestie', 'Probleem melden', 'Verbeteringsvoorstel']),
   category: z.enum(categories, { required_error: 'Kies een categorie.' }),
   priority: z.enum(['Laag', 'Normaal', 'Hoog']),
@@ -57,6 +58,7 @@ type InnovationFormValues = z.infer<typeof innovationSchema>;
 const initialFormValues: InnovationFormValues = {
   name: '',
   email: '',
+  phone: '',
   contributionType: 'Idee',
   category: 'Nieuwe functie',
   priority: 'Normaal',
@@ -82,11 +84,11 @@ export function InnovationCenter() {
     mode: 'onTouched',
   });
   const createContact = useMutation({
-    mutationFn: async (payload: { name?: string; email: string; interest: string; details: string }) =>
+    mutationFn: async (payload: { name?: string; email: string; phone?: string; roleSegment: string; interest: string; details: string }) =>
       customFetch('/api/public/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, consent: true, source: 'innovation_center' }),
+        body: JSON.stringify({ ...payload, consent: true, source: 'innovation_center', sourceForm: 'innovation_center', message: payload.details }),
       }),
     onSuccess: () => {
       form.reset({ ...initialFormValues, name: '', email: '' });
@@ -125,6 +127,8 @@ export function InnovationCenter() {
     createContact.mutate({
       ...(values.name.trim() ? { name: values.name.trim() } : {}),
       email: values.email.trim(),
+      ...(values.phone.trim() ? { phone: values.phone.trim() } : {}),
+      roleSegment: values.partnerInterest ? 'partner' : values.betaInterest ? 'early_adopter' : 'community',
       interest: `${values.category}: ${values.title.trim()}`.slice(0, 120),
       details: notes,
     });
@@ -293,7 +297,7 @@ export function InnovationCenter() {
                 )} />
               </div>
 
-              <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+              <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-3">
                 <FormField control={form.control} name="name" render={({ field }) => (
                   <FormItem>
                     <FieldShell>
@@ -308,6 +312,15 @@ export function InnovationCenter() {
                     <FieldShell>
                       <FormLabel className="text-xs font-bold text-foreground">E-mailadres *</FormLabel>
                       <FormControl><input {...field} type="email" data-testid="input-email" autoComplete="email" placeholder="naam@voorbeeld.nl" className="mt-2 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/70" /></FormControl>
+                    </FieldShell>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={form.control} name="phone" render={({ field }) => (
+                  <FormItem>
+                    <FieldShell>
+                      <FormLabel className="text-xs font-bold text-foreground">Telefoonnummer <span className="font-normal text-muted-foreground">(optioneel)</span></FormLabel>
+                      <FormControl><input {...field} type="tel" maxLength={40} data-testid="input-phone" autoComplete="tel" placeholder="06 12345678" className="mt-2 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/70" /></FormControl>
                     </FieldShell>
                     <FormMessage />
                   </FormItem>

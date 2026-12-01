@@ -70,20 +70,26 @@ try {
   await waitFor(() => byId('status-submission-error'), 'Foutmelding ontbreekt bij een CRM-storing.');
   assert(byId('input-idea-title').value === 'Probleem bij opslaan', 'Ingevulde waarden zijn gewist na een fout.');
 
-  root.render(React.createElement(Landing));
+  root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Landing)));
   await waitFor(() => byId('section-international-opportunities'), 'De publieke verkenningspagina met internationale try-out ontbreekt.');
-  assert(byId('section-public-report-preview') && byId('section-catch-of-the-day-teaser'), 'De publieke rapportpreview of Catch of the Day teaser ontbreekt.');
+  assert(byId('section-public-report-preview') && byId('section-catch-of-the-day'), 'De publieke rapportpreview of Catch of the Day ontbreekt.');
+  assert(byId('section-homepage-newsfeed') && byId('section-community-board'), 'De homepage-nieuwsfeed of community ontbreekt.');
   assert(byId('card-international-spain') && byId('card-international-portugal') && byId('card-international-panama'), 'De drie illustratieve internationale voorbeelden ontbreken.');
   byId('button-open-lead').click();
   await waitFor(() => byId('input-lead-email'), 'Het publieke e-mailformulier opent niet.');
   window.__innovationShouldFail = false;
   setValue(byId('input-lead-email'), 'public-entry@example.invalid');
+  setValue(byId('input-lead-phone'), '0612345678');
+  setValue(byId('select-lead-role'), 'vastgoedprofessional');
+  setValue(byId('textarea-lead-message'), 'Ik wil updates ontvangen.');
   byId('checkbox-lead-consent').click();
   byId('button-lead-submit').click();
   await waitFor(() => byId('status-lead-saved'), 'De publieke e-mailcapture gaf geen bevestiging.');
   const publicLead = window.__innovationSubmissions.at(-1);
   assert(publicLead.email === 'public-entry@example.invalid' && publicLead.consent === true, 'De publieke capture heeft het e-mailadres of de toestemming niet opgeslagen.');
   assert(publicLead.source === 'public_report_unlock', 'De publieke leadbron is niet vastgelegd.');
+  assert(publicLead.sourceForm === 'public_report_unlock' && publicLead.phone === '0612345678', 'Leadbron of telefoon ontbreekt.');
+  assert(publicLead.roleSegment === 'vastgoedprofessional' && publicLead.message === 'Ik wil updates ontvangen.', 'Segment of bericht ontbreekt.');
 
   let rentalPayload;
   const originalFetch = window.fetch;

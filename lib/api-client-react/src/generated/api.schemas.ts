@@ -34,6 +34,12 @@ export interface PublicLeadInput {
   details?: string;
   /** @maxLength 40 */
   phone?: string;
+  /** @maxLength 80 */
+  roleSegment?: string;
+  /** @maxLength 80 */
+  sourceForm?: string;
+  /** @maxLength 6000 */
+  message?: string;
   /** @maxLength 200 */
   company?: string;
   /**
@@ -45,6 +51,224 @@ export interface PublicLeadInput {
 
 export interface PublicLeadReceipt {
   ok: boolean;
+}
+
+export interface HomepageCatch {
+  id: string;
+  title: string;
+  summary: string;
+  location: string;
+  /** @nullable */
+  propertyType?: string | null;
+  /** @nullable */
+  askingPrice?: number | null;
+  /** @nullable */
+  grossYieldPercent?: number | null;
+  /** @nullable */
+  energyLabel?: string | null;
+  /** @nullable */
+  detailUrl?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HomepageCatchInput {
+  /**
+     * @minLength 3
+     * @maxLength 180
+     */
+  title: string;
+  /**
+     * @minLength 10
+     * @maxLength 1200
+     */
+  summary: string;
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  location: string;
+  /** @maxLength 100 */
+  propertyType?: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  askingPrice?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  grossYieldPercent?: number | null;
+  /** @maxLength 10 */
+  energyLabel?: string;
+  detailUrl?: string;
+  isActive?: boolean;
+}
+
+export interface HomepageCatchUpdate {
+  /**
+     * @minLength 3
+     * @maxLength 180
+     */
+  title?: string;
+  /**
+     * @minLength 10
+     * @maxLength 1200
+     */
+  summary?: string;
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  location?: string;
+  /** @maxLength 100 */
+  propertyType?: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  askingPrice?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  grossYieldPercent?: number | null;
+  /** @maxLength 10 */
+  energyLabel?: string;
+  detailUrl?: string;
+  isActive?: boolean;
+}
+
+export interface NewsfeedPost {
+  id: string;
+  title: string;
+  summary: string;
+  content: string;
+  /** @nullable */
+  sourceLabel?: string | null;
+  /** @nullable */
+  sourceUrl?: string | null;
+  isPublished: boolean;
+  /** @nullable */
+  publishedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewsfeedPostInput {
+  /**
+     * @minLength 3
+     * @maxLength 180
+     */
+  title: string;
+  /**
+     * @minLength 10
+     * @maxLength 1200
+     */
+  summary: string;
+  /**
+     * @minLength 10
+     * @maxLength 12000
+     */
+  content: string;
+  /** @maxLength 120 */
+  sourceLabel?: string;
+  sourceUrl?: string;
+  isPublished?: boolean;
+}
+
+export interface NewsfeedPostUpdate {
+  /**
+     * @minLength 3
+     * @maxLength 180
+     */
+  title?: string;
+  /**
+     * @minLength 10
+     * @maxLength 1200
+     */
+  summary?: string;
+  /**
+     * @minLength 10
+     * @maxLength 12000
+     */
+  content?: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  sourceLabel?: string | null;
+  /** @nullable */
+  sourceUrl?: string | null;
+  isPublished?: boolean;
+}
+
+export type CommunityPostStatus = typeof CommunityPostStatus[keyof typeof CommunityPostStatus];
+
+
+export const CommunityPostStatus = {
+  published: 'published',
+  hidden: 'hidden',
+} as const;
+
+export interface CommunityPost {
+  id: string;
+  authorName: string;
+  message: string;
+  status: CommunityPostStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunityPostInput {
+  /**
+     * @minLength 2
+     * @maxLength 80
+     */
+  authorName?: string;
+  /**
+     * @minLength 4
+     * @maxLength 1200
+     */
+  message: string;
+}
+
+export type CommunityModerationInputStatus = typeof CommunityModerationInputStatus[keyof typeof CommunityModerationInputStatus];
+
+
+export const CommunityModerationInputStatus = {
+  published: 'published',
+  hidden: 'hidden',
+} as const;
+
+export interface CommunityModerationInput {
+  status: CommunityModerationInputStatus;
+}
+
+export interface BusinessSettings {
+  id: string;
+  /** @nullable */
+  iban?: string | null;
+  showIbanOnManualInvoices: boolean;
+  /** @nullable */
+  updatedAt?: string | null;
+  /** @nullable */
+  updatedBy?: string | null;
+}
+
+export interface BusinessSettingsInput {
+  /** @maxLength 42 */
+  iban?: string;
+  showIbanOnManualInvoices: boolean;
+}
+
+export interface PublicManualInvoiceDetails {
+  enabled: boolean;
+  iban?: string;
 }
 
 export type ApplicationAccountRole = typeof ApplicationAccountRole[keyof typeof ApplicationAccountRole];

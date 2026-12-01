@@ -18,6 +18,7 @@ import { publicSalesRouter, salesRouter } from "./sales";
 import propertyTransformationsRouter from "./property-transformations";
 import energyxRouter from "./energyx";
 import controlRoomRouter from "./control-room";
+import homepageRouter from "./homepage";
 
 const router: IRouter = Router();
 
@@ -25,12 +26,15 @@ router.use(healthRouter);
 router.use(publicSalesRouter);
 router.use(adminAccessRouter);
 router.use(publicCalculatorsRouter);
+router.use(homepageRouter);
 router.use(accountRouter);
 // Legacy domain routers have router-wide auth guards. Dispatch only the
 // explicitly allowed administrator surfaces before those guards.
 router.use((req, res, next) => {
   if (!isAdminAccessSession(req)) { next(); return; }
   if (req.path === "/admin/control-room") { controlRoomRouter(req, res, next); return; }
+  if (req.path.startsWith("/admin/homepage/") || req.path.startsWith("/admin/community/") ||
+      req.path.startsWith("/admin/business-settings")) { homepageRouter(req, res, next); return; }
   if (req.path.startsWith("/sales/")) { salesRouter(req, res, next); return; }
   if (req.path === "/crm/contacts" || req.path.startsWith("/crm/contacts/")) { crmRouter(req, res, next); return; }
   if (req.method === "GET" && req.path === "/visitor-intent/summary") { intelligenceRouter(req, res, next); return; }

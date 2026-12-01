@@ -1,0 +1,545 @@
+import { createHash } from "node:crypto";
+import { Router, type IRouter, type Request, type Response } from "express";
+import { desc, eq, sql } from "drizzle-orm";
+import {
+  businessSettingsTable,
+  communityPostsTable,
+  homepageCatchTable,
+  newsfeedPostsTable,
+  requireDb,
+} from "@workspace/db";
+import {
+  CreateCommunityPostBody,
+  CreateHomepageCatchOfTheDayBody,
+  CreateHomepageNewsfeedPostBody,
+  ModerateCommunityPostBody,
+  UpdateHomepageCatchOfTheDayParams,
+  UpdateBusinessSettingsBody,
+  UpdateHomepageCatchOfTheDayBody,
+  UpdateHomepageNewsfeedPostBody,
+} from "@workspace/api-zod";
+import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
+
+const router: IRouter = Router();
+const SETTINGS_ID = "manual-invoice";
+const communityRateWindows = new Map<string, { startedAt: number; count: number }>();
+const catchResponseFields = {
+  id: homepageCatchTable.id,
+  title: homepageCatchTable.title,
+  summary: homepageCatchTable.summary,
+  location: homepageCatchTable.location,
+  propertyType: homepageCatchTable.propertyType,
+  askingPrice: homepageCatchTable.askingPrice,
+  grossYieldPercent: homepageCatchTable.grossYieldPercent,
+  energyLabel: homepageCatchTable.energyLabel,
+  detailUrl: homepageCatchTable.detailUrl,
+  isActive: homepageCatchTable.isActive,
+  createdAt: homepageCatchTable.createdAt,
+  updatedAt: homepageCatchTable.updatedAt,
+};
+const newsResponseFields = {
+  id: newsfeedPostsTable.id,
+  title: newsfeedPostsTable.title,
+  summary: newsfeedPostsTable.summary,
+  content: newsfeedPostsTable.content,
+  sourceLabel: newsfeedPostsTable.sourceLabel,
+  sourceUrl: newsfeedPostsTable.sourceUrl,
+  isPublished: newsfeedPostsTable.isPublished,
+  publishedAt: newsfeedPostsTable.publishedAt,
+  createdAt: newsfeedPostsTable.createdAt,
+  updatedAt: newsfeedPostsTable.updatedAt,
+};
+
+function safeUrl(value: string | null | undefined): boolean {
+  if (!value) return true;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function isValidIban(value: string): boolean {
+  const normalized = value.replace(/\s+/gu, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/u.test(normalized) || normalized.length < 15 || normalized.length > 34) {
+    return false;
+  }
+  const rearranged = `${normalized.slice(4)}${normalized.slice(0, 4)}`;
+  let remainder = 0;
+  for (const character of rearranged) {
+    const digits = character >= "A" && character <= "Z"
+      ? String(character.charCodeAt(0) - 55)
+      : character;
+    for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
+
+function requestAddressKey(req: Request): string {
+  const address = req.ip || req.socket?.remoteAddress || "unknown";
+  return createHash("sha256").update(address).digest("hex");
+}
+
+function allowCommunityPost(addressKey: string): boolean {
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+  const current = communityRateWindows.get(addressKey);
+  if (!current || now - current.startedAt >= windowMs) {
+    communityRateWindows.set(addressKey, { startedAt: now, count: 1 });
+    if (communityRateWindows.size > 5_000) {
+      for (const [key, value] of communityRateWindows) {
+        if (now - value.startedAt >= windowMs) communityRateWindows.delete(key);
+      }
+    }
+    return true;
+  }
+  current.count += 1;
+  return current.count <= 3;
+}
+
+function adminActor(req: Request, res: Response): string | undefined {
+  if (isAdminAccessSession(req)) return adminAccessIdentity().actorId;
+  if (req.dbUser?.role === "admin") return req.dbUser.id;
+  res.status(403).json({ error: "Alleen beheerders hebben toegang." });
+  return undefined;
+}
+
+function invalid(res: Response, message: string): void {
+  res.status(400).json({ error: message });
+}
+
+function unavailable(req: Request, res: Response, error: unknown): void {
+  req.log?.error({ err: error }, "Homepage PostgreSQL operation failed");
+  res.status(503).json({ error: "Deze functie is tijdelijk niet beschikbaar." });
+}
+
+function validId(value: string): boolean {
+  return UpdateHomepageCatchOfTheDayParams.safeParse({ id: value }).success;
+}
+
+router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
+  try {
+    const { db } = requireDb();
+    const [item] = await db
+      .select(catchResponseFields)
+      .from(homepageCatchTable)
+      .where(eq(homepageCatchTable.isActive, true))
+      .orderBy(desc(homepageCatchTable.updatedAt))
+      .limit(1);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(item ?? null);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/homepage/newsfeed", async (req, res): Promise<void> => {
+  try {
+    const { db } = requireDb();
+    const posts = await db
+      .select(newsResponseFields)
+      .from(newsfeedPostsTable)
+      .where(eq(newsfeedPostsTable.isPublished, true))
+      .orderBy(desc(newsfeedPostsTable.publishedAt), desc(newsfeedPostsTable.createdAt))
+      .limit(8);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(posts);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/community/posts", async (req, res): Promise<void> => {
+  try {
+    const { db } = requireDb();
+    const posts = await db
+      .select()
+      .from(communityPostsTable)
+      .where(eq(communityPostsTable.status, "published"))
+      .orderBy(desc(communityPostsTable.createdAt))
+      .limit(30);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(posts);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.post("/community/posts", async (req, res): Promise<void> => {
+  const parsed = CreateCommunityPostBody.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, "Vul een naam en bericht in (maximaal 1.200 tekens).");
+    return;
+  }
+  const addressKey = requestAddressKey(req);
+  if (!allowCommunityPost(addressKey)) {
+    res.status(429).json({ error: "Je hebt zojuist al berichten geplaatst. Probeer het later opnieuw." });
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [post] = await db
+      .insert(communityPostsTable)
+      .values({
+        authorName: parsed.data.authorName?.trim() || "Bezoeker",
+        message: parsed.data.message.trim(),
+      })
+      .returning();
+    res.status(201).json(post);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/public/manual-invoice-details", async (req, res): Promise<void> => {
+  try {
+    const { db } = requireDb();
+    const [settings] = await db
+      .select()
+      .from(businessSettingsTable)
+      .where(eq(businessSettingsTable.id, SETTINGS_ID))
+      .limit(1);
+    const visible = Boolean(
+      settings?.showIbanOnManualInvoices &&
+      settings.iban &&
+      isValidIban(settings.iban),
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.json(visible ? { enabled: true, iban: settings!.iban } : { enabled: false });
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> => {
+  const actorId = adminActor(req, res);
+  if (!actorId) return;
+  const parsed = CreateHomepageCatchOfTheDayBody.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, "Controleer de titel, locatie, omschrijving en bedragen.");
+    return;
+  }
+  if (!safeUrl(parsed.data.detailUrl)) {
+    invalid(res, "Een detailpagina moet een geldige HTTPS-link zijn.");
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const item = await db.transaction(async (tx) => {
+      if (parsed.data.isActive) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
+        await tx.update(homepageCatchTable).set({ isActive: false, updatedAt: new Date() });
+      }
+      const [created] = await tx
+        .insert(homepageCatchTable)
+        .values({ ...parsed.data, createdBy: actorId })
+        .returning(catchResponseFields);
+      return created;
+    });
+    res.status(201).json(item);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  try {
+    const { db } = requireDb();
+    res.json(await db.select(catchResponseFields).from(homepageCatchTable).orderBy(desc(homepageCatchTable.updatedAt)).limit(100));
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig item-ID." });
+    return;
+  }
+  const parsed = UpdateHomepageCatchOfTheDayBody.safeParse(req.body);
+  if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
+    invalid(res, "Er zijn geen geldige wijzigingen ingevuld.");
+    return;
+  }
+  if (parsed.data.detailUrl !== undefined && !safeUrl(parsed.data.detailUrl)) {
+    invalid(res, "Een detailpagina moet een geldige HTTPS-link zijn.");
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const updated = await db.transaction(async (tx) => {
+      if (parsed.data.isActive) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
+        await tx.update(homepageCatchTable).set({ isActive: false, updatedAt: new Date() });
+      }
+      const [item] = await tx
+        .update(homepageCatchTable)
+        .set({ ...parsed.data, updatedAt: new Date() })
+        .where(eq(homepageCatchTable.id, req.params.id))
+        .returning(catchResponseFields);
+      return item;
+    });
+    if (!updated) {
+      res.status(404).json({ error: "Catch of the Day niet gevonden." });
+      return;
+    }
+    res.json(updated);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.delete("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig item-ID." });
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [deleted] = await db
+      .delete(homepageCatchTable)
+      .where(eq(homepageCatchTable.id, req.params.id))
+      .returning({ id: homepageCatchTable.id });
+    if (!deleted) {
+      res.status(404).json({ error: "Catch of the Day niet gevonden." });
+      return;
+    }
+    res.sendStatus(204);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/admin/homepage/newsfeed", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  try {
+    const { db } = requireDb();
+    res.json(await db.select(newsResponseFields).from(newsfeedPostsTable).orderBy(desc(newsfeedPostsTable.updatedAt)).limit(100));
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.post("/admin/homepage/newsfeed", async (req, res): Promise<void> => {
+  const actorId = adminActor(req, res);
+  if (!actorId) return;
+  const parsed = CreateHomepageNewsfeedPostBody.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, "Controleer titel, samenvatting en berichttekst.");
+    return;
+  }
+  if (!safeUrl(parsed.data.sourceUrl)) {
+    invalid(res, "Een bronlink moet een geldige HTTPS-link zijn.");
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const now = new Date();
+    const [post] = await db
+      .insert(newsfeedPostsTable)
+      .values({
+        ...parsed.data,
+        publishedAt: parsed.data.isPublished ? now : null,
+        createdBy: actorId,
+      })
+      .returning(newsResponseFields);
+    res.status(201).json(post);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.patch("/admin/homepage/newsfeed/:id", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig bericht-ID." });
+    return;
+  }
+  const parsed = UpdateHomepageNewsfeedPostBody.safeParse(req.body);
+  if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
+    invalid(res, "Er zijn geen geldige wijzigingen ingevuld.");
+    return;
+  }
+  if (parsed.data.sourceUrl !== undefined && !safeUrl(parsed.data.sourceUrl)) {
+    invalid(res, "Een bronlink moet een geldige HTTPS-link zijn.");
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [existing] = await db
+      .select(newsResponseFields)
+      .from(newsfeedPostsTable)
+      .where(eq(newsfeedPostsTable.id, req.params.id))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Nieuwsbericht niet gevonden." });
+      return;
+    }
+    const now = new Date();
+    const isPublished = parsed.data.isPublished ?? existing.isPublished;
+    const [updated] = await db
+      .update(newsfeedPostsTable)
+      .set({
+        ...parsed.data,
+        publishedAt: isPublished ? existing.publishedAt ?? now : null,
+        updatedAt: now,
+      })
+      .where(eq(newsfeedPostsTable.id, req.params.id))
+      .returning(newsResponseFields);
+    res.json(updated);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.delete("/admin/homepage/newsfeed/:id", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig bericht-ID." });
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [deleted] = await db
+      .delete(newsfeedPostsTable)
+      .where(eq(newsfeedPostsTable.id, req.params.id))
+      .returning({ id: newsfeedPostsTable.id });
+    if (!deleted) {
+      res.status(404).json({ error: "Nieuwsbericht niet gevonden." });
+      return;
+    }
+    res.sendStatus(204);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/admin/community/posts", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  try {
+    const { db } = requireDb();
+    res.json(await db.select().from(communityPostsTable).orderBy(desc(communityPostsTable.createdAt)).limit(100));
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.patch("/admin/community/posts/:id", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig bericht-ID." });
+    return;
+  }
+  const parsed = ModerateCommunityPostBody.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, "Kies publiceren of verbergen.");
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [updated] = await db
+      .update(communityPostsTable)
+      .set({ status: parsed.data.status, updatedAt: new Date() })
+      .where(eq(communityPostsTable.id, req.params.id))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: "Communitybericht niet gevonden." });
+      return;
+    }
+    res.json(updated);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.delete("/admin/community/posts/:id", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig bericht-ID." });
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [deleted] = await db
+      .delete(communityPostsTable)
+      .where(eq(communityPostsTable.id, req.params.id))
+      .returning({ id: communityPostsTable.id });
+    if (!deleted) {
+      res.status(404).json({ error: "Communitybericht niet gevonden." });
+      return;
+    }
+    res.sendStatus(204);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/admin/business-settings", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  try {
+    const { db } = requireDb();
+    const [settings] = await db
+      .select()
+      .from(businessSettingsTable)
+      .where(eq(businessSettingsTable.id, SETTINGS_ID))
+      .limit(1);
+    res.json(settings ?? {
+      id: SETTINGS_ID,
+      iban: null,
+      showIbanOnManualInvoices: false,
+      updatedAt: null,
+      updatedBy: null,
+    });
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.put("/admin/business-settings", async (req, res): Promise<void> => {
+  const actorId = adminActor(req, res);
+  if (!actorId) return;
+  const parsed = UpdateBusinessSettingsBody.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, "Controleer de IBAN-instelling.");
+    return;
+  }
+  const iban = parsed.data.iban?.replace(/\s+/gu, "").toUpperCase() || null;
+  if (parsed.data.showIbanOnManualInvoices && (!iban || !isValidIban(iban))) {
+    invalid(res, "Vul een geldige IBAN in voordat je deze op handmatige facturen toont.");
+    return;
+  }
+  if (iban && !isValidIban(iban)) {
+    invalid(res, "De IBAN is ongeldig. Controleer het rekeningnummer.");
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [settings] = await db
+      .insert(businessSettingsTable)
+      .values({
+        id: SETTINGS_ID,
+        iban,
+        showIbanOnManualInvoices: parsed.data.showIbanOnManualInvoices,
+        updatedAt: new Date(),
+        updatedBy: actorId,
+      })
+      .onConflictDoUpdate({
+        target: businessSettingsTable.id,
+        set: {
+          iban,
+          showIbanOnManualInvoices: parsed.data.showIbanOnManualInvoices,
+          updatedAt: new Date(),
+          updatedBy: actorId,
+        },
+      })
+      .returning();
+    res.json(settings);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+export default router;
