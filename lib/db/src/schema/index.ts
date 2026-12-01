@@ -18,6 +18,7 @@ import { DEFAULT_TENANT_ID, tenantsTable } from "./auth";
 export * from "./auth";
 export * from "./property-beta";
 export * from "./sales";
+export * from "./campaign-drafts";
 export * from "./energyx";
 export * from "./homepage";
 

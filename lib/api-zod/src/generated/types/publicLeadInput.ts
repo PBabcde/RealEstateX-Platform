@@ -25,6 +25,8 @@ export interface PublicLeadInput {
   /** @maxLength 80 */
   roleSegment?: string;
   /** @maxLength 80 */
+  segment?: string;
+  /** @maxLength 80 */
   sourceForm?: string;
   /** @maxLength 6000 */
   message?: string;

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { CrmContactRecord, SalesContentType, SalesPartnerCategory, VisitorIntentSummary } from "../../../lib/api-client-react/src/generated/api.schemas";
+import type { CrmContactRecord, SalesCampaignDraft, SalesContentType, SalesPartnerCategory, VisitorIntentSummary } from "../../../lib/api-client-react/src/generated/api.schemas";
 
 export class ApiError extends Error {
   status: number;
@@ -35,6 +35,8 @@ declare global {
     __contentDraftRequests?: Array<{ leadId: string; contentType: SalesContentType; partnerContactId?: string; dealId?: string }>;
     __copiedContentDrafts?: string[];
     __crmRequests?: Array<{ method: string; url: string; status?: unknown; name?: unknown }>;
+    __campaignDraftRequests?: Array<{ method: string; url: string; body?: Record<string, unknown> }>;
+    __salesCampaignDrafts?: SalesCampaignDraft[];
   }
 }
 
@@ -46,6 +48,9 @@ const leads = [
     phone: null,
     company: "Voorbeeld BV",
     status: "new",
+    segment: "huiseigenaar",
+    platform: "realestatex",
+    notes: null,
     leadScore: 60,
     createdAt: "2026-11-20T10:00:00.000Z",
     metadata: { source: "landing", interest: "Energierapport" },
@@ -57,6 +62,9 @@ const leads = [
     phone: null,
     company: null,
     status: "won",
+    segment: "belegger",
+    platform: "realestatex",
+    notes: null,
     leadScore: 50,
     createdAt: "2026-11-19T10:00:00.000Z",
     metadata: { source: "innovation-center", interest: "Samenwerken" },
@@ -126,6 +134,7 @@ export async function customFetch<T = unknown>(url: string, options: RequestInit
   if (method === "GET" && url.startsWith("/api/visitor-intent/summary")) return intent as T;
   if (method === "GET" && url === "/api/crm/contacts") return structuredClone(contacts) as T;
   if (method === "GET" && url === "/api/sales/assistant") return [] as T;
+  if (method === "GET" && url === "/api/sales/campaign-drafts") return structuredClone(window.__salesCampaignDrafts ?? []) as T;
   if (method === "GET" && url === "/api/sales/content-options") {
     return {
       partners: contacts.filter((contact) => contact.status === "ACTIVE" && contact.partnerCategory).map((contact) => ({
@@ -137,6 +146,32 @@ export async function customFetch<T = unknown>(url: string, options: RequestInit
   }
 
   const body = typeof options.body === "string" ? JSON.parse(options.body) as Record<string, unknown> : {};
+  if (method === "POST" && url === "/api/sales/campaign-drafts") {
+    window.__campaignDraftRequests ??= [];
+    window.__campaignDraftRequests.push({ method, url, body: structuredClone(body) });
+    const draft: SalesCampaignDraft = {
+      id: "00000000-0000-0000-0000-000000000201",
+      platform: "realestatex",
+      targetSegment: String(body.targetSegment),
+      channel: String(body.channel),
+      title: String(body.title),
+      content: String(body.content),
+      status: "draft",
+      createdAt: new Date().toISOString(),
+    };
+    window.__salesCampaignDrafts ??= [];
+    window.__salesCampaignDrafts.unshift(draft);
+    return structuredClone(draft) as T;
+  }
+  const savedDraftMatch = url.match(/^\/api\/sales\/campaign-drafts\/([^/]+)$/u);
+  if (method === "PATCH" && savedDraftMatch) {
+    window.__campaignDraftRequests ??= [];
+    window.__campaignDraftRequests.push({ method, url, body: structuredClone(body) });
+    const draft = window.__salesCampaignDrafts?.find((item) => item.id === decodeURIComponent(savedDraftMatch[1]));
+    if (!draft) throw new ApiError("Campaign draft not found", 404);
+    Object.assign(draft, body);
+    return structuredClone(draft) as T;
+  }
   const noteMatch = url.match(/^\/api\/sales\/leads\/([^/]+)\/notes$/u);
   if (method === "POST" && noteMatch) {
     const note = String(body.notes ?? "");

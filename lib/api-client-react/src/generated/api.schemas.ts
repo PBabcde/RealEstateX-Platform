@@ -37,6 +37,8 @@ export interface PublicLeadInput {
   /** @maxLength 80 */
   roleSegment?: string;
   /** @maxLength 80 */
+  segment?: string;
+  /** @maxLength 80 */
   sourceForm?: string;
   /** @maxLength 6000 */
   message?: string;
@@ -788,6 +790,73 @@ export interface SalesContentDraft {
   partnerName?: string | null;
   /** @nullable */
   dealTitle?: string | null;
+}
+
+export type SalesCampaignDraftStatus = typeof SalesCampaignDraftStatus[keyof typeof SalesCampaignDraftStatus];
+
+
+export const SalesCampaignDraftStatus = {
+  draft: 'draft',
+  approved: 'approved',
+  archived: 'archived',
+} as const;
+
+export type SalesCampaignDraftPlatform = typeof SalesCampaignDraftPlatform[keyof typeof SalesCampaignDraftPlatform];
+
+
+export const SalesCampaignDraftPlatform = {
+  realestatex: 'realestatex',
+} as const;
+
+export interface SalesCampaignDraft {
+  id: string;
+  platform: SalesCampaignDraftPlatform;
+  /** @maxLength 80 */
+  targetSegment: string;
+  /** @maxLength 40 */
+  channel: string;
+  /** @maxLength 180 */
+  title: string;
+  content: string;
+  status: SalesCampaignDraftStatus;
+  createdAt: string;
+}
+
+export interface SalesCampaignDraftInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  targetSegment: string;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  channel: string;
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  title: string;
+  /**
+     * @minLength 1
+     * @maxLength 6000
+     */
+  content: string;
+}
+
+export interface SalesCampaignDraftUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  title?: string;
+  /**
+     * @minLength 1
+     * @maxLength 6000
+     */
+  content?: string;
+  status?: SalesCampaignDraftStatus;
 }
 
 export type SalesContentOptionsPartnersItem = {

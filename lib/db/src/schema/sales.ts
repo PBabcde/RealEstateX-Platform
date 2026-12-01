@@ -29,6 +29,9 @@ export const leadsTable = pgTable(
     phone: varchar("phone", { length: 40 }),
     company: varchar("company", { length: 200 }),
     roleSegment: varchar("role_segment", { length: 80 }),
+    segment: varchar("segment", { length: 80 }).notNull().default("general"),
+    platform: varchar("platform", { length: 32 }).notNull().default("realestatex"),
+    notes: text("notes"),
     sourceForm: varchar("source_form", { length: 80 }),
     message: text("message"),
     status: text("status").notNull().default("new"),
@@ -49,6 +52,7 @@ export const leadsTable = pgTable(
     check("leads_status_check", sql`${table.status} in ('new', 'contacted', 'qualified', 'won', 'lost')`),
     check("leads_score_check", sql`${table.leadScore} between 0 and 100`),
     check("leads_consent_check", sql`${table.consent} = true`),
+    check("leads_platform_check", sql`${table.platform} = 'realestatex'`),
   ],
 );
 

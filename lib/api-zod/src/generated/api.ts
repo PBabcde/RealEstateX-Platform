@@ -57,6 +57,8 @@ export const capturePublicLeadBodyPhoneMax = 40;
 
 export const capturePublicLeadBodyRoleSegmentMax = 80;
 
+export const capturePublicLeadBodySegmentMax = 80;
+
 export const capturePublicLeadBodySourceFormMax = 80;
 
 export const capturePublicLeadBodyMessageMax = 6000;
@@ -78,6 +80,7 @@ export const CapturePublicLeadBody = zod.object({
   "details": zod.string().max(capturePublicLeadBodyDetailsMax).optional(),
   "phone": zod.string().max(capturePublicLeadBodyPhoneMax).optional(),
   "roleSegment": zod.string().max(capturePublicLeadBodyRoleSegmentMax).optional(),
+  "segment": zod.string().max(capturePublicLeadBodySegmentMax).optional(),
   "sourceForm": zod.string().max(capturePublicLeadBodySourceFormMax).optional(),
   "message": zod.string().max(capturePublicLeadBodyMessageMax).optional(),
   "company": zod.string().max(capturePublicLeadBodyCompanyMax).optional(),
@@ -4068,6 +4071,109 @@ export const SalesGenerateContentDraftResponse = zod.object({
   "partnerCategory": zod.enum(['warmtepompen', 'airco', 'buy_to_let', 'makelaar', 'adviseur', 'vve', 'investeerder', 'overig']),
   "partnerName": zod.string().nullish(),
   "dealTitle": zod.string().nullish()
+})
+
+
+/**
+ * @summary List tenant-scoped manual RealEstateX campaign drafts
+ */
+export const listSalesCampaignDraftsResponseTargetSegmentMax = 80;
+
+export const listSalesCampaignDraftsResponseChannelMax = 40;
+
+export const listSalesCampaignDraftsResponseTitleMax = 180;
+
+
+
+export const ListSalesCampaignDraftsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "platform": zod.enum(['realestatex']),
+  "targetSegment": zod.string().max(listSalesCampaignDraftsResponseTargetSegmentMax),
+  "channel": zod.string().max(listSalesCampaignDraftsResponseChannelMax),
+  "title": zod.string().max(listSalesCampaignDraftsResponseTitleMax),
+  "content": zod.string(),
+  "status": zod.enum(['draft', 'approved', 'archived']),
+  "createdAt": zod.coerce.date()
+})
+export const ListSalesCampaignDraftsResponse = zod.array(ListSalesCampaignDraftsResponseItem)
+
+
+/**
+ * @summary Save an outreach draft for manual review
+ */
+export const createSalesCampaignDraftBodyTargetSegmentMax = 80;
+
+export const createSalesCampaignDraftBodyChannelMax = 40;
+
+export const createSalesCampaignDraftBodyTitleMax = 180;
+
+export const createSalesCampaignDraftBodyContentMax = 6000;
+
+
+
+export const CreateSalesCampaignDraftBody = zod.object({
+  "targetSegment": zod.string().min(1).max(createSalesCampaignDraftBodyTargetSegmentMax),
+  "channel": zod.string().min(1).max(createSalesCampaignDraftBodyChannelMax),
+  "title": zod.string().min(1).max(createSalesCampaignDraftBodyTitleMax),
+  "content": zod.string().min(1).max(createSalesCampaignDraftBodyContentMax)
+})
+
+export const createSalesCampaignDraftResponseTargetSegmentMax = 80;
+
+export const createSalesCampaignDraftResponseChannelMax = 40;
+
+export const createSalesCampaignDraftResponseTitleMax = 180;
+
+
+
+export const CreateSalesCampaignDraftResponse = zod.object({
+  "id": zod.string().uuid(),
+  "platform": zod.enum(['realestatex']),
+  "targetSegment": zod.string().max(createSalesCampaignDraftResponseTargetSegmentMax),
+  "channel": zod.string().max(createSalesCampaignDraftResponseChannelMax),
+  "title": zod.string().max(createSalesCampaignDraftResponseTitleMax),
+  "content": zod.string(),
+  "status": zod.enum(['draft', 'approved', 'archived']),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Edit, approve, or archive a saved campaign draft
+ */
+export const UpdateSalesCampaignDraftParams = zod.object({
+  "draftId": zod.coerce.string().uuid()
+})
+
+export const updateSalesCampaignDraftBodyTitleMax = 180;
+
+export const updateSalesCampaignDraftBodyContentMax = 6000;
+
+
+
+export const UpdateSalesCampaignDraftBody = zod.object({
+  "title": zod.string().min(1).max(updateSalesCampaignDraftBodyTitleMax).optional(),
+  "content": zod.string().min(1).max(updateSalesCampaignDraftBodyContentMax).optional(),
+  "status": zod.enum(['draft', 'approved', 'archived']).optional()
+})
+
+export const updateSalesCampaignDraftResponseTargetSegmentMax = 80;
+
+export const updateSalesCampaignDraftResponseChannelMax = 40;
+
+export const updateSalesCampaignDraftResponseTitleMax = 180;
+
+
+
+export const UpdateSalesCampaignDraftResponse = zod.object({
+  "id": zod.string().uuid(),
+  "platform": zod.enum(['realestatex']),
+  "targetSegment": zod.string().max(updateSalesCampaignDraftResponseTargetSegmentMax),
+  "channel": zod.string().max(updateSalesCampaignDraftResponseChannelMax),
+  "title": zod.string().max(updateSalesCampaignDraftResponseTitleMax),
+  "content": zod.string(),
+  "status": zod.enum(['draft', 'approved', 'archived']),
+  "createdAt": zod.coerce.date()
 })
 
 

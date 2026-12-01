@@ -15,7 +15,7 @@ const STATUSES = [
   { value: 'lost', label: 'Verloren' },
 ] as const;
 
-type Lead = { id: string; name: string; email: string; phone: string | null; company: string | null; status: string; leadScore: number; createdAt: string; metadata: Record<string, unknown> };
+type Lead = { id: string; name: string; email: string; phone: string | null; company: string | null; status: string; segment: string; platform: string; notes: string | null; leadScore: number; createdAt: string; metadata: Record<string, unknown> };
 type Analytics = {
   last24h: { pageViews: number; sessions: number };
   activeSessions: number;
@@ -167,7 +167,7 @@ function PipelineTab() {
           <div className="space-y-2">{leads.map((lead) => <article key={lead.id} className="rounded-xl border border-border bg-card p-3" data-testid={`lead-card-${lead.id}`}>
             <div className="flex items-start justify-between gap-2"><p className="text-sm font-bold">{lead.name}</p><ScoreBadge score={lead.leadScore} /></div>
             <p className="mt-1 truncate text-xs text-muted-foreground">{lead.company || lead.email}</p>
-            <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Interesse: {typeof lead.metadata?.interest === 'string' ? lead.metadata.interest : 'Niet vastgelegd'}<br />Bron: {typeof lead.metadata?.source === 'string' ? lead.metadata.source : 'Onbekend'}</p>
+            <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Segment: {lead.segment} · Platform: {lead.platform}<br />Interesse: {typeof lead.metadata?.interest === 'string' ? lead.metadata.interest : 'Niet vastgelegd'}<br />Bron: {typeof lead.metadata?.source === 'string' ? lead.metadata.source : 'Onbekend'}</p>
             <p className="mt-1 text-[10px] text-muted-foreground">{when(lead.createdAt)}</p>
             <label className="mt-2 block text-[10px] font-semibold">Status
               <select value={lead.status} disabled={move.isPending} onChange={(event) => move.mutate({ id: lead.id, status: event.target.value })} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1 text-xs">{STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
@@ -269,7 +269,7 @@ function CommunityCard({ label, value, detail }: { label: string; value: string 
 
 function AssistantTab() {
   return <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
-    <div className="flex items-start gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9eee6] text-[#607765]"><Sparkles size={18} /></span><div><h3 className="text-base font-bold">Berichtvoorstellen op verzoek</h3><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Maak een bewerkbaar concept voor een huiseigenaar, VvE, makelaar of belegger. Concepten worden niet aan leads opgeslagen en er wordt niets verzonden.</p></div></div>
+    <div className="flex items-start gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9eee6] text-[#607765]"><Sparkles size={18} /></span><div><h3 className="text-base font-bold">Berichtvoorstellen op verzoek</h3><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Maak een bewerkbaar concept voor een huiseigenaar, VvE, makelaar of belegger. Opslaan en goedkeuren gebeurt handmatig; er wordt niets verzonden of gepubliceerd.</p></div></div>
     <Link href="/control-room/content-autopilot" className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground" data-testid="link-sales-content-autopilot"><Sparkles size={14} /> Open contentassistent <ArrowRight size={14} /></Link>
   </section>;
 }

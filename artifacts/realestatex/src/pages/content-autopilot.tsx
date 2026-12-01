@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, customFetch, type CrmContactRecord, type SalesContentOptions, type SalesContentType, type SalesPartnerCategory } from "@workspace/api-client-react";
+import { ApiError, customFetch, type CrmContactRecord, type SalesCampaignDraft, type SalesContentOptions, type SalesContentType, type SalesPartnerCategory } from "@workspace/api-client-react";
 import { ArrowLeft, Check, Copy, Handshake, Pencil, Send, Sparkles, Users } from "lucide-react";
 import { Link } from "wouter";
 import { AppShell } from "@/components/app-shell";
@@ -15,6 +15,9 @@ type Lead = {
   email: string;
   company: string | null;
   status: string;
+  segment: string;
+  platform: string;
+  notes: string | null;
   leadScore: number;
   createdAt: string;
   metadata: Record<string, unknown>;
@@ -43,6 +46,12 @@ const CONTENT_TYPES: Array<{ value: SalesContentType; label: string; description
   { value: "realtor_linkedin", label: "Makelaar · LinkedIn-concept", description: "Alleen objecten die nu de status GO hebben." },
   { value: "rental_income", label: "Koper of belegger · huurinkomsten", description: "Mogelijkheden voor verbetering, zonder beloftes." },
 ];
+const CAMPAIGN_TARGETS: Record<SalesContentType, { segment: string; channel: string; title: string }> = {
+  homeowner_energy: { segment: "huiseigenaren", channel: "email", title: "Verduurzaming voor huiseigenaren" },
+  vve_collective: { segment: "vve-beheerders", channel: "email", title: "Collectieve verduurzaming voor VvE's" },
+  realtor_linkedin: { segment: "vastgoedprofessionals", channel: "linkedin", title: "Vastgoedconcept voor LinkedIn" },
+  rental_income: { segment: "kopers-en-beleggers", channel: "email", title: "Huurinkomsten voor kopers en beleggers" },
+};
 const PARTNER_CATEGORIES: Array<{ value: SalesPartnerCategory; label: string }> = [
   { value: "warmtepompen", label: "Warmtepompen" },
   { value: "airco", label: "Airco" },
@@ -169,6 +178,7 @@ function PartnerAdministration() {
 }
 
 function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const options = useQuery({
     queryKey: ["sales", "content-options"],
     queryFn: () => get<SalesContentOptions>("/api/sales/content-options"),
@@ -178,8 +188,7 @@ function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void
   const [partnerContactId, setPartnerContactId] = useState("");
   const [dealId, setDealId] = useState("");
   const [draft, setDraft] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState("");
+  const [title, setTitle] = useState(CAMPAIGN_TARGETS.homeowner_energy.title);
   const generate = useMutation({
     mutationFn: (input: { leadId: string; contentType: SalesContentType; partnerContactId?: string; dealId?: string }) =>
       customFetch<DraftResult>(`/api/sales/leads/${encodeURIComponent(input.leadId)}/content-draft`, {
@@ -191,7 +200,24 @@ function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void
           ...(input.dealId ? { dealId: input.dealId } : {}),
         }),
       }),
-    onSuccess: (result) => { setDraft(result.draft); setCopied(false); setCopyError(""); },
+    onSuccess: (result) => {
+      setDraft(result.draft);
+      setTitle(CAMPAIGN_TARGETS[result.contentType].title);
+      saveDraft.reset();
+    },
+  });
+  const saveDraft = useMutation({
+    mutationFn: () => customFetch<SalesCampaignDraft>("/api/sales/campaign-drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetSegment: CAMPAIGN_TARGETS[contentType].segment,
+        channel: CAMPAIGN_TARGETS[contentType].channel,
+        title: title.trim(),
+        content: draft.trim(),
+      }),
+    }),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["sales", "campaign-drafts"] }); },
   });
   const matchingPartners = useMemo(() => {
     const categoryMap: Record<SalesContentType, SalesPartnerCategory[]> = {
@@ -208,26 +234,16 @@ function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void
     setPartnerContactId("");
     setDealId("");
     setDraft("");
-    setCopyError("");
+    setTitle(CAMPAIGN_TARGETS[value].title);
     generate.reset();
-  }
-
-  async function copyDraft() {
-    try {
-      await navigator.clipboard.writeText(draft);
-      setCopied(true);
-      setCopyError("");
-    } catch {
-      setCopied(false);
-      setCopyError("Kopiëren is geblokkeerd. Selecteer en kopieer de tekst handmatig.");
-    }
+    saveDraft.reset();
   }
 
   return <Dialog open={Boolean(lead)} onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto p-4 sm:p-6">
       <DialogHeader>
         <DialogTitle>AI-berichtvoorstel maken</DialogTitle>
-        <DialogDescription>Alleen een bewerkbaar concept. Er wordt niets opgeslagen, gemaild of gepubliceerd.</DialogDescription>
+      <DialogDescription>Genereer op verzoek. Opslaan maakt alleen een concept voor handmatige beoordeling; er wordt niets verzonden of gepubliceerd.</DialogDescription>
       </DialogHeader>
       {lead && <div className="space-y-4">
         <div className="rounded-xl bg-secondary/50 p-3"><p className="text-xs font-bold">{lead.name}</p><p className="mt-1 text-[10px] text-muted-foreground">{lead.company || lead.email} · aanvraag van {dateLabel(lead.createdAt)}</p></div>
@@ -248,11 +264,14 @@ function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void
         {draft && <section className="space-y-2 rounded-xl border border-border p-3" aria-label="Bewerkbaar berichtvoorstel">
           {generate.data?.partnerName && <p className="inline-flex items-center gap-1.5 rounded-full bg-[#e3f3ee] px-2.5 py-1 text-[10px] font-semibold text-[#207464]"><Handshake size={11} /> Partneradvies: {generate.data.partnerName}</p>}
           {generate.data?.dealTitle && <p className="text-[10px] text-muted-foreground">Deal Room-object: {generate.data.dealTitle}</p>}
-          <Textarea value={draft} onChange={(event) => { setDraft(event.target.value); setCopied(false); setCopyError(""); }} maxLength={6000} rows={8} className="resize-y text-sm leading-6" aria-label="Bewerk het AI-berichtvoorstel" data-testid="textarea-content-draft" />
-          <p className="text-[10px] text-muted-foreground">Controleer en bewerk de inhoud voordat je deze gebruikt. Kopiëren verstuurt niets.</p>
-          <button type="button" disabled={!draft.trim() || !navigator.clipboard} onClick={() => void copyDraft()} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border px-4 text-xs font-bold hover:bg-secondary/50 disabled:opacity-50" data-testid="button-copy-content-draft">{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Goedgekeurd en gekopieerd" : "Goedkeuren en Kopiëren"}</button>
-          {copyError && <p className="text-xs text-destructive" role="alert">{copyError}</p>}
-          {!copied && <p className="text-[10px] text-muted-foreground">{navigator.clipboard ? "Kopiëren staat klaar na controle." : "Kopiëren is niet beschikbaar in deze browser."}</p>}
+          <label className="block text-xs font-semibold">Titel voor handmatige beoordeling
+            <input value={title} onChange={(event) => { setTitle(event.target.value); saveDraft.reset(); }} maxLength={180} className="mt-1.5 min-h-10 w-full rounded-lg border border-border bg-background px-3 text-xs" data-testid="input-campaign-draft-title" />
+          </label>
+          <Textarea value={draft} onChange={(event) => { setDraft(event.target.value); saveDraft.reset(); }} maxLength={6000} rows={8} className="resize-y text-sm leading-6" aria-label="Bewerk het AI-berichtvoorstel" data-testid="textarea-content-draft" />
+          <p className="text-[10px] text-muted-foreground">Controleer en bewerk de inhoud, sla het concept op en laat het handmatig goedkeuren voordat je het kopieert of gebruikt.</p>
+          <button type="button" disabled={saveDraft.isPending || !draft.trim() || !title.trim()} onClick={() => saveDraft.mutate()} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50" data-testid="button-save-campaign-draft">{saveDraft.isPending ? "Opslaan…" : "Opslaan voor beoordeling"}</button>
+          {saveDraft.isError && <p className="text-xs text-destructive" role="alert">{friendlyError(saveDraft.error)}</p>}
+          {saveDraft.isSuccess && <p className="text-xs text-[#287b6a]" role="status">Concept opgeslagen voor handmatige beoordeling.</p>}
         </section>}
       </div>}
     </DialogContent>
@@ -269,7 +288,7 @@ function ContentDrafts() {
     <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
       <div className="flex items-start gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-[#e9eee6] text-[#607765]"><Users size={17} /></span><div><h2 className="text-base font-bold">Recente leads</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Gesorteerd op nieuwste aanvraag. Berichten worden alleen gegenereerd wanneer je ze opvraagt.</p></div></div>
       {leads.length ? <div className="mt-4 divide-y divide-border">{leads.map((lead) => <article key={lead.id} className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center" data-testid={`content-lead-${lead.id}`}>
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-bold">{lead.name}</p><span className="rounded-full bg-secondary px-2 py-0.5 text-[9px] font-semibold">{lead.status}</span></div><p className="mt-1 truncate text-xs text-muted-foreground">{lead.company || lead.email} · {String(lead.metadata?.interest ?? "Interesse niet vastgelegd")}</p><p className="mt-1 text-[10px] text-muted-foreground">{dateLabel(lead.createdAt)} · Score {lead.leadScore}</p></div>
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-bold">{lead.name}</p><span className="rounded-full bg-secondary px-2 py-0.5 text-[9px] font-semibold">{lead.status}</span></div><p className="mt-1 truncate text-xs text-muted-foreground">{lead.company || lead.email} · {String(lead.metadata?.interest ?? "Interesse niet vastgelegd")}</p><p className="mt-1 text-[10px] text-muted-foreground">Segment {lead.segment} · {lead.platform} · {dateLabel(lead.createdAt)} · Score {lead.leadScore}</p></div>
         <button type="button" onClick={() => setSelectedLead(lead)} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-3.5 text-[11px] font-bold text-primary-foreground" data-testid={`button-open-content-draft-${lead.id}`}><Sparkles size={13} /> Genereer AI-berichtvoorstel</button>
       </article>)}</div> : <EmptyBlock title="Nog geen leads" description="Nieuwe aanvragen verschijnen hier zodra ze via bestaande formulieren zijn ontvangen." />}
     </section>
@@ -277,18 +296,97 @@ function ContentDrafts() {
   </>;
 }
 
+function SavedCampaignDraftEditor({ draft }: { draft: SalesCampaignDraft }) {
+  const queryClient = useQueryClient();
+  const [title, setTitle] = useState(draft.title);
+  const [content, setContent] = useState(draft.content);
+  const [copyMessage, setCopyMessage] = useState("");
+  const update = useMutation({
+    mutationFn: (data: { title?: string; content?: string; status?: SalesCampaignDraft["status"] }) =>
+      customFetch<SalesCampaignDraft>(`/api/sales/campaign-drafts/${encodeURIComponent(draft.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["sales", "campaign-drafts"] }); },
+  });
+  const editable = draft.status === "draft";
+
+  async function copyApproved() {
+    try {
+      await navigator.clipboard.writeText(draft.content);
+      setCopyMessage("Goedgekeurd concept gekopieerd. Er is niets verzonden.");
+    } catch {
+      setCopyMessage("Kopiëren is geblokkeerd. Selecteer de tekst en kopieer handmatig.");
+    }
+  }
+
+  return <section className="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-label="Concept beoordelen">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Platform · {draft.platform}</p><h2 className="mt-1 text-base font-bold">Handmatige beoordeling</h2><p className="mt-1 text-xs text-muted-foreground">{draft.targetSegment} · {draft.channel} · {dateLabel(draft.createdAt)}</p></div>
+      <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{draft.status === "draft" ? "Concept" : draft.status === "approved" ? "Goedgekeurd" : "Gearchiveerd"}</span>
+    </div>
+    <div className="mt-4 space-y-3">
+      <label className="block text-xs font-semibold">Titel
+        <input value={title} onChange={(event) => setTitle(event.target.value)} disabled={!editable || update.isPending} maxLength={180} className="mt-1.5 min-h-10 w-full rounded-lg border border-border bg-background px-3 text-xs disabled:opacity-70" data-testid="input-saved-campaign-title" />
+      </label>
+      <label className="block text-xs font-semibold">Inhoud
+        <Textarea value={content} onChange={(event) => setContent(event.target.value)} disabled={!editable || update.isPending} maxLength={6000} rows={8} className="mt-1.5 resize-y text-sm leading-6 disabled:opacity-70" data-testid="textarea-saved-campaign-content" />
+      </label>
+    </div>
+    {update.isError && <p className="mt-3 text-xs text-destructive" role="alert">{friendlyError(update.error)}</p>}
+    {update.isSuccess && <p className="mt-3 text-xs text-[#287b6a]" role="status">{draft.status === "draft" ? "Concept bijgewerkt." : "Status bijgewerkt."}</p>}
+    {copyMessage && <p className="mt-3 text-xs text-muted-foreground" role="status">{copyMessage}</p>}
+    <div className="mt-4 flex flex-wrap gap-2">
+      {editable && <>
+        <button type="button" disabled={update.isPending || !title.trim() || !content.trim()} onClick={() => update.mutate({ title: title.trim(), content: content.trim() })} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-update-campaign-draft">{update.isPending ? "Opslaan…" : "Wijzigingen opslaan"}</button>
+        <button type="button" disabled={update.isPending} onClick={() => update.mutate({ status: "approved" })} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground disabled:opacity-50" data-testid="button-approve-campaign-draft">{update.isPending ? "Bijwerken…" : "Goedkeuren"}</button>
+      </>}
+      {draft.status === "approved" && <button type="button" disabled={!navigator.clipboard} onClick={() => void copyApproved()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-copy-approved-campaign-draft"><Copy size={13} /> Gekopieerd gebruiken</button>}
+      {draft.status !== "archived" && <button type="button" disabled={update.isPending} onClick={() => update.mutate({ status: "archived" })} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-archive-campaign-draft">Archiveren</button>}
+    </div>
+    <p className="mt-3 text-[10px] leading-4 text-muted-foreground">Goedkeuren verstuurt of publiceert niets. Distributie blijft handmatig.</p>
+  </section>;
+}
+
+function SavedCampaignDrafts() {
+  const query = useQuery({
+    queryKey: ["sales", "campaign-drafts"],
+    queryFn: () => get<SalesCampaignDraft[]>("/api/sales/campaign-drafts"),
+  });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  if (query.isPending) return <LoadingBlock />;
+  if (query.isError) return <ErrorBlock message={friendlyError(query.error)} onRetry={() => void query.refetch()} />;
+  const drafts = query.data ?? [];
+  const selected = drafts.find((draft) => draft.id === selectedId) ?? drafts[0];
+  return <div className="grid gap-4 lg:grid-cols-[minmax(0,.7fr)_minmax(0,1.3fr)]">
+    <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Level 1 Copilot</p><h2 className="mt-1 text-base font-bold">Opgeslagen concepten</h2></div><span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{drafts.length}</span></div>
+      {drafts.length ? <ul className="mt-4 space-y-2">{drafts.map((draft) => <li key={draft.id}>
+        <button type="button" onClick={() => setSelectedId(draft.id)} aria-pressed={selected.id === draft.id} className={`w-full rounded-xl border p-3 text-left ${selected.id === draft.id ? "border-primary bg-secondary/50" : "border-border hover:bg-secondary/40"}`} data-testid={`button-select-campaign-draft-${draft.id}`}>
+          <span className="flex items-center justify-between gap-2"><span className="truncate text-xs font-bold">{draft.title}</span><span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-[9px]">{draft.status}</span></span>
+          <span className="mt-1 block truncate text-[10px] text-muted-foreground">{draft.targetSegment} · {draft.channel}</span>
+        </button>
+      </li>)}</ul> : <EmptyBlock title="Nog geen opgeslagen concepten" description="Genereer een voorstel en kies ‘Opslaan voor beoordeling’ om het handmatig te bewaren." />}
+    </section>
+    {selected ? <SavedCampaignDraftEditor key={`${selected.id}:${selected.status}:${selected.title}:${selected.content}`} draft={selected} /> : <section className="rounded-2xl border border-dashed border-border p-6 text-xs text-muted-foreground">Sla een concept op om het hier handmatig te beoordelen.</section>}
+  </div>;
+}
+
 export function ContentAutopilot() {
   return <AppShell>
     <div className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-8">
       <Link href="/control-room" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft size={14} /> Terug naar Control Room</Link>
       <SectionHeading eyebrow="Control Room · Sales Engine" title="Contentassistent" description="Maak op verzoek Nederlandse berichtconcepten voor leads en beheer je netwerkpartners." />
-      <div className="rounded-xl border border-[#e8dec7] bg-[#fbf6ea] px-4 py-3 text-[11px] leading-5 text-[#705a36]"><span className="inline-flex items-center gap-1.5 font-bold"><Send size={12} /> Alleen concepten</span><p className="mt-1">Er worden geen e-mails verzonden, posts gepubliceerd, campagnes ingepland of berichten opgeslagen. Je controleert, bewerkt en kopieert elk concept zelf.</p></div>
+      <div className="rounded-xl border border-[#e8dec7] bg-[#fbf6ea] px-4 py-3 text-[11px] leading-5 text-[#705a36]"><span className="inline-flex items-center gap-1.5 font-bold"><Send size={12} /> Alleen handmatige acties</span><p className="mt-1">Concepten worden alleen opgeslagen wanneer je dat kiest. Een beheerder kan ze handmatig beoordelen en goedkeuren; er worden geen e-mails verzonden, posts gepubliceerd of campagnes ingepland.</p></div>
       <Tabs defaultValue="drafts">
         <TabsList className="h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="drafts" data-testid="tab-content-drafts"><Sparkles size={14} className="mr-1.5" />Berichtvoorstellen</TabsTrigger>
+          <TabsTrigger value="saved-drafts" data-testid="tab-saved-campaign-drafts"><Check size={14} className="mr-1.5" />Opgeslagen concepten</TabsTrigger>
           <TabsTrigger value="partners" data-testid="tab-content-partners"><Handshake size={14} className="mr-1.5" />Partnerregister</TabsTrigger>
         </TabsList>
         <TabsContent value="drafts" className="mt-5"><ContentDrafts /></TabsContent>
+        <TabsContent value="saved-drafts" className="mt-5"><SavedCampaignDrafts /></TabsContent>
         <TabsContent value="partners" className="mt-5"><PartnerAdministration /></TabsContent>
       </Tabs>
     </div>

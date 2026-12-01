@@ -27,6 +27,7 @@ before(async () => {
 
 after(async () => {
   await pool.query("DELETE FROM leads WHERE email LIKE $1", [`${marker}%`]);
+  await pool.query("DELETE FROM campaign_drafts WHERE title LIKE $1", [`${marker}%`]);
   await pool.query("DELETE FROM traffic_events WHERE session_id LIKE $1", [`${marker.replaceAll("-", "")}%`]);
   await new Promise((resolve) => server.close(resolve));
   await pool.end();
@@ -65,6 +66,9 @@ test("a consented lead is stored in the public tenant with a score and audit eve
   assert.equal(rows.length, 1);
   assert.equal(rows[0].tenant_id, DEFAULT_TENANT_ID);
   assert.equal(rows[0].status, "new");
+  assert.equal(rows[0].segment, "vastgoedprofessional");
+  assert.equal(rows[0].platform, "realestatex");
+  assert.equal(rows[0].notes, null);
   assert.equal(rows[0].consent, true);
   assert.equal(rows[0].lead_score, 70);
   assert.equal(rows[0].role_segment, "vastgoedprofessional");
@@ -195,6 +199,16 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
   assert.equal(leadResponse.status, 201);
   const { rows: leadRows } = await pool.query("SELECT id FROM leads WHERE email = $1", [leadEmail]);
   const leadId = leadRows[0].id;
+  const leadNote = await fetch(`${base}/sales/leads/${leadId}/notes`, {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ notes: "Terugbellen na toestemming." }),
+  });
+  assert.equal(leadNote.status, 201);
+  assert.equal(
+    (await pool.query("SELECT notes FROM leads WHERE id = $1", [leadId])).rows[0].notes,
+    "Terugbellen na toestemming.",
+  );
   const interactionsBefore = Number((await pool.query(
     "SELECT count(*)::int AS count FROM crm_interactions WHERE lead_id = $1", [leadId],
   )).rows[0].count);
@@ -268,6 +282,46 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
         "SELECT count(*)::int AS count FROM crm_interactions WHERE lead_id = $1", [leadId],
       )).rows[0].count);
       assert.equal(after, before, "Generated content must not be stored against a lead.");
+
+      const draftTitle = `${marker}-manual-draft`;
+      const savedDraft = await fetch(`${base}/sales/campaign-drafts`, {
+        method: "POST",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetSegment: "huiseigenaren",
+          channel: "email",
+          title: draftTitle,
+          content: payload.draft,
+        }),
+      });
+      assert.equal(savedDraft.status, 201);
+      const draft = await savedDraft.json();
+      assert.equal(draft.platform, "realestatex");
+      assert.equal(draft.status, "draft");
+      const storedDraft = await pool.query("SELECT * FROM campaign_drafts WHERE id = $1", [draft.id]);
+      assert.equal(storedDraft.rows[0].target_segment, "huiseigenaren");
+      assert.equal(storedDraft.rows[0].content, payload.draft);
+
+      const approvedDraft = await fetch(`${base}/sales/campaign-drafts/${draft.id}`, {
+        method: "PATCH",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "approved" }),
+      });
+      assert.equal(approvedDraft.status, 200);
+      assert.equal((await approvedDraft.json()).status, "approved");
+      const approvedContentEdit = await fetch(`${base}/sales/campaign-drafts/${draft.id}`, {
+        method: "PATCH",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "Wijzigen na goedkeuring" }),
+      });
+      assert.equal(approvedContentEdit.status, 409);
+      const archivedDraft = await fetch(`${base}/sales/campaign-drafts/${draft.id}`, {
+        method: "PATCH",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "archived" }),
+      });
+      assert.equal(archivedDraft.status, 200);
+      assert.equal((await archivedDraft.json()).status, "archived");
     } finally {
       globalThis.fetch = nativeFetch;
     }

@@ -92,6 +92,13 @@
       "when": 1796120000000,
       "tag": "0012_homepage_and_public_interactions",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796126684663,
+      "tag": "0013_sales_campaign_drafts",
+      "breakpoints": true
     }
   ]
 }

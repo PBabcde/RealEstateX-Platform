@@ -117,13 +117,31 @@ try {
   assert(window.__contentDraftRequests?.at(-1).leadId === "00000000-0000-0000-0000-000000000101", "De leadreferentie ontbreekt in de generatie-aanvraag.");
   assert(!JSON.stringify(window.__contentDraftRequests?.at(-1)).includes("lead@example.invalid"), "De e-mail van de lead is meegestuurd vanuit de browser.");
   setValue(byId("textarea-content-draft"), "Bewerkt concept voor de controle.");
-  byId("button-copy-content-draft").click();
-  await waitFor(() => byId("button-copy-content-draft").textContent.includes("Goedgekeurd"), "Het bewerkte concept is niet gekopieerd.");
-  assert(window.__copiedContentDrafts.includes("Bewerkt concept voor de controle."), "De knop heeft niet de bewerkte tekst gekopieerd.");
+  assert(!byId("button-copy-content-draft"), "Een niet-goedgekeurd concept kan niet via de kopieerknop worden verspreid.");
+  setValue(byId("input-campaign-draft-title"), "Handmatig te beoordelen verduurzamingsbericht");
+  byId("button-save-campaign-draft").click();
+  await waitFor(() => document.body.textContent.includes("Concept opgeslagen voor handmatige beoordeling"), "Het campagneconcept is niet in de conceptenlijst opgeslagen.");
+  const savedRequest = window.__campaignDraftRequests?.find((request) => request.method === "POST");
+  assert(savedRequest?.body?.targetSegment === "huiseigenaren", "Het doelgroepsegment is niet opgeslagen.");
+  assert(savedRequest?.body?.channel === "email" && savedRequest.body.title === "Handmatig te beoordelen verduurzamingsbericht", "Kanaal of titel ontbreekt in het opgeslagen concept.");
+  assert(savedRequest?.body?.content === "Bewerkt concept voor de controle.", "De bewerkte tekst is niet opgeslagen.");
+  assert(!JSON.stringify(savedRequest).includes("lead@example.invalid"), "Het e-mailadres van de lead is in het campagnedraft opgeslagen.");
 
   const dialogButtons = document.querySelectorAll('[role="dialog"] button');
   dialogButtons[dialogButtons.length - 1]?.click();
   await waitFor(() => !document.querySelector('[role="dialog"]'), "Het berichtvenster sluit niet.");
+  activateTab(byId("tab-saved-campaign-drafts"));
+  await waitFor(() => byId("button-approve-campaign-draft"), "Opgeslagen concepten zijn niet beschikbaar voor handmatige beoordeling.");
+  byId("button-approve-campaign-draft").click();
+  await waitFor(() => byId("button-copy-approved-campaign-draft"), "De beheerder kon het concept niet goedkeuren.");
+  assert(window.__salesCampaignDrafts?.[0]?.status === "approved", "De goedkeuring is niet aan het opgeslagen concept gekoppeld.");
+  byId("button-copy-approved-campaign-draft").click();
+  await waitFor(() => document.body.textContent.includes("Goedgekeurd concept gekopieerd"), "Het goedgekeurde concept is niet handmatig te kopiëren.");
+  assert(window.__copiedContentDrafts.includes("Bewerkt concept voor de controle."), "Alleen de goedgekeurde tekst wordt gekopieerd.");
+  byId("button-archive-campaign-draft").click();
+  await waitFor(() => !byId("button-copy-approved-campaign-draft"), "Het goedgekeurde concept is niet naar archief verplaatst.");
+  activateTab(byId("tab-content-drafts"));
+  await waitFor(() => byId("button-open-content-draft-00000000-0000-0000-0000-000000000101"), "De berichtlijst kon na beoordeling niet opnieuw worden geopend.");
   byId("button-open-content-draft-00000000-0000-0000-0000-000000000101").click();
   await waitFor(() => byId("select-content-type"), "Het berichtvenster opent niet opnieuw.");
   setValue(byId("select-content-type"), "realtor_linkedin");
@@ -136,7 +154,7 @@ try {
   assert(document.documentElement.scrollWidth <= window.innerWidth, "De Sales Engine veroorzaakt horizontaal scrollen op mobiel.");
   assert(errors.length === 0, `Browserfouten: ${errors.join(" | ")}`);
   result.dataset.status = "passed";
-  result.textContent = "Sales Engine, sortering, geïsoleerde partneradministratie, vier berichttypes, bewerken/kopiëren, beveiliging en mobiele breedte gecontroleerd.";
+  result.textContent = "Sales Engine, campagneconcept opslaan, PIN-approval, archiveren, vier berichttypes, CRM-partners, beveiliging en mobiele breedte gecontroleerd.";
 } catch (error) {
   result.dataset.status = "failed";
   result.textContent = error instanceof Error ? error.stack ?? error.message : String(error);

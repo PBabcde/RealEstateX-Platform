@@ -104,6 +104,9 @@ import type {
   RetrievalInput,
   RetrievalResponse,
   SaasEntitlements,
+  SalesCampaignDraft,
+  SalesCampaignDraftInput,
+  SalesCampaignDraftUpdate,
   SalesContentDraft,
   SalesContentDraftInput,
   SalesContentOptions,
@@ -7321,6 +7324,260 @@ export const useSalesGenerateContentDraft = <TError = ErrorType<BadRequestRespon
         TContext
       > => {
       return useMutation(getSalesGenerateContentDraftMutationOptions(options));
+    }
+
+export const getListSalesCampaignDraftsUrl = () => {
+
+
+
+
+  return `/api/sales/campaign-drafts`
+}
+
+/**
+ * @summary List tenant-scoped manual RealEstateX campaign drafts
+ */
+export const listSalesCampaignDrafts = async ( options?: Parameters<typeof customFetch>[1]): Promise<SalesCampaignDraft[]> => {
+
+  return customFetch<SalesCampaignDraft[]>(getListSalesCampaignDraftsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSalesCampaignDraftsQueryKey = () => {
+    return [
+    `/api/sales/campaign-drafts`
+    ] as const;
+    }
+
+
+export const getListSalesCampaignDraftsQueryOptions = <TData = Awaited<ReturnType<typeof listSalesCampaignDrafts>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSalesCampaignDrafts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSalesCampaignDraftsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSalesCampaignDrafts>>> = ({ signal }) => listSalesCampaignDrafts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSalesCampaignDrafts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSalesCampaignDraftsQueryResult = NonNullable<Awaited<ReturnType<typeof listSalesCampaignDrafts>>>
+export type ListSalesCampaignDraftsQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse>
+
+
+/**
+ * @summary List tenant-scoped manual RealEstateX campaign drafts
+ */
+
+export function useListSalesCampaignDrafts<TData = Awaited<ReturnType<typeof listSalesCampaignDrafts>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSalesCampaignDrafts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSalesCampaignDraftsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSalesCampaignDraftUrl = () => {
+
+
+
+
+  return `/api/sales/campaign-drafts`
+}
+
+/**
+ * @summary Save an outreach draft for manual review
+ */
+export const createSalesCampaignDraft = async (salesCampaignDraftInput: SalesCampaignDraftInput, options?: Parameters<typeof customFetch>[1]): Promise<SalesCampaignDraft> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SalesCampaignDraft>(getCreateSalesCampaignDraftUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesCampaignDraftInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSalesCampaignDraftMutationKey = () => ['createSalesCampaignDraft'] as const;
+
+export const getCreateSalesCampaignDraftMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSalesCampaignDraft>>, TError,CreateSalesCampaignDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSalesCampaignDraft>>, TError,CreateSalesCampaignDraftMutationVariables, TContext> => {
+
+const mutationKey = getCreateSalesCampaignDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSalesCampaignDraft>>, CreateSalesCampaignDraftMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSalesCampaignDraft(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSalesCampaignDraftMutationResult = NonNullable<Awaited<ReturnType<typeof createSalesCampaignDraft>>>
+    export type CreateSalesCampaignDraftMutationBody = BodyType<SalesCampaignDraftInput>
+    export type CreateSalesCampaignDraftMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse>
+    export type CreateSalesCampaignDraftMutationVariables = {data: BodyType<SalesCampaignDraftInput>}
+
+    /**
+ * @summary Save an outreach draft for manual review
+ */
+export const useCreateSalesCampaignDraft = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSalesCampaignDraft>>, TError,CreateSalesCampaignDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createSalesCampaignDraft>>,
+        TError,
+        CreateSalesCampaignDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSalesCampaignDraftMutationOptions(options));
+    }
+
+export const getUpdateSalesCampaignDraftUrl = (draftId: string,) => {
+
+
+
+
+  return `/api/sales/campaign-drafts/${draftId}`
+}
+
+/**
+ * @summary Edit, approve, or archive a saved campaign draft
+ */
+export const updateSalesCampaignDraft = async (draftId: string,
+    salesCampaignDraftUpdate: SalesCampaignDraftUpdate, options?: Parameters<typeof customFetch>[1]): Promise<SalesCampaignDraft> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SalesCampaignDraft>(getUpdateSalesCampaignDraftUrl(draftId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesCampaignDraftUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateSalesCampaignDraftMutationKey = () => ['updateSalesCampaignDraft'] as const;
+
+export const getUpdateSalesCampaignDraftMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSalesCampaignDraft>>, TError,UpdateSalesCampaignDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSalesCampaignDraft>>, TError,UpdateSalesCampaignDraftMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSalesCampaignDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSalesCampaignDraft>>, UpdateSalesCampaignDraftMutationVariables> = (props) => {
+          const {draftId,data} = props ?? {};
+
+          return  updateSalesCampaignDraft(draftId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSalesCampaignDraftMutationResult = NonNullable<Awaited<ReturnType<typeof updateSalesCampaignDraft>>>
+    export type UpdateSalesCampaignDraftMutationBody = BodyType<SalesCampaignDraftUpdate>
+    export type UpdateSalesCampaignDraftMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ErrorResponse>
+    export type UpdateSalesCampaignDraftMutationVariables = {draftId: string;data: BodyType<SalesCampaignDraftUpdate>}
+
+    /**
+ * @summary Edit, approve, or archive a saved campaign draft
+ */
+export const useUpdateSalesCampaignDraft = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSalesCampaignDraft>>, TError,UpdateSalesCampaignDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSalesCampaignDraft>>,
+        TError,
+        UpdateSalesCampaignDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSalesCampaignDraftMutationOptions(options));
     }
 
 export const getGetCrmContactUrl = (contactId: string,) => {

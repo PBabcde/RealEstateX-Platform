@@ -1896,6 +1896,81 @@ paths:
           $ref: "#/components/responses/BadGateway"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /sales/campaign-drafts:
+    get:
+      operationId: listSalesCampaignDrafts
+      tags: [enterprise]
+      summary: List tenant-scoped manual RealEstateX campaign drafts
+      responses:
+        "200":
+          description: Campaign drafts for manual review
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SalesCampaignDraft"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createSalesCampaignDraft
+      tags: [enterprise]
+      summary: Save an outreach draft for manual review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalesCampaignDraftInput"
+      responses:
+        "201":
+          description: Draft saved for manual review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesCampaignDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /sales/campaign-drafts/{draftId}:
+    patch:
+      operationId: updateSalesCampaignDraft
+      tags: [enterprise]
+      summary: Edit, approve, or archive a saved campaign draft
+      parameters:
+        - $ref: "#/components/parameters/SalesCampaignDraftId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalesCampaignDraftUpdate"
+      responses:
+        "200":
+          description: Updated campaign draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesCampaignDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Draft status does not permit this transition
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /crm/contacts/{contactId}:
     get:
       operationId: getCrmContact
@@ -2087,6 +2162,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    SalesCampaignDraftId:
+      name: draftId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     PropertyId:
       name: propertyId
       in: path
@@ -2208,6 +2288,9 @@ components:
           type: string
           maxLength: 40
         roleSegment:
+          type: string
+          maxLength: 80
+        segment:
           type: string
           maxLength: 80
         sourceForm:
@@ -2893,6 +2976,38 @@ components:
           $ref: "#/components/schemas/SalesPartnerCategory"
         partnerName: { type: ["string", "null"] }
         dealTitle: { type: ["string", "null"] }
+    SalesCampaignDraftStatus:
+      type: string
+      enum: [draft, approved, archived]
+    SalesCampaignDraft:
+      type: object
+      required: [id, platform, targetSegment, channel, title, content, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        platform: { type: string, enum: [realestatex] }
+        targetSegment: { type: string, maxLength: 80 }
+        channel: { type: string, maxLength: 40 }
+        title: { type: string, maxLength: 180 }
+        content: { type: string }
+        status:
+          $ref: "#/components/schemas/SalesCampaignDraftStatus"
+        createdAt: { type: string, format: date-time }
+    SalesCampaignDraftInput:
+      type: object
+      required: [targetSegment, channel, title, content]
+      properties:
+        targetSegment: { type: string, minLength: 1, maxLength: 80 }
+        channel: { type: string, minLength: 1, maxLength: 40 }
+        title: { type: string, minLength: 1, maxLength: 180 }
+        content: { type: string, minLength: 1, maxLength: 6000 }
+    SalesCampaignDraftUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 180 }
+        content: { type: string, minLength: 1, maxLength: 6000 }
+        status:
+          $ref: "#/components/schemas/SalesCampaignDraftStatus"
     SalesContentOptions:
       type: object
       required: [partners, deals]

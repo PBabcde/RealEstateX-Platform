@@ -4,6 +4,7 @@ import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import {
   DEFAULT_TENANT_ID,
   LEAD_STATUSES,
+  campaignDraftsTable,
   crmInteractionsTable,
   leadsTable,
   requireDb,
@@ -16,6 +17,12 @@ import {
   SalesGenerateContentDraftParams,
   SalesGenerateContentDraftResponse,
   SalesGetContentOptionsResponse,
+  CreateSalesCampaignDraftBody,
+  CreateSalesCampaignDraftResponse,
+  ListSalesCampaignDraftsResponse,
+  UpdateSalesCampaignDraftBody,
+  UpdateSalesCampaignDraftParams,
+  UpdateSalesCampaignDraftResponse,
 } from "@workspace/api-zod";
 import { recordAuditEvent } from "../lib/enterprise-core";
 import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
@@ -138,6 +145,7 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
     const phone = text(body.phone, 40);
     const company = text(body.company, 200);
     const roleSegment = text(body.roleSegment, 80);
+    const segment = text(body.segment ?? roleSegment, 80);
     const interest = text(body.interest, 120);
     const contribution = text(body.details, 6000);
     const message = text(body.message, 6000) ?? contribution;
@@ -178,6 +186,8 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
         phone: phone ?? existing?.phone ?? null,
         company: company ?? existing?.company ?? null,
         roleSegment: roleSegment ?? existing?.roleSegment ?? null,
+        segment: segment ?? existing?.segment ?? "general",
+        platform: "realestatex",
         sourceForm: source,
         message: message ?? existing?.message ?? null,
         leadScore: computeLeadScore({
@@ -514,11 +524,160 @@ salesRouter.post("/sales/leads/:id/notes", async (req, res, next): Promise<void>
       res.status(404).json({ error: "Lead not found." });
       return;
     }
-    const [interaction] = await db
-      .insert(crmInteractionsTable)
-      .values({ tenantId: scope.tenantId, leadId: lead.id, actionType: "note", notes })
-      .returning();
+    const [interaction] = await db.transaction(async (tx) => {
+      await tx
+        .update(leadsTable)
+        .set({ notes, updatedAt: new Date() })
+        .where(and(eq(leadsTable.id, lead.id), eq(leadsTable.tenantId, scope.tenantId)));
+      return tx
+        .insert(crmInteractionsTable)
+        .values({ tenantId: scope.tenantId, leadId: lead.id, actionType: "note", notes })
+        .returning();
+    });
+    await recordAuditEvent({
+      tenantId: scope.tenantId,
+      action: "sales.lead.note_added",
+      entityType: "lead",
+      entityId: lead.id,
+      actorId: scope.actorId,
+      metadata: { noteLength: notes.length },
+    });
     res.status(201).json(interaction);
+  } catch (error) {
+    next(error);
+  }
+});
+
+salesRouter.get("/sales/campaign-drafts", async (req, res, next): Promise<void> => {
+  try {
+    const scope = requireSalesAdmin(req, res);
+    if (!scope) return;
+    const { db } = requireDb();
+    const drafts = await db
+      .select()
+      .from(campaignDraftsTable)
+      .where(eq(campaignDraftsTable.tenantId, scope.tenantId))
+      .orderBy(desc(campaignDraftsTable.createdAt))
+      .limit(200);
+    res.json(ListSalesCampaignDraftsResponse.parse(drafts));
+  } catch (error) {
+    next(error);
+  }
+});
+
+salesRouter.post("/sales/campaign-drafts", async (req, res, next): Promise<void> => {
+  try {
+    const scope = requireSalesAdmin(req, res);
+    if (!scope) return;
+    const parsed = CreateSalesCampaignDraftBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Controleer doelgroep, kanaal, titel en concepttekst." });
+      return;
+    }
+    const targetSegment = parsed.data.targetSegment.trim();
+    const channel = parsed.data.channel.trim().toLowerCase();
+    const title = parsed.data.title.trim();
+    const content = parsed.data.content.trim();
+    if (!targetSegment || !channel || !title || !content) {
+      res.status(400).json({ error: "Doelgroep, kanaal, titel en concepttekst mogen niet leeg zijn." });
+      return;
+    }
+    const { db } = requireDb();
+    const [draft] = await db
+      .insert(campaignDraftsTable)
+      .values({
+        tenantId: scope.tenantId,
+        platform: "realestatex",
+        targetSegment,
+        channel,
+        title,
+        content,
+        status: "draft",
+      })
+      .returning();
+    await recordAuditEvent({
+      tenantId: scope.tenantId,
+      action: "sales.campaign_draft.created",
+      entityType: "campaign_draft",
+      entityId: draft!.id,
+      actorId: scope.actorId,
+      metadata: { channel: draft!.channel, targetSegment: draft!.targetSegment },
+    });
+    res.status(201).json(CreateSalesCampaignDraftResponse.parse(draft));
+  } catch (error) {
+    next(error);
+  }
+});
+
+salesRouter.patch("/sales/campaign-drafts/:draftId", async (req, res, next): Promise<void> => {
+  try {
+    const scope = requireSalesAdmin(req, res);
+    if (!scope) return;
+    const params = UpdateSalesCampaignDraftParams.safeParse(req.params);
+    const parsed = UpdateSalesCampaignDraftBody.safeParse(req.body);
+    if (!params.success || !parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
+      res.status(400).json({ error: "Controleer het concept en de gewenste status." });
+      return;
+    }
+    if ((parsed.data.title !== undefined && !parsed.data.title.trim()) ||
+        (parsed.data.content !== undefined && !parsed.data.content.trim())) {
+      res.status(400).json({ error: "Titel en concepttekst mogen niet leeg zijn." });
+      return;
+    }
+    const { db } = requireDb();
+    const [existing] = await db
+      .select()
+      .from(campaignDraftsTable)
+      .where(and(
+        eq(campaignDraftsTable.id, params.data.draftId),
+        eq(campaignDraftsTable.tenantId, scope.tenantId),
+      ))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Concept niet gevonden." });
+      return;
+    }
+    const hasContentEdit = parsed.data.title !== undefined || parsed.data.content !== undefined;
+    const requestedStatus = parsed.data.status;
+    const invalidTransition = existing.status === "archived" ||
+      (existing.status === "approved" && (hasContentEdit || requestedStatus !== "archived")) ||
+      (requestedStatus === "approved" && existing.status !== "draft") ||
+      (requestedStatus === "draft" && existing.status !== "draft");
+    if (invalidTransition) {
+      res.status(409).json({ error: "Deze status staat de gevraagde wijziging niet toe." });
+      return;
+    }
+    const [updated] = await db
+      .update(campaignDraftsTable)
+      .set({
+        ...(parsed.data.title !== undefined ? { title: parsed.data.title.trim() } : {}),
+        ...(parsed.data.content !== undefined ? { content: parsed.data.content.trim() } : {}),
+        ...(requestedStatus !== undefined ? { status: requestedStatus } : {}),
+      })
+      .where(and(
+        eq(campaignDraftsTable.id, existing.id),
+        eq(campaignDraftsTable.tenantId, scope.tenantId),
+        eq(campaignDraftsTable.status, existing.status),
+      ))
+      .returning();
+    if (!updated) {
+      res.status(409).json({ error: "Het concept is ondertussen gewijzigd. Laad de lijst opnieuw." });
+      return;
+    }
+    const action = requestedStatus === "approved"
+      ? "sales.campaign_draft.approved"
+      : requestedStatus === "archived"
+        ? "sales.campaign_draft.archived"
+        : "sales.campaign_draft.updated";
+    await recordAuditEvent({
+      tenantId: scope.tenantId,
+      action,
+      entityType: "campaign_draft",
+      entityId: existing.id,
+      actorId: scope.actorId,
+      metadata: { status: updated!.status },
+    });
+    res.json(UpdateSalesCampaignDraftResponse.parse(updated));
   } catch (error) {
     next(error);
   }
