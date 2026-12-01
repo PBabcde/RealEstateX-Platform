@@ -77,6 +77,11 @@ test("homepage management and bank settings require the admin PIN session", asyn
     const response = await fetch(`${baseUrl}${path}`, { headers: { Cookie: cookie } });
     assert.notEqual(response.status, 403, `${path} must accept the PIN session`);
     assert.ok([200, 503].includes(response.status), `${path} returned an unexpected status ${response.status}`);
+    if (response.status === 503) {
+      const body = await response.json();
+      assert.equal(body.code, "DATABASE_OPERATION_FAILED");
+      assert.match(body.error, /PostgreSQL-verbinding/u);
+    }
   }
 });
 

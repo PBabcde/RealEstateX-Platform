@@ -16,6 +16,7 @@
     "test:admin-pin-login": "tsx --test ../artifacts/api-server/tests/admin-pin-login.test.mjs",
     "test:sales-campaign-drafts-auth": "tsx --test ../artifacts/api-server/tests/sales-campaign-drafts-auth.test.mjs",
     "test:homepage-api": "tsx --test ../artifacts/api-server/tests/homepage-api.test.mjs",
+    "test:startup-tables": "tsx --test ../artifacts/api-server/tests/startup-tables.test.mjs",
     "test:legacy-session-cleanup:postgres": "tsx ./src/legacy-session-cleanup-integration.ts",
     "test:sales-crm": "tsx ../tests/sales_crm.test.js",
     "test:energyx": "tsx ../tests/energyx.test.js",

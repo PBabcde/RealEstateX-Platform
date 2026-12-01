@@ -110,7 +110,10 @@ function invalid(res: Response, message: string): void {
 
 function unavailable(req: Request, res: Response, error: unknown): void {
   req.log?.error({ err: error }, "Homepage PostgreSQL operation failed");
-  res.status(503).json({ error: "Deze functie is tijdelijk niet beschikbaar." });
+  res.status(503).json({
+    error: "De databasebewerking is mislukt. Controleer de PostgreSQL-verbinding en de tabellen bij het opstarten.",
+    code: "DATABASE_OPERATION_FAILED",
+  });
 }
 
 function validId(value: string): boolean {

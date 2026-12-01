@@ -18,6 +18,7 @@ export function requireDb() {
   return { db, pool };
 }
 
+export { initializeStartupTables } from "./startup-tables";
 export * from "./schema";
 export * from "./audit";
 export { sql } from "drizzle-orm";

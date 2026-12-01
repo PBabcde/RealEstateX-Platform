@@ -59,6 +59,18 @@ function clientAddress(req: Request): string {
   return first || req.socket.remoteAddress || "unknown";
 }
 
+function campaignDraftDatabaseError(
+  req: Request,
+  res: Response,
+  error: unknown,
+): void {
+  req.log?.error({ err: error }, "Sales campaign draft database operation failed");
+  res.status(503).json({
+    error: "Het campagneconcept kon niet worden geladen of opgeslagen. Controleer de PostgreSQL-verbinding en de tabellen bij het opstarten.",
+    code: "DATABASE_OPERATION_FAILED",
+  });
+}
+
 function hashAddress(address: string): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is required to hash visitor addresses.");
@@ -561,7 +573,7 @@ salesRouter.get("/sales/campaign-drafts", async (req, res, next): Promise<void> 
       .limit(200);
     res.json(ListSalesCampaignDraftsResponse.parse(drafts));
   } catch (error) {
-    next(error);
+    campaignDraftDatabaseError(req, res, error);
   }
 });
 
@@ -605,7 +617,7 @@ salesRouter.post("/sales/campaign-drafts", async (req, res, next): Promise<void>
     });
     res.status(201).json(CreateSalesCampaignDraftResponse.parse(draft));
   } catch (error) {
-    next(error);
+    campaignDraftDatabaseError(req, res, error);
   }
 });
 

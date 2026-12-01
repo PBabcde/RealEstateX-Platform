@@ -49,6 +49,16 @@ test("campaign draft routes require a PIN session and accept it for manual revie
   const cookie = login.headers.get("set-cookie")?.split(";")[0];
   assert.ok(cookie);
 
+  const listDrafts = await fetch(`${baseUrl}/sales/campaign-drafts`, {
+    headers: { Cookie: cookie },
+  });
+  assert.ok([200, 503].includes(listDrafts.status));
+  if (listDrafts.status === 503) {
+    const body = await listDrafts.json();
+    assert.equal(body.code, "DATABASE_OPERATION_FAILED");
+    assert.match(body.error, /PostgreSQL-verbinding/u);
+  }
+
   const invalidDraft = await fetch(`${baseUrl}/sales/campaign-drafts`, {
     method: "POST",
     headers: { Cookie: cookie, "Content-Type": "application/json" },
