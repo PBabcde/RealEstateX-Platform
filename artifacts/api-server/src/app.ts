@@ -5,6 +5,9 @@ import express, {
   type Response,
 } from "express";
 import cors from "cors";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
@@ -95,6 +98,35 @@ app.use((req, res, next) => {
 app.use("/api/core", attachEnterpriseContext, enterpriseRecoveryGuard);
 
 app.use("/api", router);
+
+const frontendDirectory = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../realestatex/dist/public",
+);
+const frontendIndex = path.join(frontendDirectory, "index.html");
+if (existsSync(frontendIndex)) {
+  const serveFrontendFiles = express.static(frontendDirectory, { index: false });
+  app.use((req, res, next) => {
+    if (req.path === "/api" || req.path.startsWith("/api/")) {
+      next();
+      return;
+    }
+    serveFrontendFiles(req, res, next);
+  });
+  app.get("/{*splat}", (req, res, next) => {
+    if (
+      req.path === "/api" ||
+      req.path.startsWith("/api/") ||
+      !req.accepts("html")
+    ) {
+      next();
+      return;
+    }
+    res.sendFile(frontendIndex, (error) => {
+      if (error) next(error);
+    });
+  });
+}
 
 app.use(
   (

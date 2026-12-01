@@ -1,7 +1,6 @@
 import { createHmac, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import { DEFAULT_TENANT_ID } from "@workspace/db";
-import { CreateAdminSessionBody } from "@workspace/api-zod";
 
 const SESSION_LIFETIME_SECONDS = 8 * 60 * 60;
 const COOKIE_NAME = "realestatex_admin_session";
@@ -10,11 +9,11 @@ const MAX_ATTEMPTS_PER_WINDOW = 10;
 const loginAttempts = new Map<string, { startedAt: number; count: number }>();
 
 function sessionSecret(): string | undefined {
-  return process.env.SESSION_SECRET || process.env.ADMIN_ACCESS_KEY || undefined;
+  return process.env.SESSION_SECRET || undefined;
 }
 
-function adminKey(): string | undefined {
-  return process.env.ADMIN_ACCESS_KEY || undefined;
+function adminPin(): string | undefined {
+  return process.env.ADMIN_PIN || undefined;
 }
 
 function cookieHeader(req: Request): string | undefined {
@@ -28,14 +27,15 @@ function cookieHeader(req: Request): string | undefined {
 
 function signature(expiresAt: string, secret: string): string {
   return createHmac("sha256", secret)
-    .update(`realestatex-admin:${adminKey() ?? ""}:${expiresAt}`)
+    .update(`realestatex-admin:${adminPin() ?? ""}:${expiresAt}`)
     .digest("hex");
 }
 
 export function isAdminAccessSession(req: Request): boolean {
   const secret = sessionSecret();
+  const pin = adminPin();
   const token = cookieHeader(req);
-  if (!secret || !adminKey() || !token) return false;
+  if (!secret || !pin || !/^\d{4,6}$/u.test(pin) || !token) return false;
 
   const [rawExpiry, suppliedSignature, extra] = token.split(".");
   if (extra !== undefined || !rawExpiry || !/^\d{10,13}$/u.test(rawExpiry) ||
@@ -70,7 +70,7 @@ function allowLoginAttempt(address: string): boolean {
   return current.count <= MAX_ATTEMPTS_PER_WINDOW;
 }
 
-function suppliedKeyMatches(value: unknown, expected: string): boolean {
+function suppliedPinMatches(value: unknown, expected: string): boolean {
   if (typeof value !== "string" || value.length > 1024) return false;
   const expectedDigest = createHash("sha256").update(expected).digest();
   const suppliedDigest = createHash("sha256").update(value).digest();
@@ -96,7 +96,7 @@ export function adminAccessIdentity() {
 
 export function isIndependentAccessRequest(req: Request): boolean {
   const path = req.path;
-  if (path === "/api/admin-access/session") return true;
+  if (path === "/api/admin/pin-login" || path === "/api/admin-access/session") return true;
   if (req.method === "POST" && [
     "/api/public/leads",
     "/api/public/traffic",
@@ -114,7 +114,7 @@ export function isIndependentAccessRequest(req: Request): boolean {
   );
 }
 
-export async function createAdminAccessSession(
+export async function createAdminPinSession(
   req: Request,
   res: Response,
 ): Promise<void> {
@@ -131,16 +131,20 @@ export async function createAdminAccessSession(
     return;
   }
 
-  const expectedKey = adminKey();
+  const expectedPin = adminPin();
   const secret = sessionSecret();
-  if (!expectedKey || expectedKey.length < 32 || !secret) {
+  if (!expectedPin || !/^\d{4,6}$/u.test(expectedPin) || !secret || secret.length < 32) {
     res.status(503).json({ error: "Admin-toegang is niet geconfigureerd." });
     return;
   }
 
-  const body = CreateAdminSessionBody.safeParse(req.body);
-  if (!body.success || !suppliedKeyMatches(body.data.key, expectedKey)) {
-    res.status(401).json({ error: "De toegangssleutel is onjuist." });
+  const pin = req.body && typeof req.body === "object" ? req.body.pin : undefined;
+  if (typeof pin !== "string" || !/^\d{4,6}$/u.test(pin)) {
+    res.status(400).json({ error: "Voer een pincode van 4 tot 6 cijfers in." });
+    return;
+  }
+  if (!suppliedPinMatches(pin, expectedPin)) {
+    res.status(401).json({ error: "De pincode is onjuist." });
     return;
   }
 

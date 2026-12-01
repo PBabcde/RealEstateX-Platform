@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import express from "express";
+
+const originalPin = process.env.ADMIN_PIN;
+const originalSecret = process.env.SESSION_SECRET;
+const originalNodeEnv = process.env.NODE_ENV;
+process.env.ADMIN_PIN = "4816";
+process.env.SESSION_SECRET = "admin-pin-test-session-secret-at-least-32";
+process.env.NODE_ENV = "production";
+
+const { default: adminAccessRouter } = await import("../src/routes/admin-access.ts");
+const { isAdminAccessSession } = await import("../src/lib/admin-access.ts");
+const app = express();
+app.use(express.json());
+app.use("/api", adminAccessRouter);
+app.get("/api/admin/control-room", (req, res) => {
+  res.sendStatus(isAdminAccessSession(req) ? 200 : 403);
+});
+
+const server = app.listen(0);
+await new Promise((resolve, reject) => {
+  server.once("listening", resolve);
+  server.once("error", reject);
+});
+const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+
+after(async () => {
+  await new Promise((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+  if (originalPin === undefined) delete process.env.ADMIN_PIN;
+  else process.env.ADMIN_PIN = originalPin;
+  if (originalSecret === undefined) delete process.env.SESSION_SECRET;
+  else process.env.SESSION_SECRET = originalSecret;
+  if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = originalNodeEnv;
+});
+
+test("admin PIN login validates the PIN and protects admin routes with an HTTP-only session", async () => {
+  const missingPin = await fetch(`${baseUrl}/admin/pin-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: "12" }),
+  });
+  assert.equal(missingPin.status, 400);
+
+  const wrongPin = await fetch(`${baseUrl}/admin/pin-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: "4815" }),
+  });
+  assert.equal(wrongPin.status, 401);
+  assert.equal(wrongPin.headers.get("set-cookie"), null);
+
+  const login = await fetch(`${baseUrl}/admin/pin-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: "4816" }),
+  });
+  assert.equal(login.status, 201);
+  assert.deepEqual(await login.json(), {
+    authenticated: true,
+    expiresInSeconds: 8 * 60 * 60,
+  });
+  const cookieHeader = login.headers.get("set-cookie");
+  assert.match(cookieHeader ?? "", /HttpOnly/iu);
+  assert.match(cookieHeader ?? "", /Secure/iu);
+  assert.match(cookieHeader ?? "", /SameSite=Strict/iu);
+
+  const cookie = cookieHeader?.split(";")[0];
+  assert.ok(cookie);
+  const status = await fetch(`${baseUrl}/admin-access/session`, {
+    headers: { Cookie: cookie },
+  });
+  assert.deepEqual(await status.json(), { authenticated: true });
+
+  const denied = await fetch(`${baseUrl}/admin/control-room`);
+  assert.equal(denied.status, 403);
+  const allowed = await fetch(`${baseUrl}/admin/control-room`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(allowed.status, 200);
+
+  process.env.ADMIN_PIN = "9371";
+  const invalidated = await fetch(`${baseUrl}/admin-access/session`, {
+    headers: { Cookie: cookie },
+  });
+  assert.deepEqual(await invalidated.json(), { authenticated: false });
+  process.env.ADMIN_PIN = "4816";
+});
+
+test("PIN login fails closed if the session secret is missing", async () => {
+  delete process.env.SESSION_SECRET;
+  const response = await fetch(`${baseUrl}/admin/pin-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: "4816" }),
+  });
+  assert.equal(response.status, 503);
+  process.env.SESSION_SECRET = "admin-pin-test-session-secret-at-least-32";
+});

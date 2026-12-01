@@ -2,8 +2,8 @@
 
 ## 1. Prepare the host
 
-Install Node.js 24, pnpm, Python 3.13, Git, and a process supervisor such as
-systemd or PM2. Create a dedicated non-root service user and a writable
+Install Node.js 24, pnpm, Git, and a process supervisor such as systemd or PM2.
+Create a dedicated non-root service user and a writable
 application-data directory outside the release checkout.
 
 ## 2. Install the release
@@ -19,23 +19,34 @@ pnpm --filter @workspace/api-server run build
 
 ## 3. Configure environment
 
-For a production PostgreSQL-backed runtime:
+For a production PostgreSQL-backed runtime, configure:
 
 ```text
-PORT=8080
+PORT=3000
 NODE_ENV=production
 CORS_ORIGINS=https://your-web-domain.example
 JSON_BODY_LIMIT=1mb
 LOG_LEVEL=info
 DATABASE_URL=postgresql://...
+ADMIN_PIN=<4-6 digits>
+SESSION_SECRET=<random secret of at least 32 characters>
 ```
 
-Apply the schema and import existing JSON data before starting the API:
+`ADMIN_PIN` must contain four to six digits. Store both values in the host's
+secret manager; do not commit them. PostgreSQL uses the standard `pg` TCP
+driver through `DATABASE_URL`.
+
+Apply the checked-in Drizzle schema before starting the server:
 
 ```bash
-pnpm --filter @workspace/db run push
+pnpm run db:push
 pnpm --filter @workspace/scripts run realestatex:migrate
 ```
+
+`db:push` runs Drizzle's normal schema-diff flow, not `--force`. If it reports
+a destructive change or asks to drop existing data, stop and review the
+proposal instead of forcing it. Schema changes are not applied automatically
+at server startup.
 
 The importer reads `<working-directory>/storage/realestateX` by default. Set
 `REALESTATEX_STORAGE_PATH` when the source files are stored elsewhere. The
@@ -45,17 +56,18 @@ For local development without PostgreSQL, omit `DATABASE_URL`. The API then
 uses the JSON directory as an explicit single-process fallback. Never use that
 mode for multiple API instances or an ephemeral production filesystem.
 
-## 4. Start services
+## 4. Build and start the combined production server
 
-API:
+The root build compiles the API and the React frontend. Express serves both the
+API routes and `artifacts/realestatex/dist/public` on the same port:
 
 ```bash
-NODE_ENV=production PORT=8080 node --enable-source-maps artifacts/api-server/dist/index.mjs
+pnpm run build
+NODE_ENV=production PORT=3000 npm run start
 ```
 
-Web static files are generated at
-`artifacts/realestatex/dist/public`. Serve them through the web server or
-reverse proxy that also forwards `/api/*` to the API process.
+`PORT` defaults to `3000` when omitted. In Coolify, use `npm run start` as the
+start command after `pnpm install --frozen-lockfile` and `pnpm run build`.
 
 ## 5. Verify
 

@@ -19,13 +19,13 @@ De bevestiging betekent dat de aanvraag is opgeslagen. Er wordt geen e-mail verz
 
 ## Coolify: admin-toegang instellen
 
-1. Stel **server-side** `ADMIN_ACCESS_KEY` in op een cryptografisch willekeurige, geheime waarde van minimaal 32 tekens, bijvoorbeeld uit een wachtwoordmanager. Gebruik geen voorbeeldwaarde en geen `VITE_`-variabele.
-2. Behoud de bestaande `SESSION_SECRET` voor sessieondertekening en de gehashte limieten voor publieke formulieren. Gebruik de bestaande databaseconfiguratie. De admin-sessie kan ook met `ADMIN_ACCESS_KEY` worden ondertekend als `SESSION_SECRET` ontbreekt, maar de publieke registratie vereist nog steeds de bestaande `SESSION_SECRET`.
+1. Stel **server-side** `ADMIN_PIN` in op een geheime pincode van vier tot zes cijfers. Gebruik geen `VITE_`-variabele.
+2. Stel `SESSION_SECRET` in op een geheime waarde van minimaal 32 tekens. Deze waarde ondertekent de admin-sessie en wordt ook gebruikt voor de gehashte limieten van publieke formulieren.
 3. Gebruik HTTPS en `NODE_ENV=production`, zodat de admin-cookie ook `Secure` is.
-4. Neem de gewijzigde code op in de Coolify-release en open `/admin-access`. Voer de sleutel uitsluitend daar in, niet in een URL.
+4. Neem de gewijzigde code op in de Coolify-release en open `/admin-access`. Voer de pincode uitsluitend daar in, niet in een URL.
 5. De login bevestigt de cookie en opent `/control-room`; `/admin-access?next=%2Fsales` opent na verificatie `/sales`.
 
-De sessie is acht uur geldig, `HttpOnly` en `SameSite=Strict`. De sleutel wordt niet opgeslagen in browseropslag of queryparameters. Ongeldige inlogpogingen worden begrensd; cross-site login wordt geweigerd. Afmelden verwijdert de browsercookie en wist de clientcache. Reeds gekopieerde cookies vervallen uiterlijk bij de sessie-expiratie; roteer `ADMIN_ACCESS_KEY` om alle bestaande sleutel-sessies direct ongeldig te maken.
+De sessie is acht uur geldig, `HttpOnly` en `SameSite=Strict`. De pincode wordt niet opgeslagen in browseropslag of queryparameters. Ongeldige inlogpogingen worden begrensd; cross-site login wordt geweigerd. Afmelden verwijdert de browsercookie en wist de clientcache. Het wijzigen van `ADMIN_PIN` maakt bestaande admin-sessies ongeldig.
 
 De sleutel is een beheercredential voor de bestaande **standaard/publieke tenant**, niet een willekeurige door de bezoeker opgegeven tenant. Hij ontsluit alleen accountstatus, Control Room, Sales Engine, bijbehorende CRM-routes en de bezoekersintentiesamenvatting. Hij geeft geen toegang tot privéportefeuilles, eigendomsrapporten, Property Transformer of andere modules. Bestaande Clerk-beheerders behouden hun eigen tenant- en rolcontroles.
 

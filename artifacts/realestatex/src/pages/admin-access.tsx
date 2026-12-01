@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { KeyRound, ShieldCheck } from "lucide-react";
 
+const ADMIN_PIN_LOGIN_URL = "/api/admin/pin-login";
 const ADMIN_SESSION_URL = "/api/admin-access/session";
 
 function safeDestination(): "/sales" | "/control-room" | "/control-room/content-autopilot" {
@@ -14,7 +15,7 @@ function safeDestination(): "/sales" | "/control-room" | "/control-room/content-
 export function AdminAccessPage() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const [key, setKey] = useState("");
+  const [pin, setPin] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -23,11 +24,11 @@ export function AdminAccessPage() {
     setPending(true);
     setError("");
     try {
-      const response = await fetch(ADMIN_SESSION_URL, {
+      const response = await fetch(ADMIN_PIN_LOGIN_URL, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key }),
+        body: JSON.stringify({ pin }),
       });
       const payload = await response.json().catch(() => ({})) as { error?: unknown };
       if (!response.ok) {
@@ -44,7 +45,7 @@ export function AdminAccessPage() {
       }
       queryClient.clear();
       queryClient.setQueryData(["admin-access", "session"], { authenticated: true });
-      setKey("");
+      setPin("");
       setLocation(safeDestination());
     } catch {
       setError("De beheerverbinding is niet beschikbaar. Probeer het later opnieuw.");
@@ -59,13 +60,13 @@ export function AdminAccessPage() {
         <div className="mb-6 grid h-12 w-12 place-items-center rounded-2xl bg-[#eaf2ef] text-[#287b6a]"><ShieldCheck size={22} /></div>
         <p className="mono text-[10px] uppercase tracking-[0.18em] text-[#287b6a]">Beheerdersomgeving</p>
         <h1 id="admin-access-title" className="display mt-2 text-3xl font-bold tracking-[-0.05em]">Veilige admin-toegang</h1>
-        <p className="mt-3 text-sm leading-6 text-[#60717e]">Gebruik de sleutel die voor deze Coolify-installatie is ingesteld. De sleutel wordt alleen via een beveiligde aanvraag gecontroleerd.</p>
+        <p className="mt-3 text-sm leading-6 text-[#60717e]">Voer de admin-pincode in die voor deze installatie is ingesteld. De pincode wordt alleen via een beveiligde aanvraag gecontroleerd.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
-          <label className="block text-xs font-semibold" htmlFor="admin-access-key">Toegangssleutel
-            <span className="relative mt-1.5 block"><KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7d8e98]" /><input id="admin-access-key" type="password" value={key} onChange={(event) => setKey(event.target.value)} autoComplete="current-password" required maxLength={1024} className="min-h-12 w-full rounded-xl border border-[#d5dfe1] bg-[#fbfcfc] pl-10 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#287b6a]" data-testid="input-admin-access-key" /></span>
+          <label className="block text-xs font-semibold" htmlFor="admin-pin">Admin-pincode
+            <span className="relative mt-1.5 block"><KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7d8e98]" /><input id="admin-pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} autoComplete="one-time-code" required minLength={4} maxLength={6} className="min-h-12 w-full rounded-xl border border-[#d5dfe1] bg-[#fbfcfc] pl-10 pr-3 text-sm tracking-[0.3em] outline-none focus-visible:ring-2 focus-visible:ring-[#287b6a]" data-testid="input-admin-pin" /></span>
           </label>
           {error && <p className="rounded-xl border border-[#e7c4bc] bg-[#fff1ed] px-3 py-2.5 text-xs font-semibold text-[#99473b]" role="alert" data-testid="text-admin-access-error">{error}</p>}
-          <button disabled={pending || !key} className="min-h-12 w-full rounded-xl bg-[#243b53] px-4 text-sm font-bold text-white disabled:opacity-55" data-testid="button-admin-access-submit">{pending ? "Controleren…" : "Open beheeromgeving"}</button>
+          <button disabled={pending || !/^\d{4,6}$/u.test(pin)} className="min-h-12 w-full rounded-xl bg-[#243b53] px-4 text-sm font-bold text-white disabled:opacity-55" data-testid="button-admin-access-submit">{pending ? "Controleren…" : "Open beheeromgeving"}</button>
         </form>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#e8edeb] pt-4 text-xs">
           <Link href="/sign-in" className="font-semibold text-[#315b70] underline underline-offset-4">Aanmelden met Clerk</Link>
