@@ -25,7 +25,7 @@ export const leadsTable = pgTable(
       .default(DEFAULT_TENANT_ID)
       .references(() => tenantsTable.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 200 }).notNull(),
-    email: varchar("email", { length: 254 }).notNull(),
+    email: varchar("email", { length: 254 }),
     phone: varchar("phone", { length: 40 }),
     company: varchar("company", { length: 200 }),
     roleSegment: varchar("role_segment", { length: 80 }),

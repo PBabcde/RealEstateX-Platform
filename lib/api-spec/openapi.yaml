@@ -105,6 +105,30 @@ paths:
           description: Too many capture attempts
         "503":
           description: Registration temporarily unavailable
+  /public/innovation-intake:
+    post:
+      operationId: submitInnovationIntake
+      tags: [enterprise]
+      summary: Save a consented contactless X Innovation request and return its recommendation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InnovationIntakeInput"
+      responses:
+        "201":
+          description: Request saved to the existing tenant-scoped leads table
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InnovationIntakeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          description: Too many intake attempts
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /homepage/catch-of-the-day:
     get:
       operationId: getHomepageCatchOfTheDay
@@ -1937,6 +1961,32 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /sales/promotion-drafts/generate:
+    post:
+      operationId: generateSalesPromotionDraft
+      tags: [enterprise]
+      summary: Generate and save a Level 1 promotion draft for manual review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalesPromotionDraftInput"
+      responses:
+        "201":
+          description: Promotion draft saved for manual approval
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesCampaignDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /sales/campaign-drafts/{draftId}:
     patch:
       operationId: updateSalesCampaignDraft
@@ -2312,6 +2362,42 @@ components:
       properties:
         ok:
           type: boolean
+    InnovationIntakeRole:
+      type: string
+      enum: [particulier, belegger_ontwikkelaar, zakelijke_partner]
+    InnovationFocusCircle:
+      type: string
+      enum: [concept_opportunities, flitsen, splitsen, transformeren, verhuur_verbouwing]
+    InnovationIntakeInput:
+      type: object
+      required: [role, focusCircle, consent]
+      properties:
+        role:
+          $ref: "#/components/schemas/InnovationIntakeRole"
+        focusCircle:
+          $ref: "#/components/schemas/InnovationFocusCircle"
+        note: { type: string, maxLength: 240 }
+        website:
+          type: string
+          description: Honeypot field; legitimate submissions leave it empty
+        consent: { type: boolean, enum: [true] }
+    InnovationRecommendation:
+      type: object
+      required: [title, summary, nextSteps, disclaimer]
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        nextSteps:
+          type: array
+          items: { type: string }
+        disclaimer: { type: string }
+    InnovationIntakeResponse:
+      type: object
+      required: [ok, recommendation]
+      properties:
+        ok: { type: boolean }
+        recommendation:
+          $ref: "#/components/schemas/InnovationRecommendation"
     HomepageCatch:
       type: object
       required: [id, title, summary, location, isActive, createdAt, updatedAt]
@@ -2979,15 +3065,31 @@ components:
     SalesCampaignDraftStatus:
       type: string
       enum: [draft, approved, archived]
+    SalesPromotionTargetType:
+      type: string
+      enum: [newsfeed, catch_of_the_day, network_intro]
+    SalesPromotionFocusCircle:
+      type: string
+      enum: [concept_opportunities, flitsen, splitsen, transformeren, verhuur_verbouwing]
+    SalesPromotionLanguage:
+      type: string
+      enum: [nl, en]
     SalesCampaignDraft:
       type: object
-      required: [id, platform, targetSegment, channel, title, content, status, createdAt]
+      required: [id, platform, targetSegment, channel, targetType, focusCircle, language, title, summary, content, status, createdAt]
       properties:
         id: { type: string, format: uuid }
         platform: { type: string, enum: [realestatex] }
         targetSegment: { type: string, maxLength: 80 }
         channel: { type: string, maxLength: 40 }
+        targetType:
+          $ref: "#/components/schemas/SalesPromotionTargetType"
+        focusCircle:
+          $ref: "#/components/schemas/SalesPromotionFocusCircle"
+        language:
+          $ref: "#/components/schemas/SalesPromotionLanguage"
         title: { type: string, maxLength: 180 }
+        summary: { type: ["string", "null"] }
         content: { type: string }
         status:
           $ref: "#/components/schemas/SalesCampaignDraftStatus"
@@ -2998,13 +3100,31 @@ components:
       properties:
         targetSegment: { type: string, minLength: 1, maxLength: 80 }
         channel: { type: string, minLength: 1, maxLength: 40 }
+        targetType:
+          $ref: "#/components/schemas/SalesPromotionTargetType"
+        focusCircle:
+          $ref: "#/components/schemas/SalesPromotionFocusCircle"
+        language:
+          $ref: "#/components/schemas/SalesPromotionLanguage"
         title: { type: string, minLength: 1, maxLength: 180 }
+        summary: { type: string, maxLength: 1200 }
         content: { type: string, minLength: 1, maxLength: 6000 }
+    SalesPromotionDraftInput:
+      type: object
+      required: [targetType, focusCircle, language]
+      properties:
+        targetType:
+          $ref: "#/components/schemas/SalesPromotionTargetType"
+        focusCircle:
+          $ref: "#/components/schemas/SalesPromotionFocusCircle"
+        language:
+          $ref: "#/components/schemas/SalesPromotionLanguage"
     SalesCampaignDraftUpdate:
       type: object
       minProperties: 1
       properties:
         title: { type: string, minLength: 1, maxLength: 180 }
+        summary: { type: string, maxLength: 1200 }
         content: { type: string, minLength: 1, maxLength: 6000 }
         status:
           $ref: "#/components/schemas/SalesCampaignDraftStatus"

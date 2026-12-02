@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SalesEngine } from "../src/pages/sales";
 import { ContentAutopilot } from "../src/pages/content-autopilot";
+import { InnovationIntake } from "../src/components/innovation-intake";
 import "../src/index.css";
 
 const result = document.querySelector("#test-result");
@@ -37,9 +38,20 @@ Object.defineProperty(navigator, "clipboard", {
   configurable: true,
   value: { writeText: async (value) => { window.__copiedContentDrafts.push(value); } },
 });
-root.render(createElement(QueryClientProvider, { client }, createElement(SalesEngine)));
+root.render(createElement(QueryClientProvider, { client }, createElement(InnovationIntake)));
 
 try {
+  await waitFor(() => byId("button-intake-next"), "De publieke X Innovation intake is niet geladen.");
+  byId("button-intake-next").click();
+  await waitFor(() => byId("checkbox-intake-consent"), "De tweede intake-stap ontbreekt.");
+  byId("checkbox-intake-consent").click();
+  byId("button-submit-innovation-intake").click();
+  await waitFor(() => byId("innovation-intake-recommendation"), "De contactloze aanbeveling werd niet getoond.");
+  assert(document.body.textContent.includes("Aanvraag opgeslagen"), "De succesvolle aanvraag is niet bevestigd.");
+  assert(window.__innovationIntakeRequests?.[0]?.consent === true, "De expliciete toestemmingskeuze is niet meegestuurd.");
+  assert(!("email" in window.__innovationIntakeRequests?.[0]) && !("phone" in window.__innovationIntakeRequests?.[0]), "Er zijn onnodige contactgegevens gevraagd of meegestuurd.");
+
+  root.render(createElement(QueryClientProvider, { client }, createElement(SalesEngine)));
   await waitFor(() => byId("stat-nieuwe-relaties"), "Het Sales-overzicht is niet geladen.");
   assert(byId("stat-nieuwe-relaties").textContent.includes("1"), "Nieuw-leadtotalen kloppen niet.");
   assert(byId("stat-conversie").textContent.includes("50%"), "De conversie uit bestaande leadstatussen wordt niet getoond.");
@@ -151,10 +163,29 @@ try {
   await waitFor(() => window.__contentDraftRequests?.some((request) => request.contentType === "realtor_linkedin"), "Het LinkedIn-concept voor een GO-object is niet aangevraagd.");
   assert(window.__contentDraftRequests.at(-1).dealId === "deal-approved", "Het geselecteerde Deal Room-object ontbreekt in de aanvraag.");
 
+  activateTab(byId("tab-saved-campaign-drafts"));
+  await waitFor(() => byId("section-promotion-generator"), "De Level 1 promotion generator ontbreekt.");
+  setValue(byId("select-promotion-target-type"), "catch_of_the_day");
+  setValue(byId("select-promotion-focus"), "splitsen");
+  setValue(byId("select-promotion-language"), "en");
+  byId("button-generate-promotion").click();
+  await waitFor(() => byId("button-select-campaign-draft-promotion-1"), "Het gegenereerde promotieconcept is niet opgeslagen.");
+  assert(window.__promotionRequests?.[0]?.targetType === "catch_of_the_day", "Het gekozen promotietype is niet meegestuurd.");
+  assert(window.__promotionRequests?.[0]?.focusCircle === "splitsen" && window.__promotionRequests?.[0]?.language === "en", "Focuscirkel of taal ontbreekt.");
+  assert(byId("button-approve-campaign-draft").textContent.includes("Goedkeuren & Live zetten"), "Een Catch-draft toont geen handmatige publicatieactie.");
+  setValue(byId("input-saved-campaign-title"), "Illustratieve Catch na beoordeling");
+  setValue(byId("textarea-saved-campaign-summary"), "Illustratief concept; geen bestaand object.");
+  setValue(byId("textarea-saved-campaign-content"), "Handmatig gecontroleerde illustratieve tekst.");
+  byId("button-approve-campaign-draft").click();
+  await waitFor(() => byId("button-copy-approved-campaign-draft"), "Het gegenereerde concept kon niet handmatig worden goedgekeurd.");
+  const promotionUpdate = window.__campaignDraftRequests?.filter((request) => request.method === "PATCH").at(-1)?.body;
+  assert(promotionUpdate?.status === "approved", "De expliciete goedkeuring ontbreekt.");
+  assert(promotionUpdate?.title === "Illustratieve Catch na beoordeling" && promotionUpdate?.summary === "Illustratief concept; geen bestaand object." && promotionUpdate?.content === "Handmatig gecontroleerde illustratieve tekst.", "De zichtbare wijzigingen zijn niet samen met goedkeuring opgeslagen.");
+
   assert(document.documentElement.scrollWidth <= window.innerWidth, "De Sales Engine veroorzaakt horizontaal scrollen op mobiel.");
   assert(errors.length === 0, `Browserfouten: ${errors.join(" | ")}`);
   result.dataset.status = "passed";
-  result.textContent = "Sales Engine, campagneconcept opslaan, PIN-approval, archiveren, vier berichttypes, CRM-partners, beveiliging en mobiele breedte gecontroleerd.";
+  result.textContent = "X Innovation intake, consent, promotion generation, approval-time edits, manual copy, CRM partners, and mobile layout passed.";
 } catch (error) {
   result.dataset.status = "failed";
   result.textContent = error instanceof Error ? error.stack ?? error.message : String(error);

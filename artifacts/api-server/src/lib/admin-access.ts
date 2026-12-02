@@ -99,6 +99,7 @@ export function isIndependentAccessRequest(req: Request): boolean {
   if (path === "/api/admin/pin-login" || path === "/api/admin-access/session") return true;
   if (req.method === "POST" && [
     "/api/public/leads",
+    "/api/public/innovation-intake",
     "/api/public/traffic",
     "/api/community/posts",
     "/api/valuations/calculate",

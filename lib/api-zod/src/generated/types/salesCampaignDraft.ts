@@ -7,6 +7,9 @@
  */
 import type { SalesCampaignDraftPlatform } from './salesCampaignDraftPlatform';
 import type { SalesCampaignDraftStatus } from './salesCampaignDraftStatus';
+import type { SalesPromotionFocusCircle } from './salesPromotionFocusCircle';
+import type { SalesPromotionLanguage } from './salesPromotionLanguage';
+import type { SalesPromotionTargetType } from './salesPromotionTargetType';
 
 export interface SalesCampaignDraft {
   id: string;
@@ -15,8 +18,13 @@ export interface SalesCampaignDraft {
   targetSegment: string;
   /** @maxLength 40 */
   channel: string;
+  targetType: SalesPromotionTargetType;
+  focusCircle: SalesPromotionFocusCircle;
+  language: SalesPromotionLanguage;
   /** @maxLength 180 */
   title: string;
+  /** @nullable */
+  summary: string | null;
   content: string;
   status: SalesCampaignDraftStatus;
   createdAt: Date;

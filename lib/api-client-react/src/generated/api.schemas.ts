@@ -55,6 +55,48 @@ export interface PublicLeadReceipt {
   ok: boolean;
 }
 
+export type InnovationIntakeRole = typeof InnovationIntakeRole[keyof typeof InnovationIntakeRole];
+
+
+export const InnovationIntakeRole = {
+  particulier: 'particulier',
+  belegger_ontwikkelaar: 'belegger_ontwikkelaar',
+  zakelijke_partner: 'zakelijke_partner',
+} as const;
+
+export type InnovationFocusCircle = typeof InnovationFocusCircle[keyof typeof InnovationFocusCircle];
+
+
+export const InnovationFocusCircle = {
+  concept_opportunities: 'concept_opportunities',
+  flitsen: 'flitsen',
+  splitsen: 'splitsen',
+  transformeren: 'transformeren',
+  verhuur_verbouwing: 'verhuur_verbouwing',
+} as const;
+
+export interface InnovationIntakeInput {
+  role: InnovationIntakeRole;
+  focusCircle: InnovationFocusCircle;
+  /** @maxLength 240 */
+  note?: string;
+  /** Honeypot field; legitimate submissions leave it empty */
+  website?: string;
+  consent: true;
+}
+
+export interface InnovationRecommendation {
+  title: string;
+  summary: string;
+  nextSteps: string[];
+  disclaimer: string;
+}
+
+export interface InnovationIntakeResponse {
+  ok: boolean;
+  recommendation: InnovationRecommendation;
+}
+
 export interface HomepageCatch {
   id: string;
   title: string;
@@ -801,6 +843,34 @@ export const SalesCampaignDraftStatus = {
   archived: 'archived',
 } as const;
 
+export type SalesPromotionTargetType = typeof SalesPromotionTargetType[keyof typeof SalesPromotionTargetType];
+
+
+export const SalesPromotionTargetType = {
+  newsfeed: 'newsfeed',
+  catch_of_the_day: 'catch_of_the_day',
+  network_intro: 'network_intro',
+} as const;
+
+export type SalesPromotionFocusCircle = typeof SalesPromotionFocusCircle[keyof typeof SalesPromotionFocusCircle];
+
+
+export const SalesPromotionFocusCircle = {
+  concept_opportunities: 'concept_opportunities',
+  flitsen: 'flitsen',
+  splitsen: 'splitsen',
+  transformeren: 'transformeren',
+  verhuur_verbouwing: 'verhuur_verbouwing',
+} as const;
+
+export type SalesPromotionLanguage = typeof SalesPromotionLanguage[keyof typeof SalesPromotionLanguage];
+
+
+export const SalesPromotionLanguage = {
+  nl: 'nl',
+  en: 'en',
+} as const;
+
 export type SalesCampaignDraftPlatform = typeof SalesCampaignDraftPlatform[keyof typeof SalesCampaignDraftPlatform];
 
 
@@ -815,8 +885,13 @@ export interface SalesCampaignDraft {
   targetSegment: string;
   /** @maxLength 40 */
   channel: string;
+  targetType: SalesPromotionTargetType;
+  focusCircle: SalesPromotionFocusCircle;
+  language: SalesPromotionLanguage;
   /** @maxLength 180 */
   title: string;
+  /** @nullable */
+  summary: string | null;
   content: string;
   status: SalesCampaignDraftStatus;
   createdAt: string;
@@ -833,16 +908,27 @@ export interface SalesCampaignDraftInput {
      * @maxLength 40
      */
   channel: string;
+  targetType?: SalesPromotionTargetType;
+  focusCircle?: SalesPromotionFocusCircle;
+  language?: SalesPromotionLanguage;
   /**
      * @minLength 1
      * @maxLength 180
      */
   title: string;
+  /** @maxLength 1200 */
+  summary?: string;
   /**
      * @minLength 1
      * @maxLength 6000
      */
   content: string;
+}
+
+export interface SalesPromotionDraftInput {
+  targetType: SalesPromotionTargetType;
+  focusCircle: SalesPromotionFocusCircle;
+  language: SalesPromotionLanguage;
 }
 
 export interface SalesCampaignDraftUpdate {
@@ -851,6 +937,8 @@ export interface SalesCampaignDraftUpdate {
      * @maxLength 180
      */
   title?: string;
+  /** @maxLength 1200 */
+  summary?: string;
   /**
      * @minLength 1
      * @maxLength 6000

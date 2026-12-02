@@ -15,7 +15,7 @@ const STATUSES = [
   { value: 'lost', label: 'Verloren' },
 ] as const;
 
-type Lead = { id: string; name: string; email: string; phone: string | null; company: string | null; status: string; segment: string; platform: string; notes: string | null; leadScore: number; createdAt: string; metadata: Record<string, unknown> };
+type Lead = { id: string; name: string; email: string | null; phone: string | null; company: string | null; status: string; segment: string; platform: string; notes: string | null; leadScore: number; createdAt: string; metadata: Record<string, unknown> };
 type Analytics = {
   last24h: { pageViews: number; sessions: number };
   activeSessions: number;
@@ -113,7 +113,7 @@ function OverviewTab() {
     <div className="grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
       <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Eerste overzicht</p><h3 className="mt-1 text-base font-bold">Aandacht in de pipeline</h3></div><UsersRound size={17} className="text-[#68816f]" /></div>
-        {allLeads.length ? <ul className="mt-4 divide-y divide-border">{allLeads.slice(0, 5).map((lead) => <li key={lead.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-bold">{lead.name}</p><p className="mt-1 truncate text-[10px] text-muted-foreground">{String(lead.metadata?.interest ?? 'Interesse niet vastgelegd')} · {String(lead.metadata?.source ?? 'bron onbekend')}</p></div><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{STATUSES.find((item) => item.value === lead.status)?.label ?? lead.status}</span></li>)}</ul> : <p className="mt-4 text-xs text-muted-foreground">Nieuwe aanvragen verschijnen hier zodra ze via het bestaande formulier binnenkomen.</p>}
+        {allLeads.length ? <ul className="mt-4 divide-y divide-border">{allLeads.slice(0, 5).map((lead) => <li key={lead.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-bold">{lead.name}</p><p className="mt-1 truncate text-[10px] text-muted-foreground">{lead.company || lead.email || 'Contactloze aanvraag'} · {String(lead.metadata?.interest ?? 'Interesse niet vastgelegd')} · {String(lead.metadata?.source ?? 'bron onbekend')}</p></div><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{STATUSES.find((item) => item.value === lead.status)?.label ?? lead.status}</span></li>)}</ul> : <p className="mt-4 text-xs text-muted-foreground">Nieuwe aanvragen verschijnen hier zodra ze via het bestaande formulier binnenkomen.</p>}
         <p className="mt-4 border-t border-border pt-3 text-[10px] text-muted-foreground">Verkeer in 24 uur: {analytics.data?.last24h.pageViews ?? 0} bezoeken · {analytics.data?.last24h.sessions ?? 0} sessies</p>
       </section>
       <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
@@ -166,7 +166,7 @@ function PipelineTab() {
           <h3 className="mb-3 flex justify-between px-1 text-xs font-bold">{column.label}<span className="text-muted-foreground">{leads.length}</span></h3>
           <div className="space-y-2">{leads.map((lead) => <article key={lead.id} className="rounded-xl border border-border bg-card p-3" data-testid={`lead-card-${lead.id}`}>
             <div className="flex items-start justify-between gap-2"><p className="text-sm font-bold">{lead.name}</p><ScoreBadge score={lead.leadScore} /></div>
-            <p className="mt-1 truncate text-xs text-muted-foreground">{lead.company || lead.email}</p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">{lead.company || lead.email || 'Contactloze aanvraag'}</p>
             <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Segment: {lead.segment} · Platform: {lead.platform}<br />Interesse: {typeof lead.metadata?.interest === 'string' ? lead.metadata.interest : 'Niet vastgelegd'}<br />Bron: {typeof lead.metadata?.source === 'string' ? lead.metadata.source : 'Onbekend'}</p>
             <p className="mt-1 text-[10px] text-muted-foreground">{when(lead.createdAt)}</p>
             <label className="mt-2 block text-[10px] font-semibold">Status

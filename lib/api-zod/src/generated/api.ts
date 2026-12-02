@@ -93,6 +93,32 @@ export const CapturePublicLeadResponse = zod.object({
 
 
 /**
+ * @summary Save a consented contactless X Innovation request and return its recommendation
+ */
+export const submitInnovationIntakeBodyNoteMax = 240;
+
+
+
+export const SubmitInnovationIntakeBody = zod.object({
+  "role": zod.enum(['particulier', 'belegger_ontwikkelaar', 'zakelijke_partner']),
+  "focusCircle": zod.enum(['concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing']),
+  "note": zod.string().max(submitInnovationIntakeBodyNoteMax).optional(),
+  "website": zod.string().optional().describe('Honeypot field; legitimate submissions leave it empty'),
+  "consent": zod.literal(true)
+})
+
+export const SubmitInnovationIntakeResponse = zod.object({
+  "ok": zod.boolean(),
+  "recommendation": zod.object({
+  "title": zod.string(),
+  "summary": zod.string(),
+  "nextSteps": zod.array(zod.string()),
+  "disclaimer": zod.string()
+})
+})
+
+
+/**
  * @summary Read the currently active homepage property
  */
 export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
@@ -4090,7 +4116,11 @@ export const ListSalesCampaignDraftsResponseItem = zod.object({
   "platform": zod.enum(['realestatex']),
   "targetSegment": zod.string().max(listSalesCampaignDraftsResponseTargetSegmentMax),
   "channel": zod.string().max(listSalesCampaignDraftsResponseChannelMax),
+  "targetType": zod.enum(['newsfeed', 'catch_of_the_day', 'network_intro']),
+  "focusCircle": zod.enum(['concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing']),
+  "language": zod.enum(['nl', 'en']),
   "title": zod.string().max(listSalesCampaignDraftsResponseTitleMax),
+  "summary": zod.string().nullable(),
   "content": zod.string(),
   "status": zod.enum(['draft', 'approved', 'archived']),
   "createdAt": zod.coerce.date()
@@ -4107,6 +4137,8 @@ export const createSalesCampaignDraftBodyChannelMax = 40;
 
 export const createSalesCampaignDraftBodyTitleMax = 180;
 
+export const createSalesCampaignDraftBodySummaryMax = 1200;
+
 export const createSalesCampaignDraftBodyContentMax = 6000;
 
 
@@ -4114,7 +4146,11 @@ export const createSalesCampaignDraftBodyContentMax = 6000;
 export const CreateSalesCampaignDraftBody = zod.object({
   "targetSegment": zod.string().min(1).max(createSalesCampaignDraftBodyTargetSegmentMax),
   "channel": zod.string().min(1).max(createSalesCampaignDraftBodyChannelMax),
+  "targetType": zod.enum(['newsfeed', 'catch_of_the_day', 'network_intro']).optional(),
+  "focusCircle": zod.enum(['concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing']).optional(),
+  "language": zod.enum(['nl', 'en']).optional(),
   "title": zod.string().min(1).max(createSalesCampaignDraftBodyTitleMax),
+  "summary": zod.string().max(createSalesCampaignDraftBodySummaryMax).optional(),
   "content": zod.string().min(1).max(createSalesCampaignDraftBodyContentMax)
 })
 
@@ -4131,7 +4167,44 @@ export const CreateSalesCampaignDraftResponse = zod.object({
   "platform": zod.enum(['realestatex']),
   "targetSegment": zod.string().max(createSalesCampaignDraftResponseTargetSegmentMax),
   "channel": zod.string().max(createSalesCampaignDraftResponseChannelMax),
+  "targetType": zod.enum(['newsfeed', 'catch_of_the_day', 'network_intro']),
+  "focusCircle": zod.enum(['concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing']),
+  "language": zod.enum(['nl', 'en']),
   "title": zod.string().max(createSalesCampaignDraftResponseTitleMax),
+  "summary": zod.string().nullable(),
+  "content": zod.string(),
+  "status": zod.enum(['draft', 'approved', 'archived']),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Generate and save a Level 1 promotion draft for manual review
+ */
+export const GenerateSalesPromotionDraftBody = zod.object({
+  "targetType": zod.enum(['newsfeed', 'catch_of_the_day', 'network_intro']),
+  "focusCircle": zod.enum(['concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing']),
+  "language": zod.enum(['nl', 'en'])
+})
+
+export const generateSalesPromotionDraftResponseTargetSegmentMax = 80;
+
+export const generateSalesPromotionDraftResponseChannelMax = 40;
+
+export const generateSalesPromotionDraftResponseTitleMax = 180;
+
+
+
+export const GenerateSalesPromotionDraftResponse = zod.object({
+  "id": zod.string().uuid(),
+  "platform": zod.enum(['realestatex']),
+  "targetSegment": zod.string().max(generateSalesPromotionDraftResponseTargetSegmentMax),
+  "channel": zod.string().max(generateSalesPromotionDraftResponseChannelMax),
+  "targetType": zod.enum(['newsfeed', 'catch_of_the_day', 'network_intro']),
+  "focusCircle": zod.enum(['concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing']),
+  "language": zod.enum(['nl', 'en']),
+  "title": zod.string().max(generateSalesPromotionDraftResponseTitleMax),
+  "summary": zod.string().nullable(),
   "content": zod.string(),
   "status": zod.enum(['draft', 'approved', 'archived']),
   "createdAt": zod.coerce.date()
@@ -4147,12 +4220,15 @@ export const UpdateSalesCampaignDraftParams = zod.object({
 
 export const updateSalesCampaignDraftBodyTitleMax = 180;
 
+export const updateSalesCampaignDraftBodySummaryMax = 1200;
+
 export const updateSalesCampaignDraftBodyContentMax = 6000;
 
 
 
 export const UpdateSalesCampaignDraftBody = zod.object({
   "title": zod.string().min(1).max(updateSalesCampaignDraftBodyTitleMax).optional(),
+  "summary": zod.string().max(updateSalesCampaignDraftBodySummaryMax).optional(),
   "content": zod.string().min(1).max(updateSalesCampaignDraftBodyContentMax).optional(),
   "status": zod.enum(['draft', 'approved', 'archived']).optional()
 })
@@ -4170,7 +4246,11 @@ export const UpdateSalesCampaignDraftResponse = zod.object({
   "platform": zod.enum(['realestatex']),
   "targetSegment": zod.string().max(updateSalesCampaignDraftResponseTargetSegmentMax),
   "channel": zod.string().max(updateSalesCampaignDraftResponseChannelMax),
+  "targetType": zod.enum(['newsfeed', 'catch_of_the_day', 'network_intro']),
+  "focusCircle": zod.enum(['concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing']),
+  "language": zod.enum(['nl', 'en']),
   "title": zod.string().max(updateSalesCampaignDraftResponseTitleMax),
+  "summary": zod.string().nullable(),
   "content": zod.string(),
   "status": zod.enum(['draft', 'approved', 'archived']),
   "createdAt": zod.coerce.date()

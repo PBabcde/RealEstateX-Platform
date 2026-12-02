@@ -5,6 +5,9 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { SalesPromotionFocusCircle } from './salesPromotionFocusCircle';
+import type { SalesPromotionLanguage } from './salesPromotionLanguage';
+import type { SalesPromotionTargetType } from './salesPromotionTargetType';
 
 export interface SalesCampaignDraftInput {
   /**
@@ -17,11 +20,16 @@ export interface SalesCampaignDraftInput {
      * @maxLength 40
      */
   channel: string;
+  targetType?: SalesPromotionTargetType;
+  focusCircle?: SalesPromotionFocusCircle;
+  language?: SalesPromotionLanguage;
   /**
      * @minLength 1
      * @maxLength 180
      */
   title: string;
+  /** @maxLength 1200 */
+  summary?: string;
   /**
      * @minLength 1
      * @maxLength 6000

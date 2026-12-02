@@ -72,6 +72,8 @@ import type {
   HomepageCatch,
   HomepageCatchInput,
   HomepageCatchUpdate,
+  InnovationIntakeInput,
+  InnovationIntakeResponse,
   InvestorInput,
   InvestorMatch,
   InvestorRecommendations,
@@ -110,6 +112,7 @@ import type {
   SalesContentDraft,
   SalesContentDraftInput,
   SalesContentOptions,
+  SalesPromotionDraftInput,
   ServiceUnavailableResponse,
   SuiteOverview,
   TrainingPromotionResponse,
@@ -477,6 +480,94 @@ export const useCapturePublicLead = <TError = ErrorType<BadRequestResponse | voi
         TContext
       > => {
       return useMutation(getCapturePublicLeadMutationOptions(options));
+    }
+
+export const getSubmitInnovationIntakeUrl = () => {
+
+
+
+
+  return `/api/public/innovation-intake`
+}
+
+/**
+ * @summary Save a consented contactless X Innovation request and return its recommendation
+ */
+export const submitInnovationIntake = async (innovationIntakeInput: InnovationIntakeInput, options?: Parameters<typeof customFetch>[1]): Promise<InnovationIntakeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InnovationIntakeResponse>(getSubmitInnovationIntakeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(innovationIntakeInput)
+  }
+);}
+
+
+
+
+
+export const getSubmitInnovationIntakeMutationKey = () => ['submitInnovationIntake'] as const;
+
+export const getSubmitInnovationIntakeMutationOptions = <TError = ErrorType<BadRequestResponse | void | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitInnovationIntake>>, TError,SubmitInnovationIntakeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitInnovationIntake>>, TError,SubmitInnovationIntakeMutationVariables, TContext> => {
+
+const mutationKey = getSubmitInnovationIntakeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitInnovationIntake>>, SubmitInnovationIntakeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitInnovationIntake(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitInnovationIntakeMutationResult = NonNullable<Awaited<ReturnType<typeof submitInnovationIntake>>>
+    export type SubmitInnovationIntakeMutationBody = BodyType<InnovationIntakeInput>
+    export type SubmitInnovationIntakeMutationError = ErrorType<BadRequestResponse | void | ServiceUnavailableResponse>
+    export type SubmitInnovationIntakeMutationVariables = {data: BodyType<InnovationIntakeInput>}
+
+    /**
+ * @summary Save a consented contactless X Innovation request and return its recommendation
+ */
+export const useSubmitInnovationIntake = <TError = ErrorType<BadRequestResponse | void | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitInnovationIntake>>, TError,SubmitInnovationIntakeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof submitInnovationIntake>>,
+        TError,
+        SubmitInnovationIntakeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitInnovationIntakeMutationOptions(options));
     }
 
 export const getGetHomepageCatchOfTheDayUrl = () => {
@@ -7489,6 +7580,94 @@ export const useCreateSalesCampaignDraft = <TError = ErrorType<BadRequestRespons
         TContext
       > => {
       return useMutation(getCreateSalesCampaignDraftMutationOptions(options));
+    }
+
+export const getGenerateSalesPromotionDraftUrl = () => {
+
+
+
+
+  return `/api/sales/promotion-drafts/generate`
+}
+
+/**
+ * @summary Generate and save a Level 1 promotion draft for manual review
+ */
+export const generateSalesPromotionDraft = async (salesPromotionDraftInput: SalesPromotionDraftInput, options?: Parameters<typeof customFetch>[1]): Promise<SalesCampaignDraft> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SalesCampaignDraft>(getGenerateSalesPromotionDraftUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesPromotionDraftInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateSalesPromotionDraftMutationKey = () => ['generateSalesPromotionDraft'] as const;
+
+export const getGenerateSalesPromotionDraftMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateSalesPromotionDraft>>, TError,GenerateSalesPromotionDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateSalesPromotionDraft>>, TError,GenerateSalesPromotionDraftMutationVariables, TContext> => {
+
+const mutationKey = getGenerateSalesPromotionDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateSalesPromotionDraft>>, GenerateSalesPromotionDraftMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generateSalesPromotionDraft(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateSalesPromotionDraftMutationResult = NonNullable<Awaited<ReturnType<typeof generateSalesPromotionDraft>>>
+    export type GenerateSalesPromotionDraftMutationBody = BodyType<SalesPromotionDraftInput>
+    export type GenerateSalesPromotionDraftMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ServiceUnavailableResponse>
+    export type GenerateSalesPromotionDraftMutationVariables = {data: BodyType<SalesPromotionDraftInput>}
+
+    /**
+ * @summary Generate and save a Level 1 promotion draft for manual review
+ */
+export const useGenerateSalesPromotionDraft = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateSalesPromotionDraft>>, TError,GenerateSalesPromotionDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateSalesPromotionDraft>>,
+        TError,
+        GenerateSalesPromotionDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateSalesPromotionDraftMutationOptions(options));
     }
 
 export const getUpdateSalesCampaignDraftUrl = (draftId: string,) => {

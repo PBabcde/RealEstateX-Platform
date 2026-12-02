@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import type { CrmContactRecord, SalesCampaignDraft, SalesContentType, SalesPartnerCategory, VisitorIntentSummary } from "../../../lib/api-client-react/src/generated/api.schemas";
+import { useMutation, useQuery, type UseMutationOptions } from "@tanstack/react-query";
+import type { CrmContactRecord, InnovationIntakeInput, InnovationIntakeResponse, SalesCampaignDraft, SalesCampaignDraftInput, SalesCampaignDraftUpdate, SalesContentType, SalesPartnerCategory, SalesPromotionDraftInput, VisitorIntentSummary } from "../../../lib/api-client-react/src/generated/api.schemas";
 
 export class ApiError extends Error {
   status: number;
@@ -146,6 +146,17 @@ export async function customFetch<T = unknown>(url: string, options: RequestInit
   }
 
   const body = typeof options.body === "string" ? JSON.parse(options.body) as Record<string, unknown> : {};
+  if (method === "POST" && url === "/api/public/innovation-intake") {
+    return {
+      ok: true,
+      recommendation: {
+        title: "Eerste voorstel · Splitsen",
+        summary: "Controleer eerst de haalbaarheid.",
+        nextSteps: ["Controleer regels.", "Breng de indeling in kaart.", "Vraag deskundig advies."],
+        disclaimer: "Geen taxatie of vergunningbeoordeling.",
+      },
+    } as T;
+  }
   if (method === "POST" && url === "/api/sales/campaign-drafts") {
     window.__campaignDraftRequests ??= [];
     window.__campaignDraftRequests.push({ method, url, body: structuredClone(body) });
@@ -154,8 +165,33 @@ export async function customFetch<T = unknown>(url: string, options: RequestInit
       platform: "realestatex",
       targetSegment: String(body.targetSegment),
       channel: String(body.channel),
+      targetType: String(body.targetType ?? "network_intro") as SalesCampaignDraft["targetType"],
+      focusCircle: String(body.focusCircle ?? "concept_opportunities") as SalesCampaignDraft["focusCircle"],
+      language: String(body.language ?? "nl") as SalesCampaignDraft["language"],
       title: String(body.title),
+      summary: typeof body.summary === "string" ? body.summary : null,
       content: String(body.content),
+      status: "draft",
+      createdAt: new Date().toISOString(),
+    };
+    window.__salesCampaignDrafts ??= [];
+    window.__salesCampaignDrafts.unshift(draft);
+    return structuredClone(draft) as T;
+  }
+  if (method === "POST" && url === "/api/sales/promotion-drafts/generate") {
+    window.__promotionRequests ??= [];
+    window.__promotionRequests.push(structuredClone(body) as unknown as SalesPromotionDraftInput);
+    const draft: SalesCampaignDraft = {
+      id: `promotion-${window.__promotionRequests.length}`,
+      platform: "realestatex",
+      targetSegment: String(body.focusCircle),
+      channel: body.targetType === "catch_of_the_day" ? "homepage" : String(body.targetType),
+      targetType: body.targetType as SalesCampaignDraft["targetType"],
+      focusCircle: body.focusCircle as SalesCampaignDraft["focusCircle"],
+      language: body.language as SalesCampaignDraft["language"],
+      title: "Illustratief concept",
+      summary: "Illustratief concept; geen bestaand object.",
+      content: "Dit is uitsluitend een testconcept.",
       status: "draft",
       createdAt: new Date().toISOString(),
     };
@@ -231,4 +267,73 @@ export async function customFetch<T = unknown>(url: string, options: RequestInit
     return structuredClone(contact) as T;
   }
   throw new ApiError(`Unexpected test request: ${method} ${url}`, 404);
+}
+
+declare global {
+  interface Window {
+    __innovationIntakeRequests?: InnovationIntakeInput[];
+    __promotionRequests?: SalesPromotionDraftInput[];
+  }
+}
+
+export function useSubmitInnovationIntake(options?: { mutation?: UseMutationOptions<InnovationIntakeResponse, Error, { data: InnovationIntakeInput }> }) {
+  return useMutation<InnovationIntakeResponse, Error, { data: InnovationIntakeInput }>({
+    mutationFn: ({ data }: { data: InnovationIntakeInput }) => {
+      window.__innovationIntakeRequests ??= [];
+      window.__innovationIntakeRequests.push(structuredClone(data));
+      return customFetch<InnovationIntakeResponse>("/api/public/innovation-intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    },
+    ...options?.mutation,
+  });
+}
+
+export const getListSalesCampaignDraftsQueryKey = () => ["/api/sales/campaign-drafts"] as const;
+export const getGetHomepageNewsfeedQueryKey = () => ["/api/homepage/newsfeed"] as const;
+export const getGetHomepageCatchOfTheDayQueryKey = () => ["/api/homepage/catch-of-the-day"] as const;
+
+export function useListSalesCampaignDrafts() {
+  return useQuery({
+    queryKey: getListSalesCampaignDraftsQueryKey(),
+    queryFn: () => customFetch<SalesCampaignDraft[]>("/api/sales/campaign-drafts"),
+  });
+}
+
+export function useCreateSalesCampaignDraft(options?: { mutation?: UseMutationOptions<SalesCampaignDraft, Error, { data: SalesCampaignDraftInput }> }) {
+  return useMutation<SalesCampaignDraft, Error, { data: SalesCampaignDraftInput }>({
+    mutationFn: ({ data }) =>
+      customFetch<SalesCampaignDraft>("/api/sales/campaign-drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    ...options?.mutation,
+  });
+}
+
+export function useGenerateSalesPromotionDraft(options?: { mutation?: UseMutationOptions<SalesCampaignDraft, Error, { data: SalesPromotionDraftInput }> }) {
+  return useMutation<SalesCampaignDraft, Error, { data: SalesPromotionDraftInput }>({
+    mutationFn: ({ data }) =>
+      customFetch<SalesCampaignDraft>("/api/sales/promotion-drafts/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    ...options?.mutation,
+  });
+}
+
+export function useUpdateSalesCampaignDraft(options?: { mutation?: UseMutationOptions<SalesCampaignDraft, Error, { draftId: string; data: SalesCampaignDraftUpdate }> }) {
+  return useMutation<SalesCampaignDraft, Error, { draftId: string; data: SalesCampaignDraftUpdate }>({
+    mutationFn: ({ draftId, data }) =>
+      customFetch<SalesCampaignDraft>(`/api/sales/campaign-drafts/${encodeURIComponent(draftId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    ...options?.mutation,
+  });
 }

@@ -11,9 +11,11 @@ const [{ default: adminAccessRouter }, { salesRouter }] = await Promise.all([
   import("../src/routes/admin-access.ts"),
   import("../src/routes/sales.ts"),
 ]);
+const { publicSalesRouter } = await import("../src/routes/sales.ts");
 const app = express();
 app.use(express.json());
 app.use("/api", adminAccessRouter);
+app.use("/api", publicSalesRouter);
 app.use("/api", salesRouter);
 const server = app.listen(0, "127.0.0.1");
 await new Promise((resolve, reject) => {
@@ -39,6 +41,11 @@ test("campaign draft routes require a PIN session and accept it for manual revie
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({}),
   })).status, 401);
+  assert.equal((await fetch(`${baseUrl}/sales/promotion-drafts/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ targetType: "newsfeed", focusCircle: "splitsen", language: "nl" }),
+  })).status, 401);
 
   const login = await fetch(`${baseUrl}/admin/pin-login`, {
     method: "POST",
@@ -48,6 +55,13 @@ test("campaign draft routes require a PIN session and accept it for manual revie
   assert.equal(login.status, 201);
   const cookie = login.headers.get("set-cookie")?.split(";")[0];
   assert.ok(cookie);
+
+  const invalidPromotion = await fetch(`${baseUrl}/sales/promotion-drafts/generate`, {
+    method: "POST",
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(invalidPromotion.status, 400, "promotion generation validates its explicit choices");
 
   const listDrafts = await fetch(`${baseUrl}/sales/campaign-drafts`, {
     headers: { Cookie: cookie },
@@ -72,4 +86,28 @@ test("campaign draft routes require a PIN session and accept it for manual revie
     body: JSON.stringify({ status: "approved" }),
   });
   assert.equal(invalidUpdate.status, 400, "PIN-authenticated requests reach draft status validation");
+});
+
+test("contactless X Innovation intake requires consent and returns a deterministic honeypot response", async () => {
+  const missingConsent = await fetch(`${baseUrl}/public/innovation-intake`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role: "particulier", focusCircle: "splitsen" }),
+  });
+  assert.equal(missingConsent.status, 400);
+
+  const honeypot = await fetch(`${baseUrl}/public/innovation-intake`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      role: "particulier",
+      focusCircle: "splitsen",
+      consent: true,
+      website: "spam",
+    }),
+  });
+  assert.equal(honeypot.status, 201);
+  const body = await honeypot.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.recommendation.nextSteps.length, 3);
 });

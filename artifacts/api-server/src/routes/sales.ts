@@ -6,9 +6,14 @@ import {
   LEAD_STATUSES,
   campaignDraftsTable,
   crmInteractionsTable,
+  homepageCatchTable,
   leadsTable,
+  newsfeedPostsTable,
   requireDb,
   trafficEventsTable,
+  type CampaignFocusCircle,
+  type CampaignLanguage,
+  type CampaignTargetType,
   type LeadStatus,
 } from "@workspace/db";
 import { listEntities, type CrmContactRecord, type DealRecord } from "../lib/enterprise-modules";
@@ -23,10 +28,15 @@ import {
   UpdateSalesCampaignDraftBody,
   UpdateSalesCampaignDraftParams,
   UpdateSalesCampaignDraftResponse,
+  GenerateSalesPromotionDraftBody,
+  SubmitInnovationIntakeBody,
+  SubmitInnovationIntakeResponse,
 } from "@workspace/api-zod";
 import { recordAuditEvent } from "../lib/enterprise-core";
 import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { CapturePublicLeadBody } from "@workspace/api-zod";
+import { buildInnovationRecommendation } from "../lib/innovation-intake";
+import { generatePromotionDraft } from "../lib/promotion-drafts";
 
 export const LEAD_CONSENT_VERSION = "realestatex-lead-v1";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
@@ -122,6 +132,73 @@ export function computeLeadScore(input: {
 }
 
 export const publicSalesRouter: IRouter = Router();
+
+publicSalesRouter.post("/public/innovation-intake", async (req, res): Promise<void> => {
+  const parsed = SubmitInnovationIntakeBody.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Kies je rol en interessegebied en geef toestemming voor opslag." });
+    return;
+  }
+  const recommendation = buildInnovationRecommendation(parsed.data.role, parsed.data.focusCircle);
+  if (parsed.data.website?.trim()) {
+    res.status(201).json(SubmitInnovationIntakeResponse.parse({ ok: true, recommendation }));
+    return;
+  }
+  try {
+    if (!allowLead(hashAddress(clientAddress(req)))) {
+      res.status(429).json({ error: "Te veel aanvragen. Probeer het later opnieuw." });
+      return;
+    }
+    const note = text(parsed.data.note, 240);
+    const circleNames: Record<CampaignFocusCircle, string> = {
+      concept_opportunities: "Concept Opportunity",
+      flitsen: "Flitsen (flippen)",
+      splitsen: "Splitsen",
+      transformeren: "Transformeren",
+      verhuur_verbouwing: "Verhuur & Verbouwing",
+    };
+    const roleNames = {
+      particulier: "Particulier",
+      belegger_ontwikkelaar: "Belegger & Ontwikkelaar",
+      zakelijke_partner: "Zakelijke Partner (B2B)",
+    } as const;
+    const requestNotes = [
+      `Rol: ${roleNames[parsed.data.role]}`,
+      `Interessegebied: ${circleNames[parsed.data.focusCircle]}`,
+      `Voorstel: ${recommendation.summary}`,
+      ...(note ? [`Toelichting: ${note}`] : []),
+    ].join("\n");
+    const { db } = requireDb();
+    await db.insert(leadsTable).values({
+      tenantId: DEFAULT_TENANT_ID,
+      name: "X Innovation-aanvraag",
+      email: null,
+      roleSegment: roleNames[parsed.data.role],
+      segment: parsed.data.role,
+      platform: "realestatex",
+      notes: requestNotes,
+      sourceForm: "x_innovation_assistant",
+      message: note ?? null,
+      status: "new",
+      leadScore: 30,
+      consent: true,
+      consentVersion: "realestatex-innovation-intake-v1",
+      consentedAt: new Date(),
+      metadata: {
+        source: "x_innovation_assistant",
+        focusCircle: parsed.data.focusCircle,
+        recommendation,
+      },
+    });
+    res.status(201).json(SubmitInnovationIntakeResponse.parse({ ok: true, recommendation }));
+  } catch (error) {
+    req.log?.error({ err: error }, "X Innovation intake could not be saved");
+    res.status(503).json({
+      error: "Je aanvraag kon niet worden opgeslagen. Probeer het later opnieuw.",
+      code: "DATABASE_OPERATION_FAILED",
+    });
+  }
+});
 
 publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
   try {
@@ -577,6 +654,69 @@ salesRouter.get("/sales/campaign-drafts", async (req, res, next): Promise<void> 
   }
 });
 
+salesRouter.post("/sales/promotion-drafts/generate", async (req, res): Promise<void> => {
+  try {
+    const scope = requireSalesAdmin(req, res);
+    if (!scope) return;
+    const parsed = GenerateSalesPromotionDraftBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Kies een type promotie, focuscirkel en taal." });
+      return;
+    }
+    if (!allowAi(scope.actorId)) {
+      res.status(429).json({ error: "Te veel AI-verzoeken. Probeer het later opnieuw." });
+      return;
+    }
+
+    const draftContent = await generatePromotionDraft(parsed.data);
+    const circleLabels: Record<CampaignFocusCircle, Record<CampaignLanguage, string>> = {
+      concept_opportunities: { nl: "Concept Opportunities", en: "Concept Opportunities" },
+      flitsen: { nl: "Flitsen (flippen)", en: "Property flipping" },
+      splitsen: { nl: "Splitsen", en: "Property subdivision" },
+      transformeren: { nl: "Transformeren", en: "Property transformation" },
+      verhuur_verbouwing: { nl: "Verhuur & Verbouwing", en: "Rental & Renovation" },
+    };
+    const channelByTarget: Record<CampaignTargetType, string> = {
+      newsfeed: "newsfeed",
+      catch_of_the_day: "homepage",
+      network_intro: "network",
+    };
+    const { db } = requireDb();
+    const [draft] = await db
+      .insert(campaignDraftsTable)
+      .values({
+        tenantId: scope.tenantId,
+        platform: "realestatex",
+        targetSegment: circleLabels[parsed.data.focusCircle][parsed.data.language],
+        channel: channelByTarget[parsed.data.targetType],
+        targetType: parsed.data.targetType,
+        focusCircle: parsed.data.focusCircle,
+        language: parsed.data.language,
+        title: draftContent.title,
+        summary: draftContent.summary,
+        content: draftContent.content,
+        status: "draft",
+      })
+      .returning();
+    await recordAuditEvent({
+      tenantId: scope.tenantId,
+      action: "sales.promotion_draft.generated",
+      entityType: "campaign_draft",
+      entityId: draft!.id,
+      actorId: scope.actorId,
+      metadata: {
+        targetType: draft!.targetType,
+        focusCircle: draft!.focusCircle,
+        language: draft!.language,
+        generationSource: draftContent.generationSource,
+      },
+    });
+    res.status(201).json(CreateSalesCampaignDraftResponse.parse(draft));
+  } catch (error) {
+    campaignDraftDatabaseError(req, res, error);
+  }
+});
+
 salesRouter.post("/sales/campaign-drafts", async (req, res, next): Promise<void> => {
   try {
     const scope = requireSalesAdmin(req, res);
@@ -602,7 +742,11 @@ salesRouter.post("/sales/campaign-drafts", async (req, res, next): Promise<void>
         platform: "realestatex",
         targetSegment,
         channel,
+        targetType: parsed.data.targetType ?? "network_intro",
+        focusCircle: parsed.data.focusCircle ?? "concept_opportunities",
+        language: parsed.data.language ?? "nl",
         title,
+        summary: parsed.data.summary?.trim() || null,
         content,
         status: "draft",
       })
@@ -632,50 +776,94 @@ salesRouter.patch("/sales/campaign-drafts/:draftId", async (req, res, next): Pro
       return;
     }
     if ((parsed.data.title !== undefined && !parsed.data.title.trim()) ||
+        (parsed.data.summary !== undefined && !parsed.data.summary.trim()) ||
         (parsed.data.content !== undefined && !parsed.data.content.trim())) {
       res.status(400).json({ error: "Titel en concepttekst mogen niet leeg zijn." });
       return;
     }
     const { db } = requireDb();
-    const [existing] = await db
-      .select()
-      .from(campaignDraftsTable)
-      .where(and(
-        eq(campaignDraftsTable.id, params.data.draftId),
-        eq(campaignDraftsTable.tenantId, scope.tenantId),
-      ))
-      .limit(1);
-    if (!existing) {
+    const transactionResult = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(campaignDraftsTable)
+        .where(and(
+          eq(campaignDraftsTable.id, params.data.draftId),
+          eq(campaignDraftsTable.tenantId, scope.tenantId),
+        ))
+        .limit(1)
+        .for("update");
+      if (!existing) return { kind: "not_found" as const };
+
+      const hasContentEdit = parsed.data.title !== undefined ||
+        parsed.data.summary !== undefined ||
+        parsed.data.content !== undefined;
+      const requestedStatus = parsed.data.status;
+      const invalidTransition = existing.status === "archived" ||
+        (existing.status === "approved" && (hasContentEdit || requestedStatus !== "archived")) ||
+        (requestedStatus === "approved" && existing.status !== "draft") ||
+        (requestedStatus === "draft" && existing.status !== "draft");
+      if (invalidTransition) return { kind: "conflict" as const };
+
+      const title = parsed.data.title?.trim() ?? existing.title;
+      const summary = parsed.data.summary?.trim() ?? existing.summary;
+      const content = parsed.data.content?.trim() ?? existing.content;
+      const now = new Date();
+
+      if (requestedStatus === "approved" && existing.targetType === "newsfeed") {
+        await tx.insert(newsfeedPostsTable).values({
+          title,
+          summary: summary || content.slice(0, 1200),
+          content,
+          sourceLabel: "RealEstateX · X Innovation",
+          isPublished: true,
+          publishedAt: now,
+          createdBy: scope.actorId,
+        });
+      } else if (requestedStatus === "approved" && existing.targetType === "catch_of_the_day") {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
+        await tx
+          .update(homepageCatchTable)
+          .set({ isActive: false, updatedAt: now });
+        await tx.insert(homepageCatchTable).values({
+          title,
+          summary: summary || content.slice(0, 1200),
+          location: existing.language === "en" ? "General concept" : "Algemene verkenning",
+          propertyType: existing.language === "en" ? "Illustrative concept" : "Illustratief concept",
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: scope.actorId,
+        });
+      }
+
+      const [updated] = await tx
+        .update(campaignDraftsTable)
+        .set({
+          ...(parsed.data.title !== undefined ? { title } : {}),
+          ...(parsed.data.summary !== undefined ? { summary } : {}),
+          ...(parsed.data.content !== undefined ? { content } : {}),
+          ...(requestedStatus !== undefined ? { status: requestedStatus } : {}),
+        })
+        .where(and(
+          eq(campaignDraftsTable.id, existing.id),
+          eq(campaignDraftsTable.tenantId, scope.tenantId),
+          eq(campaignDraftsTable.status, existing.status),
+        ))
+        .returning();
+      if (!updated) return { kind: "conflict" as const };
+      return { kind: "updated" as const, existing, updated };
+    });
+
+    if (transactionResult.kind === "not_found") {
       res.status(404).json({ error: "Concept niet gevonden." });
       return;
     }
-    const hasContentEdit = parsed.data.title !== undefined || parsed.data.content !== undefined;
+    if (transactionResult.kind === "conflict") {
+      res.status(409).json({ error: "Deze status staat de gevraagde wijziging niet toe. Laad de lijst opnieuw." });
+      return;
+    }
+    const { existing, updated } = transactionResult;
     const requestedStatus = parsed.data.status;
-    const invalidTransition = existing.status === "archived" ||
-      (existing.status === "approved" && (hasContentEdit || requestedStatus !== "archived")) ||
-      (requestedStatus === "approved" && existing.status !== "draft") ||
-      (requestedStatus === "draft" && existing.status !== "draft");
-    if (invalidTransition) {
-      res.status(409).json({ error: "Deze status staat de gevraagde wijziging niet toe." });
-      return;
-    }
-    const [updated] = await db
-      .update(campaignDraftsTable)
-      .set({
-        ...(parsed.data.title !== undefined ? { title: parsed.data.title.trim() } : {}),
-        ...(parsed.data.content !== undefined ? { content: parsed.data.content.trim() } : {}),
-        ...(requestedStatus !== undefined ? { status: requestedStatus } : {}),
-      })
-      .where(and(
-        eq(campaignDraftsTable.id, existing.id),
-        eq(campaignDraftsTable.tenantId, scope.tenantId),
-        eq(campaignDraftsTable.status, existing.status),
-      ))
-      .returning();
-    if (!updated) {
-      res.status(409).json({ error: "Het concept is ondertussen gewijzigd. Laad de lijst opnieuw." });
-      return;
-    }
     const action = requestedStatus === "approved"
       ? "sales.campaign_draft.approved"
       : requestedStatus === "archived"
@@ -687,7 +875,12 @@ salesRouter.patch("/sales/campaign-drafts/:draftId", async (req, res, next): Pro
       entityType: "campaign_draft",
       entityId: existing.id,
       actorId: scope.actorId,
-      metadata: { status: updated!.status },
+      metadata: {
+        status: updated.status,
+        targetType: existing.targetType,
+        focusCircle: existing.focusCircle,
+        language: existing.language,
+      },
     });
     res.json(UpdateSalesCampaignDraftResponse.parse(updated));
   } catch (error) {

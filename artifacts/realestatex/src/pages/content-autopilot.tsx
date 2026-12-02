@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, customFetch, type CrmContactRecord, type SalesCampaignDraft, type SalesContentOptions, type SalesContentType, type SalesPartnerCategory } from "@workspace/api-client-react";
+import { ApiError, customFetch, getGetHomepageCatchOfTheDayQueryKey, getGetHomepageNewsfeedQueryKey, getListSalesCampaignDraftsQueryKey, useCreateSalesCampaignDraft, useGenerateSalesPromotionDraft, useListSalesCampaignDrafts, useUpdateSalesCampaignDraft, type CrmContactRecord, type SalesCampaignDraft, type SalesContentOptions, type SalesContentType, type SalesPartnerCategory, type SalesPromotionFocusCircle, type SalesPromotionLanguage, type SalesPromotionTargetType } from "@workspace/api-client-react";
 import { ArrowLeft, Check, Copy, Handshake, Pencil, Send, Sparkles, Users } from "lucide-react";
 import { Link } from "wouter";
 import { AppShell } from "@/components/app-shell";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 type Lead = {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   company: string | null;
   status: string;
   segment: string;
@@ -206,18 +206,10 @@ function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void
       saveDraft.reset();
     },
   });
-  const saveDraft = useMutation({
-    mutationFn: () => customFetch<SalesCampaignDraft>("/api/sales/campaign-drafts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        targetSegment: CAMPAIGN_TARGETS[contentType].segment,
-        channel: CAMPAIGN_TARGETS[contentType].channel,
-        title: title.trim(),
-        content: draft.trim(),
-      }),
-    }),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["sales", "campaign-drafts"] }); },
+  const saveDraft = useCreateSalesCampaignDraft({
+    mutation: {
+      onSuccess: () => { void queryClient.invalidateQueries({ queryKey: getListSalesCampaignDraftsQueryKey() }); },
+    },
   });
   const matchingPartners = useMemo(() => {
     const categoryMap: Record<SalesContentType, SalesPartnerCategory[]> = {
@@ -246,7 +238,7 @@ function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void
       <DialogDescription>Genereer op verzoek. Opslaan maakt alleen een concept voor handmatige beoordeling; er wordt niets verzonden of gepubliceerd.</DialogDescription>
       </DialogHeader>
       {lead && <div className="space-y-4">
-        <div className="rounded-xl bg-secondary/50 p-3"><p className="text-xs font-bold">{lead.name}</p><p className="mt-1 text-[10px] text-muted-foreground">{lead.company || lead.email} · aanvraag van {dateLabel(lead.createdAt)}</p></div>
+         <div className="rounded-xl bg-secondary/50 p-3"><p className="text-xs font-bold">{lead.name}</p><p className="mt-1 text-[10px] text-muted-foreground">{lead.company || lead.email || "Contactloze aanvraag"} · aanvraag van {dateLabel(lead.createdAt)}</p></div>
         <label className="block text-xs font-semibold">Doelgroep en berichttype
           <select value={contentType} onChange={(event) => changeType(event.target.value as SalesContentType)} className="mt-1.5 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-xs" data-testid="select-content-type">{CONTENT_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
           <span className="mt-1 block text-[10px] font-normal text-muted-foreground">{CONTENT_TYPES.find((option) => option.value === contentType)?.description}</span>
@@ -269,7 +261,12 @@ function DraftDialog({ lead, onClose }: { lead: Lead | null; onClose: () => void
           </label>
           <Textarea value={draft} onChange={(event) => { setDraft(event.target.value); saveDraft.reset(); }} maxLength={6000} rows={8} className="resize-y text-sm leading-6" aria-label="Bewerk het AI-berichtvoorstel" data-testid="textarea-content-draft" />
           <p className="text-[10px] text-muted-foreground">Controleer en bewerk de inhoud, sla het concept op en laat het handmatig goedkeuren voordat je het kopieert of gebruikt.</p>
-          <button type="button" disabled={saveDraft.isPending || !draft.trim() || !title.trim()} onClick={() => saveDraft.mutate()} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50" data-testid="button-save-campaign-draft">{saveDraft.isPending ? "Opslaan…" : "Opslaan voor beoordeling"}</button>
+           <button type="button" disabled={saveDraft.isPending || !draft.trim() || !title.trim()} onClick={() => saveDraft.mutate({ data: {
+             targetSegment: CAMPAIGN_TARGETS[contentType].segment,
+             channel: CAMPAIGN_TARGETS[contentType].channel,
+             title: title.trim(),
+             content: draft.trim(),
+           } })} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50" data-testid="button-save-campaign-draft">{saveDraft.isPending ? "Opslaan…" : "Opslaan voor beoordeling"}</button>
           {saveDraft.isError && <p className="text-xs text-destructive" role="alert">{friendlyError(saveDraft.error)}</p>}
           {saveDraft.isSuccess && <p className="text-xs text-[#287b6a]" role="status">Concept opgeslagen voor handmatige beoordeling.</p>}
         </section>}
@@ -288,7 +285,7 @@ function ContentDrafts() {
     <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
       <div className="flex items-start gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-[#e9eee6] text-[#607765]"><Users size={17} /></span><div><h2 className="text-base font-bold">Recente leads</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Gesorteerd op nieuwste aanvraag. Berichten worden alleen gegenereerd wanneer je ze opvraagt.</p></div></div>
       {leads.length ? <div className="mt-4 divide-y divide-border">{leads.map((lead) => <article key={lead.id} className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center" data-testid={`content-lead-${lead.id}`}>
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-bold">{lead.name}</p><span className="rounded-full bg-secondary px-2 py-0.5 text-[9px] font-semibold">{lead.status}</span></div><p className="mt-1 truncate text-xs text-muted-foreground">{lead.company || lead.email} · {String(lead.metadata?.interest ?? "Interesse niet vastgelegd")}</p><p className="mt-1 text-[10px] text-muted-foreground">Segment {lead.segment} · {lead.platform} · {dateLabel(lead.createdAt)} · Score {lead.leadScore}</p></div>
+         <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-bold">{lead.name}</p><span className="rounded-full bg-secondary px-2 py-0.5 text-[9px] font-semibold">{lead.status}</span></div><p className="mt-1 truncate text-xs text-muted-foreground">{lead.company || lead.email || "Contactloze aanvraag"} · {String(lead.metadata?.interest ?? "Interesse niet vastgelegd")}</p><p className="mt-1 text-[10px] text-muted-foreground">Segment {lead.segment} · {lead.platform} · {dateLabel(lead.createdAt)} · Score {lead.leadScore}</p></div>
         <button type="button" onClick={() => setSelectedLead(lead)} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-3.5 text-[11px] font-bold text-primary-foreground" data-testid={`button-open-content-draft-${lead.id}`}><Sparkles size={13} /> Genereer AI-berichtvoorstel</button>
       </article>)}</div> : <EmptyBlock title="Nog geen leads" description="Nieuwe aanvragen verschijnen hier zodra ze via bestaande formulieren zijn ontvangen." />}
     </section>
@@ -299,18 +296,24 @@ function ContentDrafts() {
 function SavedCampaignDraftEditor({ draft }: { draft: SalesCampaignDraft }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(draft.title);
+  const [summary, setSummary] = useState(draft.summary ?? "");
   const [content, setContent] = useState(draft.content);
   const [copyMessage, setCopyMessage] = useState("");
-  const update = useMutation({
-    mutationFn: (data: { title?: string; content?: string; status?: SalesCampaignDraft["status"] }) =>
-      customFetch<SalesCampaignDraft>(`/api/sales/campaign-drafts/${encodeURIComponent(draft.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      }),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["sales", "campaign-drafts"] }); },
+  const update = useUpdateSalesCampaignDraft({
+    mutation: {
+      onSuccess: async (updated) => {
+        await queryClient.invalidateQueries({ queryKey: getListSalesCampaignDraftsQueryKey() });
+        if (updated.status === "approved" && updated.targetType === "newsfeed") {
+          await queryClient.invalidateQueries({ queryKey: getGetHomepageNewsfeedQueryKey() });
+        }
+        if (updated.status === "approved" && updated.targetType === "catch_of_the_day") {
+          await queryClient.invalidateQueries({ queryKey: getGetHomepageCatchOfTheDayQueryKey() });
+        }
+      },
+    },
   });
   const editable = draft.status === "draft";
+  const isNetworkDraft = draft.targetType === "network_intro";
 
   async function copyApproved() {
     try {
@@ -330,6 +333,9 @@ function SavedCampaignDraftEditor({ draft }: { draft: SalesCampaignDraft }) {
       <label className="block text-xs font-semibold">Titel
         <input value={title} onChange={(event) => setTitle(event.target.value)} disabled={!editable || update.isPending} maxLength={180} className="mt-1.5 min-h-10 w-full rounded-lg border border-border bg-background px-3 text-xs disabled:opacity-70" data-testid="input-saved-campaign-title" />
       </label>
+      <label className="block text-xs font-semibold">Samenvatting
+        <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} disabled={!editable || update.isPending} maxLength={1200} rows={3} className="mt-1.5 resize-y text-sm leading-6 disabled:opacity-70" data-testid="textarea-saved-campaign-summary" />
+      </label>
       <label className="block text-xs font-semibold">Inhoud
         <Textarea value={content} onChange={(event) => setContent(event.target.value)} disabled={!editable || update.isPending} maxLength={6000} rows={8} className="mt-1.5 resize-y text-sm leading-6 disabled:opacity-70" data-testid="textarea-saved-campaign-content" />
       </label>
@@ -339,37 +345,77 @@ function SavedCampaignDraftEditor({ draft }: { draft: SalesCampaignDraft }) {
     {copyMessage && <p className="mt-3 text-xs text-muted-foreground" role="status">{copyMessage}</p>}
     <div className="mt-4 flex flex-wrap gap-2">
       {editable && <>
-        <button type="button" disabled={update.isPending || !title.trim() || !content.trim()} onClick={() => update.mutate({ title: title.trim(), content: content.trim() })} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-update-campaign-draft">{update.isPending ? "Opslaan…" : "Wijzigingen opslaan"}</button>
-        <button type="button" disabled={update.isPending} onClick={() => update.mutate({ status: "approved" })} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground disabled:opacity-50" data-testid="button-approve-campaign-draft">{update.isPending ? "Bijwerken…" : "Goedkeuren"}</button>
+        <button type="button" disabled={update.isPending || !title.trim() || !content.trim()} onClick={() => update.mutate({ draftId: draft.id, data: { title: title.trim(), summary: summary.trim(), content: content.trim() } })} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-update-campaign-draft">{update.isPending ? "Opslaan…" : "Wijzigingen opslaan"}</button>
+        <button type="button" disabled={update.isPending || !title.trim() || !content.trim()} onClick={() => update.mutate({ draftId: draft.id, data: { title: title.trim(), summary: summary.trim(), content: content.trim(), status: "approved" } })} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground disabled:opacity-50" data-testid="button-approve-campaign-draft">{update.isPending ? "Bijwerken…" : isNetworkDraft ? "Goedkeuren voor handmatige kopie" : "Goedkeuren & Live zetten"}</button>
       </>}
       {draft.status === "approved" && <button type="button" disabled={!navigator.clipboard} onClick={() => void copyApproved()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-copy-approved-campaign-draft"><Copy size={13} /> Gekopieerd gebruiken</button>}
-      {draft.status !== "archived" && <button type="button" disabled={update.isPending} onClick={() => update.mutate({ status: "archived" })} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-archive-campaign-draft">Archiveren</button>}
+      {draft.status !== "archived" && <button type="button" disabled={update.isPending} onClick={() => update.mutate({ draftId: draft.id, data: { status: "archived" } })} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50" data-testid="button-archive-campaign-draft">Archiveren</button>}
     </div>
-    <p className="mt-3 text-[10px] leading-4 text-muted-foreground">Goedkeuren verstuurt of publiceert niets. Distributie blijft handmatig.</p>
+    <p className="mt-3 text-[10px] leading-4 text-muted-foreground">{isNetworkDraft ? "Netwerkconcepten worden alleen goedgekeurd voor later handmatig kopiëren; er wordt geen e-mail of social post verstuurd." : "Nieuwsfeed en Catch worden pas gepubliceerd na handmatige goedkeuring. Er wordt geen e-mail of social post verstuurd."}</p>
+  </section>;
+}
+
+const PROMOTION_TYPES: Array<{ value: SalesPromotionTargetType; label: string }> = [
+  { value: "newsfeed", label: "Nieuwsfeed bericht" },
+  { value: "catch_of_the_day", label: "Catch of the Day" },
+  { value: "network_intro", label: "Netwerk / LinkedIn / E-mail Intro" },
+];
+const PROMOTION_CIRCLES: Array<{ value: SalesPromotionFocusCircle; label: string }> = [
+  { value: "concept_opportunities", label: "Concept Opportunity" },
+  { value: "flitsen", label: "Flitsen (Flippen)" },
+  { value: "splitsen", label: "Splitsen" },
+  { value: "transformeren", label: "Transformeren" },
+  { value: "verhuur_verbouwing", label: "Verhuur & Verbouwing" },
+];
+
+function PromotionGenerator({ onSaved }: { onSaved: (draft: SalesCampaignDraft) => void }) {
+  const queryClient = useQueryClient();
+  const [targetType, setTargetType] = useState<SalesPromotionTargetType>("newsfeed");
+  const [focusCircle, setFocusCircle] = useState<SalesPromotionFocusCircle>("concept_opportunities");
+  const [language, setLanguage] = useState<SalesPromotionLanguage>("nl");
+  const generate = useGenerateSalesPromotionDraft({
+    mutation: {
+      onSuccess: async (draft) => {
+        await queryClient.invalidateQueries({ queryKey: getListSalesCampaignDraftsQueryKey() });
+        onSaved(draft);
+      },
+    },
+  });
+  return <section className="rounded-2xl border border-border bg-card p-5 sm:p-6" data-testid="section-promotion-generator">
+    <div className="flex items-start gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-[#e9eee6] text-[#607765]"><Sparkles size={17} /></span><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Level 1 · promotie</p><h2 className="mt-1 text-base font-bold">Maak een promotieconcept</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Kies het kanaal, vastgoedthema en taal. Het concept wordt bewaard als draft voor menselijke beoordeling.</p></div></div>
+    <div className="mt-5 grid gap-3 sm:grid-cols-3">
+      <label className="block text-[10px] font-semibold">Doeltype<select value={targetType} onChange={(event) => setTargetType(event.target.value as SalesPromotionTargetType)} className="mt-1.5 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-xs" data-testid="select-promotion-target-type">{PROMOTION_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+      <label className="block text-[10px] font-semibold">Focus circle<select value={focusCircle} onChange={(event) => setFocusCircle(event.target.value as SalesPromotionFocusCircle)} className="mt-1.5 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-xs" data-testid="select-promotion-focus">{PROMOTION_CIRCLES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+      <label className="block text-[10px] font-semibold">Taal<select value={language} onChange={(event) => setLanguage(event.target.value as SalesPromotionLanguage)} className="mt-1.5 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-xs" data-testid="select-promotion-language"><option value="nl">NL</option><option value="en">EN</option></select></label>
+    </div>
+    {generate.isError && <p className="mt-3 text-xs text-destructive" role="alert">{friendlyError(generate.error)}</p>}
+    <button type="button" disabled={generate.isPending} onClick={() => generate.mutate({ data: { targetType, focusCircle, language } })} className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-55 sm:w-auto" data-testid="button-generate-promotion"><Sparkles size={14} />{generate.isPending ? "Concept wordt gemaakt en opgeslagen…" : "Genereer & bewaar concept"}</button>
+    {generate.isSuccess && <p className="mt-3 text-xs font-semibold text-[#287b6a]" role="status">Concept opgeslagen en geselecteerd voor beoordeling.</p>}
+    <p className="mt-3 text-[10px] leading-5 text-muted-foreground">Er wordt geen e-mail of social post verstuurd. Nieuwsfeed en Catch vragen expliciete handmatige goedkeuring voor publicatie.</p>
   </section>;
 }
 
 function SavedCampaignDrafts() {
-  const query = useQuery({
-    queryKey: ["sales", "campaign-drafts"],
-    queryFn: () => get<SalesCampaignDraft[]>("/api/sales/campaign-drafts"),
-  });
+  const query = useListSalesCampaignDrafts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   if (query.isPending) return <LoadingBlock />;
   if (query.isError) return <ErrorBlock message={friendlyError(query.error)} onRetry={() => void query.refetch()} />;
   const drafts = query.data ?? [];
   const selected = drafts.find((draft) => draft.id === selectedId) ?? drafts[0];
-  return <div className="grid gap-4 lg:grid-cols-[minmax(0,.7fr)_minmax(0,1.3fr)]">
+  return <div className="space-y-4">
+    <PromotionGenerator onSaved={(draft) => setSelectedId(draft.id)} />
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,.7fr)_minmax(0,1.3fr)]">
     <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Level 1 Copilot</p><h2 className="mt-1 text-base font-bold">Opgeslagen concepten</h2></div><span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{drafts.length}</span></div>
       {drafts.length ? <ul className="mt-4 space-y-2">{drafts.map((draft) => <li key={draft.id}>
-        <button type="button" onClick={() => setSelectedId(draft.id)} aria-pressed={selected.id === draft.id} className={`w-full rounded-xl border p-3 text-left ${selected.id === draft.id ? "border-primary bg-secondary/50" : "border-border hover:bg-secondary/40"}`} data-testid={`button-select-campaign-draft-${draft.id}`}>
+        <button type="button" onClick={() => setSelectedId(draft.id)} aria-pressed={selected?.id === draft.id} className={`w-full rounded-xl border p-3 text-left ${selected?.id === draft.id ? "border-primary bg-secondary/50" : "border-border hover:bg-secondary/40"}`} data-testid={`button-select-campaign-draft-${draft.id}`}>
           <span className="flex items-center justify-between gap-2"><span className="truncate text-xs font-bold">{draft.title}</span><span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-[9px]">{draft.status}</span></span>
-          <span className="mt-1 block truncate text-[10px] text-muted-foreground">{draft.targetSegment} · {draft.channel}</span>
+          <span className="mt-1 block truncate text-[10px] text-muted-foreground">{draft.targetSegment} · {PROMOTION_TYPES.find((item) => item.value === draft.targetType)?.label ?? draft.channel} · {draft.language.toUpperCase()}</span>
         </button>
-      </li>)}</ul> : <EmptyBlock title="Nog geen opgeslagen concepten" description="Genereer een voorstel en kies ‘Opslaan voor beoordeling’ om het handmatig te bewaren." />}
+      </li>)}</ul> : <EmptyBlock title="Nog geen opgeslagen concepten" description="Genereer een voorstel hierboven om het als databaseconcept te bewaren en hier te beoordelen." />}
     </section>
-    {selected ? <SavedCampaignDraftEditor key={`${selected.id}:${selected.status}:${selected.title}:${selected.content}`} draft={selected} /> : <section className="rounded-2xl border border-dashed border-border p-6 text-xs text-muted-foreground">Sla een concept op om het hier handmatig te beoordelen.</section>}
+    {selected ? <SavedCampaignDraftEditor key={`${selected.id}:${selected.status}:${selected.title}:${selected.summary}:${selected.content}`} draft={selected} /> : <section className="rounded-2xl border border-dashed border-border p-6 text-xs text-muted-foreground">Sla een concept op om het hier handmatig te beoordelen.</section>}
+    </div>
   </div>;
 }
 
@@ -378,7 +424,7 @@ export function ContentAutopilot() {
     <div className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-8">
       <Link href="/control-room" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft size={14} /> Terug naar Control Room</Link>
       <SectionHeading eyebrow="Control Room · Sales Engine" title="Contentassistent" description="Maak op verzoek Nederlandse berichtconcepten voor leads en beheer je netwerkpartners." />
-      <div className="rounded-xl border border-[#e8dec7] bg-[#fbf6ea] px-4 py-3 text-[11px] leading-5 text-[#705a36]"><span className="inline-flex items-center gap-1.5 font-bold"><Send size={12} /> Alleen handmatige acties</span><p className="mt-1">Concepten worden alleen opgeslagen wanneer je dat kiest. Een beheerder kan ze handmatig beoordelen en goedkeuren; er worden geen e-mails verzonden, posts gepubliceerd of campagnes ingepland.</p></div>
+      <div className="rounded-xl border border-[#e8dec7] bg-[#fbf6ea] px-4 py-3 text-[11px] leading-5 text-[#705a36]"><span className="inline-flex items-center gap-1.5 font-bold"><Send size={12} /> Jij houdt de regie</span><p className="mt-1">Er wordt geen e-mail of social post verstuurd. Nieuwsfeed- en Catch-concepten worden pas na handmatige goedkeuring live gezet; netwerkconcepten zijn alleen bedoeld om later handmatig te kopiëren.</p></div>
       <Tabs defaultValue="drafts">
         <TabsList className="h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="drafts" data-testid="tab-content-drafts"><Sparkles size={14} className="mr-1.5" />Berichtvoorstellen</TabsTrigger>

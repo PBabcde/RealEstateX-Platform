@@ -15,7 +15,7 @@ const STARTUP_TABLE_STATEMENTS = [
     "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
       REFERENCES "tenants" ("id") ON DELETE CASCADE,
     "name" varchar(200) NOT NULL,
-    "email" varchar(254) NOT NULL,
+    "email" varchar(254),
     "phone" varchar(40),
     "company" varchar(200),
     "role_segment" varchar(80),
@@ -55,6 +55,7 @@ const STARTUP_TABLE_STATEMENTS = [
   `ALTER TABLE "leads" ALTER COLUMN "segment" SET NOT NULL`,
   `ALTER TABLE "leads" ALTER COLUMN "platform" SET DEFAULT 'realestatex'`,
   `ALTER TABLE "leads" ALTER COLUMN "platform" SET NOT NULL`,
+  `ALTER TABLE "leads" ALTER COLUMN "email" DROP NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "leads_tenant_status_idx"
    ON "leads" ("tenant_id", "status", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "leads_tenant_email_idx"
@@ -118,13 +119,56 @@ const STARTUP_TABLE_STATEMENTS = [
     "platform" varchar(32) NOT NULL DEFAULT 'realestatex',
     "target_segment" varchar(80) NOT NULL,
     "channel" varchar(40) NOT NULL,
+    "target_type" varchar(32) NOT NULL DEFAULT 'network_intro',
+    "focus_circle" varchar(40) NOT NULL DEFAULT 'concept_opportunities',
+    "language" varchar(2) NOT NULL DEFAULT 'nl',
     "title" varchar(180) NOT NULL,
+    "summary" text,
     "content" text NOT NULL,
     "status" varchar(16) NOT NULL DEFAULT 'draft',
     "created_at" timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT "campaign_drafts_platform_check" CHECK ("platform" = 'realestatex'),
-    CONSTRAINT "campaign_drafts_status_check" CHECK ("status" IN ('draft', 'approved', 'archived'))
+    CONSTRAINT "campaign_drafts_status_check" CHECK ("status" IN ('draft', 'approved', 'archived')),
+    CONSTRAINT "campaign_drafts_target_type_check" CHECK ("target_type" IN ('newsfeed', 'catch_of_the_day', 'network_intro')),
+    CONSTRAINT "campaign_drafts_focus_circle_check" CHECK ("focus_circle" IN ('concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing')),
+    CONSTRAINT "campaign_drafts_language_check" CHECK ("language" IN ('nl', 'en'))
   )`,
+  `ALTER TABLE "campaign_drafts"
+   ADD COLUMN IF NOT EXISTS "target_type" varchar(32) NOT NULL DEFAULT 'network_intro',
+   ADD COLUMN IF NOT EXISTS "focus_circle" varchar(40) NOT NULL DEFAULT 'concept_opportunities',
+   ADD COLUMN IF NOT EXISTS "language" varchar(2) NOT NULL DEFAULT 'nl',
+   ADD COLUMN IF NOT EXISTS "summary" text`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'campaign_drafts_target_type_check'
+         AND conrelid = 'campaign_drafts'::regclass
+     ) THEN
+       ALTER TABLE "campaign_drafts"
+         ADD CONSTRAINT "campaign_drafts_target_type_check"
+         CHECK ("target_type" IN ('newsfeed', 'catch_of_the_day', 'network_intro'));
+     END IF;
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'campaign_drafts_focus_circle_check'
+         AND conrelid = 'campaign_drafts'::regclass
+     ) THEN
+       ALTER TABLE "campaign_drafts"
+         ADD CONSTRAINT "campaign_drafts_focus_circle_check"
+         CHECK ("focus_circle" IN ('concept_opportunities', 'flitsen', 'splitsen', 'transformeren', 'verhuur_verbouwing'));
+     END IF;
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'campaign_drafts_language_check'
+         AND conrelid = 'campaign_drafts'::regclass
+     ) THEN
+       ALTER TABLE "campaign_drafts"
+         ADD CONSTRAINT "campaign_drafts_language_check"
+         CHECK ("language" IN ('nl', 'en'));
+     END IF;
+   END;
+   $$`,
   `CREATE INDEX IF NOT EXISTS "campaign_drafts_tenant_status_created_idx"
    ON "campaign_drafts" ("tenant_id", "status", "created_at")`,
 ] as const;

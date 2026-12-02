@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { Calculator, Globe2, Leaf, Sparkles, TrendingUp, Zap } from 'lucide-react';
 import { LeadCaptureDialog } from '@/components/lead-capture-dialog';
 import { HomepageCatchOfTheDay, HomepageNewsAndCommunity } from '@/components/homepage-modules';
+import { InnovationIntake } from '@/components/innovation-intake';
 
 const SITE_URL = 'https://realestatex.nl';
 const TITLE = 'RealEstateX — vastgoedanalyse, rendement en transformatie';
@@ -74,6 +75,7 @@ export function Landing() {
             <Link href="/cirkel-1/preview" className="rounded-xl border border-border px-5 py-3 text-xs font-bold hover:bg-secondary" data-testid="link-home-circle-one-preview">Cirkel 1 proberen zonder account</Link>
           </div>
         </section>
+        <InnovationIntake />
         <section className="grid gap-4 sm:grid-cols-3" aria-label="Mogelijkheden">
           {features.map(({ icon: Icon, title, text }) => (
             <div key={title} className="rounded-2xl border border-border bg-card p-6">
@@ -101,6 +103,9 @@ export function Landing() {
           <HomepageCatchOfTheDay onInterest={(event, title) => openLead(event, 'catch_of_the_day', 'Vraag informatie aan', `Je vraagt informatie aan over: ${title}.`, 'Catch of the Day', `Graag ontvang ik meer informatie over: ${title}`)} />
         </section>
         <HomepageNewsAndCommunity />
+        <div className="mt-5">
+          <InnovationIntake compact />
+        </div>
         <section className="mt-5 rounded-2xl border border-[#d8e3dc] bg-[#f2f6f1] p-5 sm:p-7" aria-labelledby="international-opportunities-title" data-testid="section-international-opportunities">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div><p className="mono text-[10px] uppercase tracking-[0.16em] text-[#58745f]">Try-out · demo data</p><h2 id="international-opportunities-title" className="display mt-2 text-2xl font-bold tracking-[-0.04em]">International Opportunities (Try-out — English)</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground">Three illustrative demo examples, not live offers. Each is scored on four pillars: Location, Facade/Curb Appeal, Permit Greenlight and Yield & Energy ROI. Always verify locally.</p></div>

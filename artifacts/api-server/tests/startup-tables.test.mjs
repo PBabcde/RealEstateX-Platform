@@ -47,6 +47,10 @@ test("startup creates the application tables using repeatable DDL in one transac
   assert.equal(pool.queries.filter((query) => query === "BEGIN").length, 2);
   assert.equal(pool.queries.filter((query) => query === "COMMIT").length, 2);
   assert.equal(pool.queries.filter((query) => query === "ROLLBACK").length, 0);
+  assert.ok(pool.queries.some((query) => query.includes('"email" DROP NOT NULL')));
+  assert.ok(pool.queries.some((query) => query.includes('"target_type"')));
+  assert.ok(pool.queries.some((query) => query.includes('"focus_circle"')));
+  assert.ok(pool.queries.some((query) => query.includes('"summary"')));
   assert.equal(pool.released, true);
 });
 

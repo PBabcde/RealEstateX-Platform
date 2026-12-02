@@ -13,6 +13,8 @@ export interface SalesCampaignDraftUpdate {
      * @maxLength 180
      */
   title?: string;
+  /** @maxLength 1200 */
+  summary?: string;
   /**
      * @minLength 1
      * @maxLength 6000

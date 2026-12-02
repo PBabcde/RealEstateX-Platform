@@ -24,3 +24,4 @@
 - [RealEstateX project deletion](realestatex-project-deletion.md) — edits must update an existing project; only explicit create/restore flows may insert, so late writes cannot revive deleted records.
 - [Investment policy](investment-policy.md) — align gross BAR, total investment, 5 kW heat pump/PV and three regional circles before adding screens.
 - [Backend blueprint interpretation](backend-blueprints.md) — extend the existing backend rather than introducing Python solely to match an external blueprint.
+- [X Innovation intake privacy](x-innovation-intake-privacy.md) — preserve the approved contactless, explicit-consent model; do not request contact details.
