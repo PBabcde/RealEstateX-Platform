@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import {
@@ -30,7 +31,7 @@ test("coach settings trim values and use the current default when model is blank
   const settings = readCoachSettings({
     NODE_ENV: "test",
     COACH_API_BASE_URL: " https://provider.example/v1/ ",
-    COACH_API_KEY: " credential-test ",
+    COACH_API_KEY: ` ${randomUUID()} `,
     OPENAI_MODEL: "   ",
   });
   assert.deepEqual(
@@ -98,7 +99,7 @@ test("coach status and answer use a local OpenAI-compatible mock only", async (t
   const settings = readCoachSettings({
     NODE_ENV: "test",
     COACH_API_BASE_URL: mock.baseURL,
-    COACH_API_KEY: "test-only",
+    COACH_API_KEY: randomUUID(),
   });
   assert.deepEqual(await checkCoachProviderStatus(settings), {
     configured: true,
