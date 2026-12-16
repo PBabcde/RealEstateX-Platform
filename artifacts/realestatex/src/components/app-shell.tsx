@@ -5,6 +5,7 @@ import { useUser, useClerk } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetAccountQueryKey, useGetAccount } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
+import { ModelCoach } from '@/components/model-coach';
 
 const navItems = [
   { href: '/dashboard', label: 'Overzicht', note: 'Portfolio cockpit', icon: LayoutDashboard },
@@ -151,6 +152,7 @@ export function AppShell({ children, onAddProperty, publicMode = false }: { chil
               <input className="w-24 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70" placeholder="Zoeken..." aria-label="Globaal zoeken" data-testid="input-global-search" />
               <span className="mono rounded border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground/60">⌘K</span>
             </div>
+            <ModelCoach />
             {onAddProperty && <button onClick={onAddProperty} className="flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition-transform hover:-translate-y-0.5 active:translate-y-0" data-testid="button-header-add-property"><Plus size={16} /> <span className="hidden sm:inline">Object toevoegen</span></button>}
             <div className="grid h-9 w-9 place-items-center rounded-full border-2 border-card bg-[#37506b] text-[10px] font-bold text-white shadow-sm" title={email ?? 'Gebruiker'}>
               {(user?.firstName?.[0] ?? email?.[0] ?? 'U').toUpperCase()}

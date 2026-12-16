@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, customFetch, useGetAccount, type CrmContactRecord, type SalesPartnerCategory, type VisitorIntentSummary } from '@workspace/api-client-react';
+import { ApiError, customFetch, useGetAccount, type CrmContactRecord, type SalesAnalytics, type SalesPartnerCategory, type VisitorIntentSummary } from '@workspace/api-client-react';
 import { Activity, ArrowRight, BookOpen, CheckCircle2, Handshake, Mail, Megaphone, MousePointerClick, PenLine, Search, Share2, Sparkles, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { Link } from 'wouter';
 import { AppShell } from '@/components/app-shell';
@@ -16,13 +16,7 @@ const STATUSES = [
 ] as const;
 
 type Lead = { id: string; name: string; email: string | null; phone: string | null; company: string | null; status: string; segment: string; platform: string; notes: string | null; leadScore: number; createdAt: string; metadata: Record<string, unknown> };
-type Analytics = {
-  last24h: { pageViews: number; sessions: number };
-  activeSessions: number;
-  topPages: Array<{ page: string; views: number }>;
-  tools: Array<{ tool: string; views: number }>;
-  recent: Array<{ page: string; eventType: string; referrer: string | null; timestamp: string }>;
-};
+type Analytics = SalesAnalytics;
 type PartnerRole = 'makelaar' | 'adviseur' | 'investeerder' | 'installateur' | 'partner';
 const PARTNER_CATEGORY_LABELS: Record<SalesPartnerCategory, string> = {
   warmtepompen: 'Warmtepompen', airco: 'Airco', buy_to_let: 'Buy-to-Let', makelaar: 'Makelaar',
@@ -38,6 +32,14 @@ const roleLabels: Record<PartnerRole, string> = {
   investeerder: 'Investeerder',
   installateur: 'Installateur',
   partner: 'Samenwerkingspartner',
+};
+const eventLabels: Record<string, string> = {
+  page_view: 'Paginaweergaven',
+  tool_open: 'Tool geopend',
+  calculator_completed: 'Berekeningen afgerond',
+  coach_opened: 'Coach geopend',
+  coach_message: 'Coachvragen',
+  contribution_click: 'Bijdrageklikken · RealEstateX',
 };
 
 function StatCard({ label, value, detail, icon: Icon }: { label: string; value: string | number; detail: string; icon: LucideIcon }) {
@@ -61,10 +63,11 @@ function TrafficTab() {
   const data = query.data;
   const intentData = intent.data;
   return <div className="space-y-6">
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Stat label="Actieve sessies (5 min)" value={data.activeSessions} />
       <Stat label="Bezoeken (24 uur)" value={data.last24h.pageViews} />
       <Stat label="Sessies (24 uur)" value={data.last24h.sessions} />
+      <Stat label="Bijdrageklikken (24 uur)" value={data.contributionClicks} />
     </div>
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Populaire tools</h3>
@@ -72,8 +75,14 @@ function TrafficTab() {
       <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Populaire pagina’s</h3>
         {data.topPages.length ? <ul className="mt-4 space-y-2">{data.topPages.map((row) => <li key={row.page} className="flex justify-between text-sm"><span className="truncate">{row.page}</span><span className="font-bold">{row.views}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Nog geen bezoeken gemeten.</p>}</section>
     </div>
-    <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Laatste bezoeken</h3>
-      {data.recent.length ? <ul className="mt-4 divide-y divide-border text-xs">{data.recent.map((row, index) => <li key={index} className="flex justify-between gap-4 py-2"><span className="truncate">{row.page}{row.referrer ? ` · via ${row.referrer}` : ''}</span><span className="shrink-0 text-muted-foreground">{when(row.timestamp)}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Zodra bezoekers meetinstemming geven, verschijnen ze hier.</p>}</section>
+    <div className="grid gap-6 lg:grid-cols-2">
+      <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Gebeurtenissen (24 uur)</h3>
+        {data.eventCounts.length ? <ul className="mt-4 space-y-2 text-xs">{data.eventCounts.map((row) => <li key={`${row.eventType}-${row.platform ?? 'none'}`} className="flex justify-between gap-3"><span>{eventLabels[row.eventType] ?? row.eventType}</span><span className="font-bold">{row.count}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Na toestemming verschijnen hier alleen aantallen, nooit coachvragen of andere inhoud.</p>}
+      </section>
+      <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Recente activiteit</h3>
+        {data.recent.length ? <ul className="mt-4 divide-y divide-border text-xs">{data.recent.map((row, index) => <li key={index} className="flex justify-between gap-4 py-2"><span className="truncate">{eventLabels[row.eventType] ?? row.eventType} · {row.page}{row.referrer ? ` · via ${row.referrer}` : ''}</span><span className="shrink-0 text-muted-foreground">{when(row.timestamp)}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Zodra bezoekers meetinstemming geven, verschijnen ze hier.</p>}
+      </section>
+    </div>
     <section className="rounded-2xl border border-border bg-card p-5" data-testid="visitor-intent-summary">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-bold">Bezoekersintentie · laatste 30 dagen</h3><p className="mt-1 text-xs text-muted-foreground">Geaggregeerde activiteit; bezoekers blijven pseudoniem.</p></div><MousePointerClick size={17} className="text-[#68816f]" /></div>
       {intent.isPending ? <p className="mt-4 text-xs text-muted-foreground">Intent-signalen laden…</p> : intent.isError ? <p className="mt-4 text-xs text-muted-foreground" role="status">Intent-signalen zijn tijdelijk niet beschikbaar.</p> : intentData ? <div className="mt-4 grid gap-2 sm:grid-cols-4">

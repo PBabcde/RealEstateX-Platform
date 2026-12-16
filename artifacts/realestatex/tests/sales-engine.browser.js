@@ -53,6 +53,12 @@ try {
 
   root.render(createElement(QueryClientProvider, { client }, createElement(SalesEngine)));
   await waitFor(() => byId("stat-nieuwe-relaties"), "Het Sales-overzicht is niet geladen.");
+  assert(byId("button-open-model-coach"), "De modelcoach is niet zichtbaar in de werkruimteheader.");
+  byId("button-open-model-coach").click();
+  await waitFor(() => byId("dialog-model-coach"), "Het modelcoachvenster kon niet worden geopend.");
+  assert(document.body.textContent.includes("gesprekken worden niet opgeslagen"), "De coach meldt niet dat gesprekken niet worden opgeslagen.");
+  document.querySelector('[aria-label="Modelcoach sluiten"]').click();
+  await waitFor(() => !byId("dialog-model-coach"), "Het modelcoachvenster sluit niet.");
   assert(byId("stat-nieuwe-relaties").textContent.includes("1"), "Nieuw-leadtotalen kloppen niet.");
   assert(byId("stat-conversie").textContent.includes("50%"), "De conversie uit bestaande leadstatussen wordt niet getoond.");
   activateTab(byId("tab-pipeline"));

@@ -1687,6 +1687,132 @@ export interface AssistantResponse {
   missingSources: boolean;
 }
 
+export interface CoachMessageInput {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  message: string;
+}
+
+export interface CoachSource {
+  citationId: string;
+  documentId: string;
+  filename: string;
+}
+
+export interface CoachMessageResponse {
+  /** @maxLength 6000 */
+  answer: string;
+  /** @maxItems 4 */
+  sources: CoachSource[];
+}
+
+export interface CoachStatus {
+  configured: boolean;
+  reachable: boolean;
+  modelAvailable: boolean;
+}
+
+export type ContributionLinkAmountEur = typeof ContributionLinkAmountEur[keyof typeof ContributionLinkAmountEur];
+
+
+export const ContributionLinkAmountEur = {
+  NUMBER_5: 5,
+  NUMBER_10: 10,
+  NUMBER_25: 25,
+  NUMBER_50: 50,
+} as const;
+
+export type ContributionLinkPlatform = typeof ContributionLinkPlatform[keyof typeof ContributionLinkPlatform];
+
+
+export const ContributionLinkPlatform = {
+  realestatex: 'realestatex',
+} as const;
+
+export interface ContributionLink {
+  amountEur: ContributionLinkAmountEur;
+  href: string;
+  platform: ContributionLinkPlatform;
+}
+
+export type ContributionLinksResponse = ContributionLink[];
+
+export type PublicTrafficEventInputEventType = typeof PublicTrafficEventInputEventType[keyof typeof PublicTrafficEventInputEventType];
+
+
+export const PublicTrafficEventInputEventType = {
+  page_view: 'page_view',
+  tool_open: 'tool_open',
+  calculator_completed: 'calculator_completed',
+  coach_opened: 'coach_opened',
+  coach_message: 'coach_message',
+  contribution_click: 'contribution_click',
+} as const;
+
+export type PublicTrafficEventInputPlatform = typeof PublicTrafficEventInputPlatform[keyof typeof PublicTrafficEventInputPlatform];
+
+
+export const PublicTrafficEventInputPlatform = {
+  realestatex: 'realestatex',
+} as const;
+
+export interface PublicTrafficEventInput {
+  consent: true;
+  /**
+     * @minLength 8
+     * @maxLength 64
+     */
+  sessionId: string;
+  eventType: PublicTrafficEventInputEventType;
+  /** @maxLength 300 */
+  pageUrl: string;
+  /** @maxLength 300 */
+  referrer?: string;
+  platform?: PublicTrafficEventInputPlatform;
+}
+
+export type SalesAnalyticsLast24h = {
+  pageViews: number;
+  sessions: number;
+};
+
+export type SalesAnalyticsEventCountsItem = {
+  eventType: string;
+  /** @nullable */
+  platform?: string | null;
+  count: number;
+};
+
+export type SalesAnalyticsTopPagesItem = {
+  page: string;
+  views: number;
+};
+
+export type SalesAnalyticsToolsItem = {
+  tool: string;
+  views: number;
+};
+
+export type SalesAnalyticsRecentItem = {
+  page: string;
+  eventType: string;
+  /** @nullable */
+  referrer?: string | null;
+  timestamp: string;
+};
+
+export interface SalesAnalytics {
+  last24h: SalesAnalyticsLast24h;
+  activeSessions: number;
+  eventCounts: SalesAnalyticsEventCountsItem[];
+  contributionClicks: number;
+  topPages: SalesAnalyticsTopPagesItem[];
+  tools: SalesAnalyticsToolsItem[];
+  recent: SalesAnalyticsRecentItem[];
+}
+
 export interface DocumentInput {
   /**
      * @minLength 1

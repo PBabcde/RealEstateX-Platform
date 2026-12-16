@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import {
   DEFAULT_TENANT_ID,
   LEAD_STATUSES,
@@ -29,6 +29,8 @@ import {
   UpdateSalesCampaignDraftParams,
   UpdateSalesCampaignDraftResponse,
   GenerateSalesPromotionDraftBody,
+  GetPublicContributionLinksResponse,
+  GetSalesAnalyticsResponse,
   SubmitInnovationIntakeBody,
   SubmitInnovationIntakeResponse,
 } from "@workspace/api-zod";
@@ -37,10 +39,20 @@ import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { CapturePublicLeadBody } from "@workspace/api-zod";
 import { buildInnovationRecommendation } from "../lib/innovation-intake";
 import { generatePromotionDraft } from "../lib/promotion-drafts";
+import { getOpenAIModel } from "../lib/ai-model";
+import { getContributionLinks } from "../lib/contribution-links";
+import { parseConsentTrafficEvent, TRAFFIC_EVENT_NAMES } from "../lib/traffic-events";
 
 export const LEAD_CONSENT_VERSION = "realestatex-lead-v1";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
-const TRAFFIC_EVENT_TYPES = new Set(["page_view", "tool_open"]);
+export const TRAFFIC_EVENT_TYPES = new Set(TRAFFIC_EVENT_NAMES);
+const TRAFFIC_RETENTION_MONTHS = 13;
+
+export function trafficRetentionCutoff(now = new Date()): Date {
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - TRAFFIC_RETENTION_MONTHS);
+  return cutoff;
+}
 
 type Window = { startedAt: number; count: number };
 function createLimiter(limit: number, windowMs: number) {
@@ -132,6 +144,11 @@ export function computeLeadScore(input: {
 }
 
 export const publicSalesRouter: IRouter = Router();
+
+publicSalesRouter.get("/public/contribution-links", (_req, res): void => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(GetPublicContributionLinksResponse.parse(getContributionLinks()));
+});
 
 publicSalesRouter.post("/public/innovation-intake", async (req, res): Promise<void> => {
   const parsed = SubmitInnovationIntakeBody.safeParse(req.body ?? {});
@@ -341,12 +358,12 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
 
 publicSalesRouter.post("/public/traffic", async (req, res): Promise<void> => {
   try {
-    const body = (req.body ?? {}) as Record<string, unknown>;
-    // The client only sends events after the visitor gave measurement consent.
-    if (body.consent !== true) {
-      res.status(400).json({ error: "Measurement consent is required." });
+    const body = parseConsentTrafficEvent(req.body);
+    if (!body) {
+      res.status(400).json({ error: "De meetgebeurtenis is ongeldig of mist toestemming." });
       return;
     }
+    // The client only sends events after the visitor gave measurement consent.
     const address = clientAddress(req);
     const ipHash = hashAddress(address);
     if (!allowTraffic(ipHash)) {
@@ -355,20 +372,26 @@ publicSalesRouter.post("/public/traffic", async (req, res): Promise<void> => {
     }
     const sessionId = text(body.sessionId, 64);
     const pageUrl = pathOnly(body.pageUrl);
-    const eventType = text(body.eventType, 40);
+    const eventType = body.eventType;
     if (!sessionId || !/^[A-Za-z0-9_-]{8,64}$/u.test(sessionId) || !pageUrl || !eventType || !TRAFFIC_EVENT_TYPES.has(eventType)) {
       res.status(400).json({ error: "Invalid traffic event." });
       return;
     }
     const { db } = requireDb();
-    await db.insert(trafficEventsTable).values({
-      tenantId: DEFAULT_TENANT_ID,
-      sessionId,
-      pageUrl,
-      referrer: referrerHost(body.referrer),
-      userAgent: text(req.headers["user-agent"], 300),
-      ipHash,
-      eventType,
+    await db.transaction(async (tx) => {
+      await tx.delete(trafficEventsTable).where(
+        lt(trafficEventsTable.timestamp, trafficRetentionCutoff()),
+      );
+      await tx.insert(trafficEventsTable).values({
+        tenantId: DEFAULT_TENANT_ID,
+        sessionId,
+        pageUrl,
+        referrer: referrerHost(body.referrer),
+        userAgent: text(req.headers["user-agent"], 300),
+        ipHash,
+        eventType,
+        platform: body.platform ?? null,
+      });
     });
     res.status(204).end();
   } catch (error) {
@@ -446,6 +469,9 @@ salesRouter.get("/sales/analytics", async (req, res, next): Promise<void> => {
     const scope = requireSalesAdmin(req, res);
     if (!scope) return;
     const { db } = requireDb();
+    await db.delete(trafficEventsTable).where(
+      lt(trafficEventsTable.timestamp, trafficRetentionCutoff()),
+    );
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const activeSince = new Date(Date.now() - 5 * 60 * 1000);
     const inTenant = eq(trafficEventsTable.tenantId, scope.tenantId);
@@ -481,19 +507,33 @@ salesRouter.get("/sales/analytics", async (req, res, next): Promise<void> => {
       .where(inTenant)
       .orderBy(desc(trafficEventsTable.timestamp))
       .limit(15);
+    const eventCounts = await db
+      .select({
+        eventType: trafficEventsTable.eventType,
+        platform: trafficEventsTable.platform,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(trafficEventsTable)
+      .where(and(inTenant, gt(trafficEventsTable.timestamp, dayAgo)))
+      .groupBy(trafficEventsTable.eventType, trafficEventsTable.platform)
+      .orderBy(desc(sql`count(*)`));
     const tools = TOOL_LABELS.map(([prefix, label]) => ({
       tool: label,
       views: pages.filter((row) => row.page.startsWith(prefix)).reduce((sum, row) => sum + row.views, 0),
     }))
       .filter((row) => row.views > 0)
       .sort((a, b) => b.views - a.views);
-    res.json({
+    res.json(GetSalesAnalyticsResponse.parse({
       last24h: { pageViews: totals?.views ?? 0, sessions: totals?.sessions ?? 0 },
       activeSessions: active?.sessions ?? 0,
+      eventCounts,
+      contributionClicks: eventCounts
+        .filter((row) => row.eventType === "contribution_click" && row.platform === "realestatex")
+        .reduce((total, row) => total + row.count, 0),
       topPages: pages.slice(0, 8),
       tools,
       recent,
-    });
+    }));
   } catch (error) {
     next(error);
   }
@@ -1020,7 +1060,7 @@ salesRouter.post("/sales/leads/:leadId/content-draft", async (req, res): Promise
     }
     const { openai } = await import("@workspace/integrations-openai-ai-server");
     const completion = await openai.chat.completions.create({
-      model: "gpt-5.6-luna",
+      model: getOpenAIModel(),
       max_completion_tokens: 8192,
       messages: [
         {

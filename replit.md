@@ -54,8 +54,8 @@ _Populate as you build — explicit user instructions worth remembering across s
 ## Gotchas
 
 - Run `pnpm --filter @workspace/api-spec run codegen` after changing `lib/api-spec/openapi.yaml`.
-- Without `DATABASE_URL`, JSON storage is initialized with three example properties on first API start; writes use temporary files and atomic replacement.
-- With `DATABASE_URL`, apply the Drizzle schema and run `pnpm --filter @workspace/scripts run realestatex:migrate` before starting the API.
+- Without `DATABASE_URL`, JSON storage uses an empty initial property set; existing fallback files are preserved and writes use temporary files with atomic replacement.
+- With `DATABASE_URL`, apply the Drizzle schema and run `pnpm --filter @workspace/scripts run realestatex:migrate` before starting the API. Startup also applies the idempotent support-table initialization.
 
 ## Pointers
 

@@ -94,7 +94,7 @@ export function Landing() {
                 <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-muted-foreground">Energiebeeld</p><p className="mono mt-2 text-lg font-bold">Scenario</p></div>
                 <div className="rounded-lg bg-white p-3"><p className="text-[10px] text-muted-foreground">WWS (handmatig)</p><p className="mono mt-2 text-lg font-bold">Indicatie</p></div>
               </div>
-              <p className="mt-3 text-[10px] leading-4 text-muted-foreground">Illustratief voorbeeld; geen taxatie, offerte of officiële WWS-uitkomst. WWS-punten worden nu handmatig ingevoerd; er is nog geen geverifieerde WWS-formule.</p>
+              <p className="mt-3 text-[10px] leading-4 text-muted-foreground">Illustratief voorbeeld, geen echt objectdossier of taxatie, offerte of officiële WWS-uitkomst. WWS-punten worden nu handmatig ingevoerd; er is nog geen geverifieerde WWS-formule.</p>
             </div>
             <button onClick={(event) => openLead(event, 'public_report_unlock', 'Ontvang het volledige vastgoedrapport', 'Je ontvangt bericht over de beschikbare rapportage. Je e-mailadres is voldoende.', 'Rapportontgrendeling')} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground" data-testid="button-report-unlock"><Zap size={14} /> Ontvang meer informatie</button>
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground">Vrijwillige bijdrage? Met de Innovation Button kun je RealEstateX helpen verbeteren. Dit is vrijblijvend en verwerkt geen betaling.</p>

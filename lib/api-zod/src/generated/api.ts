@@ -93,6 +93,41 @@ export const CapturePublicLeadResponse = zod.object({
 
 
 /**
+ * @summary List available voluntary contribution links
+ */
+export const GetPublicContributionLinksResponseItem = zod.object({
+  "amountEur": zod.union([zod.literal(5),zod.literal(10),zod.literal(25),zod.literal(50)]),
+  "href": zod.string().url(),
+  "platform": zod.enum(['realestatex'])
+})
+export const GetPublicContributionLinksResponse = zod.array(GetPublicContributionLinksResponseItem)
+
+
+/**
+ * @summary Record a consented, content-free analytics event
+ */
+export const recordPublicTrafficEventBodySessionIdMin = 8;
+export const recordPublicTrafficEventBodySessionIdMax = 64;
+
+export const recordPublicTrafficEventBodyPageUrlMax = 300;
+
+export const recordPublicTrafficEventBodyReferrerMax = 300;
+
+
+
+export const RecordPublicTrafficEventBody = zod.object({
+  "consent": zod.literal(true),
+  "sessionId": zod.string().min(recordPublicTrafficEventBodySessionIdMin).max(recordPublicTrafficEventBodySessionIdMax),
+  "eventType": zod.enum(['page_view', 'tool_open', 'calculator_completed', 'coach_opened', 'coach_message', 'contribution_click']),
+  "pageUrl": zod.string().max(recordPublicTrafficEventBodyPageUrlMax),
+  "referrer": zod.string().max(recordPublicTrafficEventBodyReferrerMax).optional(),
+  "platform": zod.enum(['realestatex']).optional()
+})
+
+export const RecordPublicTrafficEventResponse = zod.void()
+
+
+/**
  * @summary Save a consented contactless X Innovation request and return its recommendation
  */
 export const submitInnovationIntakeBodyNoteMax = 240;
@@ -1250,6 +1285,43 @@ export const AskAssistantResponse = zod.object({
   "score": zod.number()
 })),
   "missingSources": zod.boolean()
+})
+
+
+/**
+ * @summary Ask the Dutch model coach using tenant-scoped RAG references
+ */
+export const postAssistantCoachMessageBodyMessageMax = 2000;
+
+
+
+export const PostAssistantCoachMessageBody = zod.object({
+  "message": zod.string().min(1).max(postAssistantCoachMessageBodyMessageMax)
+})
+
+export const postAssistantCoachMessageResponseAnswerMax = 6000;
+
+export const postAssistantCoachMessageResponseSourcesMax = 4;
+
+
+
+export const PostAssistantCoachMessageResponse = zod.object({
+  "answer": zod.string().max(postAssistantCoachMessageResponseAnswerMax),
+  "sources": zod.array(zod.object({
+  "citationId": zod.string(),
+  "documentId": zod.string(),
+  "filename": zod.string()
+})).max(postAssistantCoachMessageResponseSourcesMax)
+})
+
+
+/**
+ * @summary Check coach provider reachability without exposing settings
+ */
+export const GetAdminCoachStatusResponse = zod.object({
+  "configured": zod.boolean(),
+  "reachable": zod.boolean(),
+  "modelAvailable": zod.boolean()
 })
 
 
@@ -4064,6 +4136,38 @@ export const SalesGetContentOptionsResponse = zod.object({
   "propertyType": zod.string(),
   "energyLabel": zod.string(),
   "woonoppervlak": zod.number()
+}))
+})
+
+
+/**
+ * @summary Get aggregate RealEstateX analytics
+ */
+export const GetSalesAnalyticsResponse = zod.object({
+  "last24h": zod.object({
+  "pageViews": zod.number().int(),
+  "sessions": zod.number().int()
+}),
+  "activeSessions": zod.number().int(),
+  "eventCounts": zod.array(zod.object({
+  "eventType": zod.string(),
+  "platform": zod.string().nullish(),
+  "count": zod.number().int()
+})),
+  "contributionClicks": zod.number().int(),
+  "topPages": zod.array(zod.object({
+  "page": zod.string(),
+  "views": zod.number().int()
+})),
+  "tools": zod.array(zod.object({
+  "tool": zod.string(),
+  "views": zod.number().int()
+})),
+  "recent": zod.array(zod.object({
+  "page": zod.string(),
+  "eventType": zod.string(),
+  "referrer": zod.string().nullish(),
+  "timestamp": zod.coerce.date()
 }))
 })
 

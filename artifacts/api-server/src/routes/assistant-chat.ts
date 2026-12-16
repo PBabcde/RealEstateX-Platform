@@ -15,6 +15,8 @@ import {
   SendChatMessageResponse,
   StartChatBody,
   StartChatResponse,
+  PostAssistantCoachMessageBody,
+  PostAssistantCoachMessageResponse,
 } from "@workspace/api-zod";
 import {
   appendChatMessages,
@@ -37,6 +39,15 @@ import {
   requireAuthentication,
 } from "../middlewares/authorization";
 import { attachEnterpriseContext } from "../lib/enterprise-core-access";
+import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
+import { createRateLimiter } from "../lib/rate-limiter";
+import {
+  coachErrorMessage,
+  CoachProviderError,
+  DEFAULT_COACH_MESSAGE_LIMIT,
+  generateCoachReply,
+  readCoachSettings,
+} from "../lib/coach-provider";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -52,8 +63,27 @@ type ChatSession = {
 };
 
 const router: IRouter = Router();
-router.use(requireAuthentication);
-router.use(attachEnterpriseContext);
+router.use((req, res, next) => {
+  const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
+  if (coachRoute && isAdminAccessSession(req)) { next(); return; }
+  requireAuthentication(req, res, next);
+});
+router.use((req, res, next) => {
+  const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
+  if (coachRoute && isAdminAccessSession(req)) {
+    const identity = adminAccessIdentity();
+    req.enterpriseContext = {
+      actorId: identity.actorId,
+      tenantId: identity.tenantId,
+      roles: ["Admin"],
+      permissions: [],
+      correlationId: randomUUID(),
+    };
+    next();
+    return;
+  }
+  void attachEnterpriseContext(req, res, next);
+});
 router.use(async (_req, _res, next): Promise<void> => {
   try {
     await initialiseRealEstateStorage();
@@ -66,6 +96,65 @@ router.use(async (_req, _res, next): Promise<void> => {
 function now(): string {
   return new Date().toISOString();
 }
+
+const allowCoachMessage = createRateLimiter(12, 60_000);
+const allowAssistantRequest = createRateLimiter(60, 60_000);
+
+router.use((req, res, next) => {
+  const actor = req.dbUser?.id ?? (isAdminAccessSession(req) ? adminAccessIdentity().actorId : req.ip);
+  if (!allowAssistantRequest(actor || "unknown")) {
+    res.status(429).json({ error: "Je verstuurt te veel assistentverzoeken. Wacht even en probeer het opnieuw." });
+    return;
+  }
+  next();
+});
+
+router.post("/assistant/coach", async (req, res): Promise<void> => {
+  const parsed = PostAssistantCoachMessageBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: `Voer een vraag in van 1 tot ${DEFAULT_COACH_MESSAGE_LIMIT} tekens.`, code: "INVALID_INPUT" });
+    return;
+  }
+  const message = parsed.data.message.trim();
+  if (!message) {
+    res.status(400).json({ error: `Voer een vraag in van 1 tot ${DEFAULT_COACH_MESSAGE_LIMIT} tekens.`, code: "INVALID_INPUT" });
+    return;
+  }
+  const ownerId = req.dbUser?.id ?? (isAdminAccessSession(req) ? adminAccessIdentity().actorId : undefined);
+  if (!ownerId || !req.enterpriseContext) {
+    res.status(401).json({ error: "Meld je aan of open de geldige admin-sessie om de modelcoach te gebruiken." });
+    return;
+  }
+  if (!allowCoachMessage(ownerId)) {
+    res.status(429).json({
+      error: "Je hebt de tijdelijke limiet voor modelcoachvragen bereikt. Probeer het over een minuut opnieuw.",
+      code: "RATE_LIMITED",
+    });
+    return;
+  }
+  const settings = readCoachSettings();
+  if (!settings.configured) {
+    res.status(503).json({ error: coachErrorMessage("not_configured"), code: "NOT_CONFIGURED" });
+    return;
+  }
+  try {
+    const passages = await retrieveDocuments(
+      ownerId,
+      message,
+      req.enterpriseContext.tenantId,
+      4,
+    );
+    res.json(PostAssistantCoachMessageResponse.parse(await generateCoachReply(message, passages, settings)));
+  } catch (error) {
+    const category = error instanceof CoachProviderError ? error.category : "provider_unavailable";
+    req.log?.warn({ category }, "Model coach request failed");
+    const status = category === "not_configured" ? 503 : category === "rate_limited" ? 429 : 502;
+    res.status(status).json({
+      error: coachErrorMessage(category),
+      code: category.toUpperCase(),
+    });
+  }
+});
 
 function assistantReply(question: string): {
   intent: string;

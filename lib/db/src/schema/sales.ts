@@ -70,6 +70,7 @@ export const trafficEventsTable = pgTable(
     userAgent: varchar("user_agent", { length: 300 }),
     ipHash: varchar("ip_hash", { length: 64 }),
     eventType: varchar("event_type", { length: 40 }).notNull(),
+    platform: varchar("platform", { length: 32 }),
     timestamp: timestamp("timestamp", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

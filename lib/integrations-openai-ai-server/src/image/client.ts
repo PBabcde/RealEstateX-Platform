@@ -23,7 +23,7 @@ export async function generateImageBuffer(
   size: "1024x1024" | "512x512" | "256x256" = "1024x1024"
 ): Promise<Buffer> {
   const response = await openai.images.generate({
-    model: "gpt-image-1",
+    model: "gpt-image-2",
     prompt,
     size,
   });
@@ -40,7 +40,7 @@ export async function editImageBuffer(
   const image = await toFile(imageBytes, fileName, { type: mimeType });
 
   const response = await openai.images.edit({
-    model: "gpt-image-1",
+    model: "gpt-image-2",
     image,
     prompt,
     size: "auto",

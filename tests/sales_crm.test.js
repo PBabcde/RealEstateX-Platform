@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createRequire } from "node:module";
 import { DEFAULT_TENANT_ID } from "@workspace/db/schema";
-import { requireDb } from "@workspace/db";
+import { initializeStartupTables, requireDb } from "@workspace/db";
 
 const apiRequire = createRequire(new URL("../artifacts/api-server/package.json", import.meta.url));
 const express = apiRequire("express");
@@ -15,6 +15,7 @@ const oldAdminKey = process.env.ADMIN_ACCESS_KEY;
 const oldSessionSecret = process.env.SESSION_SECRET;
 
 before(async () => {
+  await initializeStartupTables(pool);
   const router = (await import("../artifacts/api-server/src/routes/index.ts")).default;
   const app = express();
   app.use(express.json());
@@ -256,7 +257,7 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
           id: "chatcmpl-test",
           object: "chat.completion",
           created: 1,
-          model: "gpt-5.6-luna",
+          model: "gpt-4o-mini",
           choices: [{ index: 0, message: { role: "assistant", content: "Een persoonlijk verduurzamingsplan begint met een vrijblijvende verkenning." }, finish_reason: "stop" }],
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -271,6 +272,7 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
       assert.equal(generated.status, 200);
       const payload = await generated.json();
       assert.equal(payload.draft, "Een persoonlijk verduurzamingsplan begint met een vrijblijvende verkenning.");
+      assert.equal(capturedAiRequest.model, "gpt-4o-mini");
       assert.equal(payload.partnerName, "Partner Name Private");
       assert.equal(payload.partnerCategory, "warmtepompen");
       const serializedPrompt = JSON.stringify(capturedAiRequest.messages);

@@ -27,7 +27,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/realestatex_source
       RESTORE_ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      REALESTATEX_BACKUP_DIR: ${{ runner.temp }}/realestatex-backups
+      REALESTATEX_BACKUP_DIR: ${{ github.workspace }}/.tmp/realestatex-backups
       REALESTATEX_STORAGE_PATH: ${{ github.workspace }}/artifacts/api-server/storage/realestateX
 
     steps:

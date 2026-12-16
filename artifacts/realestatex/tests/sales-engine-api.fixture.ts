@@ -28,6 +28,15 @@ export function useGetAccount() {
   return useQuery({ queryKey: ["/api/account"], queryFn: async () => account(), initialData: account() });
 }
 
+export function usePostAssistantCoachMessage() {
+  return {
+    mutate: () => undefined,
+    isPending: false,
+    isError: false,
+    error: null,
+  };
+}
+
 declare global {
   interface Window {
     __salesTestNotes?: string[];
@@ -109,6 +118,11 @@ const contacts: CrmContactRecord[] = [
 const analytics = {
   last24h: { pageViews: 12, sessions: 7 },
   activeSessions: 2,
+  eventCounts: [
+    { eventType: "page_view", platform: null, count: 12 },
+    { eventType: "contribution_click", platform: "realestatex", count: 2 },
+  ],
+  contributionClicks: 2,
   topPages: [{ page: "/market", views: 5 }],
   tools: [{ tool: "Dealing Room", views: 3 }],
   recent: [{ page: "/market", eventType: "page_view", referrer: "example.org", timestamp: "2026-11-27T08:00:00.000Z" }],

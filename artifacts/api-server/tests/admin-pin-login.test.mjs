@@ -5,18 +5,30 @@ import express from "express";
 const originalPin = process.env.ADMIN_PIN;
 const originalSecret = process.env.SESSION_SECRET;
 const originalNodeEnv = process.env.NODE_ENV;
+const originalCoachKey = process.env.COACH_API_KEY;
+const originalCoachBaseUrl = process.env.COACH_API_BASE_URL;
+const originalOpenAiModel = process.env.OPENAI_MODEL;
+const originalIntegrationOpenAiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+const originalOpenAiKey = process.env.OPENAI_API_KEY;
 process.env.ADMIN_PIN = "4816";
 process.env.SESSION_SECRET = "admin-pin-test-session-secret-at-least-32";
 process.env.NODE_ENV = "production";
+delete process.env.COACH_API_KEY;
+delete process.env.COACH_API_BASE_URL;
+delete process.env.OPENAI_MODEL;
+delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+delete process.env.OPENAI_API_KEY;
 
 const { default: adminAccessRouter } = await import("../src/routes/admin-access.ts");
-const { isAdminAccessSession } = await import("../src/lib/admin-access.ts");
+const { default: controlRoomRouter } = await import("../src/routes/control-room.ts");
+const { isAdminAccessSession, isIndependentAccessRequest } = await import("../src/lib/admin-access.ts");
 const app = express();
 app.use(express.json());
 app.use("/api", adminAccessRouter);
 app.get("/api/admin/control-room", (req, res) => {
   res.sendStatus(isAdminAccessSession(req) ? 200 : 403);
 });
+app.use("/api", controlRoomRouter);
 
 const server = app.listen(0);
 await new Promise((resolve, reject) => {
@@ -35,6 +47,16 @@ after(async () => {
   else process.env.SESSION_SECRET = originalSecret;
   if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = originalNodeEnv;
+  if (originalCoachKey === undefined) delete process.env.COACH_API_KEY;
+  else process.env.COACH_API_KEY = originalCoachKey;
+  if (originalCoachBaseUrl === undefined) delete process.env.COACH_API_BASE_URL;
+  else process.env.COACH_API_BASE_URL = originalCoachBaseUrl;
+  if (originalOpenAiModel === undefined) delete process.env.OPENAI_MODEL;
+  else process.env.OPENAI_MODEL = originalOpenAiModel;
+  if (originalIntegrationOpenAiKey === undefined) delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  else process.env.AI_INTEGRATIONS_OPENAI_API_KEY = originalIntegrationOpenAiKey;
+  if (originalOpenAiKey === undefined) delete process.env.OPENAI_API_KEY;
+  else process.env.OPENAI_API_KEY = originalOpenAiKey;
 });
 
 test("admin PIN login validates the PIN and protects admin routes with an HTTP-only session", async () => {
@@ -70,6 +92,40 @@ test("admin PIN login validates the PIN and protects admin routes with an HTTP-o
 
   const cookie = cookieHeader?.split(";")[0];
   assert.ok(cookie);
+  assert.equal(
+    isIndependentAccessRequest({ method: "POST", path: "/api/admin/pin-login/" }),
+    true,
+  );
+  assert.equal(
+    isIndependentAccessRequest({ method: "GET", path: "/api/admin/coach/status/", headers: { cookie } }),
+    true,
+  );
+  assert.equal(
+    isIndependentAccessRequest({ method: "POST", path: "/api/assistant/coach/", headers: { cookie } }),
+    true,
+  );
+  assert.equal(
+    isIndependentAccessRequest({ method: "GET", path: "/api/admin/coach/status/", headers: {} }),
+    false,
+  );
+  const unauthorizedCoachStatus = await fetch(`${baseUrl}/admin/coach/status/`);
+  assert.equal(unauthorizedCoachStatus.status, 401);
+  const coachStatus = await fetch(`${baseUrl}/admin/coach/status/`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(coachStatus.status, 200);
+  assert.deepEqual(await coachStatus.json(), {
+    configured: false,
+    reachable: false,
+    modelAvailable: false,
+  });
+  const trailingSlashLogin = await fetch(`${baseUrl}/admin/pin-login/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: "4816" }),
+  });
+  assert.equal(trailingSlashLogin.status, 201);
+
   const status = await fetch(`${baseUrl}/admin-access/session`, {
     headers: { Cookie: cookie },
   });

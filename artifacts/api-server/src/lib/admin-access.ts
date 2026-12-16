@@ -95,7 +95,7 @@ export function adminAccessIdentity() {
 }
 
 export function isIndependentAccessRequest(req: Request): boolean {
-  const path = req.path;
+  const path = req.path.replace(/\/+$/u, "") || "/";
   if (path === "/api/admin/pin-login" || path === "/api/admin-access/session") return true;
   if (req.method === "POST" && [
     "/api/public/leads",
@@ -107,6 +107,7 @@ export function isIndependentAccessRequest(req: Request): boolean {
     "/api/mortgages/calculate",
   ].includes(path)) return true;
   if (req.method === "GET" && [
+    "/api/public/contribution-links",
     "/api/homepage/catch-of-the-day",
     "/api/homepage/newsfeed",
     "/api/community/posts",
@@ -115,13 +116,15 @@ export function isIndependentAccessRequest(req: Request): boolean {
   return isAdminAccessSession(req) && (
     path === "/api/account" ||
     path === "/api/admin/control-room" ||
+    path === "/api/admin/coach/status" ||
     path.startsWith("/api/admin/homepage/") ||
     path.startsWith("/api/admin/community/") ||
     path.startsWith("/api/admin/business-settings") ||
     path.startsWith("/api/sales/") ||
     path === "/api/crm/contacts" ||
     path.startsWith("/api/crm/contacts/") ||
-    (req.method === "GET" && path === "/api/visitor-intent/summary")
+    (req.method === "GET" && path === "/api/visitor-intent/summary") ||
+    (req.method === "POST" && path === "/api/assistant/coach")
   );
 }
 

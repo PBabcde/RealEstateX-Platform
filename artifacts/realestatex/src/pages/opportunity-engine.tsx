@@ -137,6 +137,7 @@ function DealCard({ deal, category, property }: { deal: DealRecord; category: Ca
         <ScoreChip label="Waardemarge" value={deal.score.margin} active={category === "waardestijgingskans"} displayValue={formatEuro(deal.score.margin)} />
         <ScoreChip label="Totaal" value={deal.score.totalScore} active={false} />
       </div>
+      <p className="text-[10px] leading-4 text-muted-foreground">Splitsings-, transformatie- en investeringsscores zijn heuristische indicaties op basis van bestaande gegevens. Ze toetsen geen vergunningen, constructie of juridische en bouwkundige haalbaarheid.</p>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
         <p className="flex items-center gap-1.5 text-[10px] leading-4 text-muted-foreground"><CircleHelp size={13} /> Bestaande dealindicatoren, geen onafhankelijke goedkeuring.</p>
         <Link href={`/dealing-room?deal=${encodeURIComponent(deal.dealId)}`} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground transition-transform hover:-translate-y-0.5" data-testid={`link-opportunity-dealing-room-${deal.dealId}`}>Open in Dealing Room <ArrowRight size={14} /></Link>

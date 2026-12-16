@@ -51,6 +51,8 @@ test("startup creates the application tables using repeatable DDL in one transac
   assert.ok(pool.queries.some((query) => query.includes('"target_type"')));
   assert.ok(pool.queries.some((query) => query.includes('"focus_circle"')));
   assert.ok(pool.queries.some((query) => query.includes('"summary"')));
+  assert.ok(pool.queries.some((query) => query.includes('ALTER TABLE IF EXISTS "traffic_events"') && query.includes('"platform"')));
+  assert.ok(pool.queries.some((query) => query.includes('CREATE TABLE IF NOT EXISTS "traffic_events"')));
   assert.equal(pool.released, true);
 });
 

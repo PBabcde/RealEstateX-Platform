@@ -38,9 +38,13 @@ import type {
   ChatStartInput,
   CoInvestmentCommitmentInput,
   CoInvestmentSummary,
+  CoachMessageInput,
+  CoachMessageResponse,
+  CoachStatus,
   CommunityModerationInput,
   CommunityPost,
   CommunityPostInput,
+  ContributionLinksResponse,
   ControlRoomSnapshot,
   CrmActivityInput,
   CrmActivityRecord,
@@ -101,11 +105,13 @@ import type {
   PublicLeadInput,
   PublicLeadReceipt,
   PublicManualInvoiceDetails,
+  PublicTrafficEventInput,
   RentalInput,
   RentalResult,
   RetrievalInput,
   RetrievalResponse,
   SaasEntitlements,
+  SalesAnalytics,
   SalesCampaignDraft,
   SalesCampaignDraftInput,
   SalesCampaignDraftUpdate,
@@ -480,6 +486,171 @@ export const useCapturePublicLead = <TError = ErrorType<BadRequestResponse | voi
         TContext
       > => {
       return useMutation(getCapturePublicLeadMutationOptions(options));
+    }
+
+export const getGetPublicContributionLinksUrl = () => {
+
+
+
+
+  return `/api/public/contribution-links`
+}
+
+/**
+ * @summary List available voluntary contribution links
+ */
+export const getPublicContributionLinks = async ( options?: Parameters<typeof customFetch>[1]): Promise<ContributionLinksResponse> => {
+
+  return customFetch<ContributionLinksResponse>(getGetPublicContributionLinksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicContributionLinksQueryKey = () => {
+    return [
+    `/api/public/contribution-links`
+    ] as const;
+    }
+
+
+export const getGetPublicContributionLinksQueryOptions = <TData = Awaited<ReturnType<typeof getPublicContributionLinks>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicContributionLinks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicContributionLinksQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicContributionLinks>>> = ({ signal }) => getPublicContributionLinks({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicContributionLinks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPublicContributionLinksQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicContributionLinks>>>
+export type GetPublicContributionLinksQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List available voluntary contribution links
+ */
+
+export function useGetPublicContributionLinks<TData = Awaited<ReturnType<typeof getPublicContributionLinks>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicContributionLinks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPublicContributionLinksQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRecordPublicTrafficEventUrl = () => {
+
+
+
+
+  return `/api/public/traffic`
+}
+
+/**
+ * @summary Record a consented, content-free analytics event
+ */
+export const recordPublicTrafficEvent = async (publicTrafficEventInput: PublicTrafficEventInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getRecordPublicTrafficEventUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(publicTrafficEventInput)
+  }
+);}
+
+
+
+
+
+export const getRecordPublicTrafficEventMutationKey = () => ['recordPublicTrafficEvent'] as const;
+
+export const getRecordPublicTrafficEventMutationOptions = <TError = ErrorType<BadRequestResponse | void | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPublicTrafficEvent>>, TError,RecordPublicTrafficEventMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordPublicTrafficEvent>>, TError,RecordPublicTrafficEventMutationVariables, TContext> => {
+
+const mutationKey = getRecordPublicTrafficEventMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordPublicTrafficEvent>>, RecordPublicTrafficEventMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  recordPublicTrafficEvent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordPublicTrafficEventMutationResult = NonNullable<Awaited<ReturnType<typeof recordPublicTrafficEvent>>>
+    export type RecordPublicTrafficEventMutationBody = BodyType<PublicTrafficEventInput>
+    export type RecordPublicTrafficEventMutationError = ErrorType<BadRequestResponse | void | ServiceUnavailableResponse>
+    export type RecordPublicTrafficEventMutationVariables = {data: BodyType<PublicTrafficEventInput>}
+
+    /**
+ * @summary Record a consented, content-free analytics event
+ */
+export const useRecordPublicTrafficEvent = <TError = ErrorType<BadRequestResponse | void | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPublicTrafficEvent>>, TError,RecordPublicTrafficEventMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordPublicTrafficEvent>>,
+        TError,
+        RecordPublicTrafficEventMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordPublicTrafficEventMutationOptions(options));
     }
 
 export const getSubmitInnovationIntakeUrl = () => {
@@ -3587,6 +3758,171 @@ export const useAskAssistant = <TError = ErrorType<BadRequestResponse | Unauthor
       > => {
       return useMutation(getAskAssistantMutationOptions(options));
     }
+
+export const getPostAssistantCoachMessageUrl = () => {
+
+
+
+
+  return `/api/assistant/coach`
+}
+
+/**
+ * @summary Ask the Dutch model coach using tenant-scoped RAG references
+ */
+export const postAssistantCoachMessage = async (coachMessageInput: CoachMessageInput, options?: Parameters<typeof customFetch>[1]): Promise<CoachMessageResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CoachMessageResponse>(getPostAssistantCoachMessageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(coachMessageInput)
+  }
+);}
+
+
+
+
+
+export const getPostAssistantCoachMessageMutationKey = () => ['postAssistantCoachMessage'] as const;
+
+export const getPostAssistantCoachMessageMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | void | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAssistantCoachMessage>>, TError,PostAssistantCoachMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAssistantCoachMessage>>, TError,PostAssistantCoachMessageMutationVariables, TContext> => {
+
+const mutationKey = getPostAssistantCoachMessageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAssistantCoachMessage>>, PostAssistantCoachMessageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postAssistantCoachMessage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAssistantCoachMessageMutationResult = NonNullable<Awaited<ReturnType<typeof postAssistantCoachMessage>>>
+    export type PostAssistantCoachMessageMutationBody = BodyType<CoachMessageInput>
+    export type PostAssistantCoachMessageMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | void | ServiceUnavailableResponse>
+    export type PostAssistantCoachMessageMutationVariables = {data: BodyType<CoachMessageInput>}
+
+    /**
+ * @summary Ask the Dutch model coach using tenant-scoped RAG references
+ */
+export const usePostAssistantCoachMessage = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | void | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAssistantCoachMessage>>, TError,PostAssistantCoachMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof postAssistantCoachMessage>>,
+        TError,
+        PostAssistantCoachMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAssistantCoachMessageMutationOptions(options));
+    }
+
+export const getGetAdminCoachStatusUrl = () => {
+
+
+
+
+  return `/api/admin/coach/status`
+}
+
+/**
+ * @summary Check coach provider reachability without exposing settings
+ */
+export const getAdminCoachStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<CoachStatus> => {
+
+  return customFetch<CoachStatus>(getGetAdminCoachStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCoachStatusQueryKey = () => {
+    return [
+    `/api/admin/coach/status`
+    ] as const;
+    }
+
+
+export const getGetAdminCoachStatusQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCoachStatus>>, TError = ErrorType<UnauthorizedResponse | void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminCoachStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCoachStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCoachStatus>>> = ({ signal }) => getAdminCoachStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCoachStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminCoachStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCoachStatus>>>
+export type GetAdminCoachStatusQueryError = ErrorType<UnauthorizedResponse | void>
+
+
+/**
+ * @summary Check coach provider reachability without exposing settings
+ */
+
+export function useGetAdminCoachStatus<TData = Awaited<ReturnType<typeof getAdminCoachStatus>>, TError = ErrorType<UnauthorizedResponse | void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminCoachStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminCoachStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListAssistantDocumentsUrl = () => {
 
@@ -7316,6 +7652,83 @@ export function useSalesGetContentOptions<TData = Awaited<ReturnType<typeof sale
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getSalesGetContentOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetSalesAnalyticsUrl = () => {
+
+
+
+
+  return `/api/sales/analytics`
+}
+
+/**
+ * @summary Get aggregate RealEstateX analytics
+ */
+export const getSalesAnalytics = async ( options?: Parameters<typeof customFetch>[1]): Promise<SalesAnalytics> => {
+
+  return customFetch<SalesAnalytics>(getGetSalesAnalyticsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSalesAnalyticsQueryKey = () => {
+    return [
+    `/api/sales/analytics`
+    ] as const;
+    }
+
+
+export const getGetSalesAnalyticsQueryOptions = <TData = Awaited<ReturnType<typeof getSalesAnalytics>>, TError = ErrorType<UnauthorizedResponse | void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSalesAnalytics>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSalesAnalyticsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSalesAnalytics>>> = ({ signal }) => getSalesAnalytics({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSalesAnalytics>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSalesAnalyticsQueryResult = NonNullable<Awaited<ReturnType<typeof getSalesAnalytics>>>
+export type GetSalesAnalyticsQueryError = ErrorType<UnauthorizedResponse | void>
+
+
+/**
+ * @summary Get aggregate RealEstateX analytics
+ */
+
+export function useGetSalesAnalytics<TData = Awaited<ReturnType<typeof getSalesAnalytics>>, TError = ErrorType<UnauthorizedResponse | void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSalesAnalytics>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSalesAnalyticsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
