@@ -116,6 +116,10 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
     return;
   }
   const message = parsed.data.message.trim();
+  if (!message) {
+    res.status(400).json({ error: `Voer een vraag in van 1 tot ${DEFAULT_COACH_MESSAGE_LIMIT} tekens.`, code: "INVALID_INPUT" });
+    return;
+  }
   const ownerId = req.dbUser?.id ?? (isAdminAccessSession(req) ? adminAccessIdentity().actorId : undefined);
   if (!ownerId || !req.enterpriseContext) {
     res.status(401).json({ error: "Meld je aan of open de geldige admin-sessie om de modelcoach te gebruiken." });

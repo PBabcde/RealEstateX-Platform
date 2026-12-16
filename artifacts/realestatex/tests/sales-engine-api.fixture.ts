@@ -28,6 +28,15 @@ export function useGetAccount() {
   return useQuery({ queryKey: ["/api/account"], queryFn: async () => account(), initialData: account() });
 }
 
+export function usePostAssistantCoachMessage() {
+  return {
+    mutate: () => undefined,
+    isPending: false,
+    isError: false,
+    error: null,
+  };
+}
+
 declare global {
   interface Window {
     __salesTestNotes?: string[];

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createRequire } from "node:module";
 import { DEFAULT_TENANT_ID } from "@workspace/db/schema";
-import { requireDb } from "@workspace/db";
+import { initializeStartupTables, requireDb } from "@workspace/db";
 
 const apiRequire = createRequire(new URL("../artifacts/api-server/package.json", import.meta.url));
 const express = apiRequire("express");
@@ -15,6 +15,7 @@ const oldAdminKey = process.env.ADMIN_ACCESS_KEY;
 const oldSessionSecret = process.env.SESSION_SECRET;
 
 before(async () => {
+  await initializeStartupTables(pool);
   const router = (await import("../artifacts/api-server/src/routes/index.ts")).default;
   const app = express();
   app.use(express.json());

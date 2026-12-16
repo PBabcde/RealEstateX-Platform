@@ -44,6 +44,7 @@ export function ModelCoach() {
     if (!message || mutation.isPending) return;
     setMessages((current) => [...current, { role: "user", content: message }]);
     setDraft("");
+    mutation.reset();
     trackEvent("coach_message");
     mutation.mutate({ data: { message } });
   }

@@ -152,7 +152,7 @@ function ContributionPrompt() {
     <h3 className="display mt-1 text-lg font-bold">Help RealEstateX verder te verbeteren</h3>
     <p className="mt-2 text-xs leading-5 text-muted-foreground">Bijdragen is vrijblijvend. De rekentools blijven gratis en je resultaat staat los van deze keuze.</p>
     <div className="mt-4 flex flex-wrap gap-2">
-      {links.data.map((link) => <a key={link.amountEur} href={link.href} target="_blank" rel="noreferrer" onClick={() => trackEvent('contribution_click', 'realestatex')} className="inline-flex min-h-10 items-center rounded-xl border border-[#c9d9d0] bg-white px-3 text-xs font-bold text-[#315c4c] hover:bg-[#e7f1ec]" data-testid={`link-contribution-${link.amountEur}`}>€{link.amountEur}</a>)}
+      {links.data.map((link) => <a key={link.amountEur} href={link.href} target="_blank" rel="noreferrer" onClick={() => trackEvent('contribution_click', 'realestatex')} className="inline-flex min-h-10 items-center rounded-xl border border-[#c9d9d0] bg-white px-3 text-xs font-bold text-[#315c4c] hover:bg-[#e7f1ec]" data-testid={`link-contribution-${link.amountEur}`}>€{link.amountEur} via Tikkie</a>)}
     </div>
   </section>;
 }
