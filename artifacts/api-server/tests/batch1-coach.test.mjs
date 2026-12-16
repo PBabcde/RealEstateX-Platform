@@ -8,10 +8,12 @@ import {
   classifyCoachProviderError,
   coachErrorMessage,
   CoachProviderError,
+  DEFAULT_COACH_BASE_URL,
   generateCoachReply,
   readCoachSettings,
 } from "../src/lib/coach-provider.ts";
 import { createRateLimiter } from "../src/lib/rate-limiter.ts";
+import { DEFAULT_OPENAI_MODEL, getOpenAIModel } from "../src/lib/ai-model.ts";
 
 function startMockProvider(handler) {
   const server = createServer(handler);
@@ -28,17 +30,48 @@ function startMockProvider(handler) {
 }
 
 test("coach settings trim values and use the current default when model is blank", () => {
+  const coachKey = randomUUID();
+  const integrationKey = randomUUID();
+  const openAiKey = randomUUID();
   const settings = readCoachSettings({
     NODE_ENV: "test",
     COACH_API_BASE_URL: " https://provider.example/v1/ ",
-    COACH_API_KEY: ` ${randomUUID()} `,
+    COACH_API_KEY: ` ${coachKey} `,
+    AI_INTEGRATIONS_OPENAI_API_KEY: ` ${integrationKey} `,
+    OPENAI_API_KEY: ` ${openAiKey} `,
     OPENAI_MODEL: "   ",
   });
   assert.deepEqual(
     { configured: settings.configured, model: settings.model, baseURL: settings.baseURL },
-    { configured: true, model: "gpt-6-luna", baseURL: "https://provider.example/v1" },
+    { configured: true, model: "gpt-4o-mini", baseURL: "https://provider.example/v1" },
   );
+  assert.equal(settings.apiKey, coachKey);
   assert.equal(readCoachSettings({}).configured, false);
+  assert.equal(DEFAULT_OPENAI_MODEL, "gpt-4o-mini");
+  assert.equal(getOpenAIModel({ OPENAI_MODEL: "  custom-model  " }), "custom-model");
+});
+
+test("coach settings use the OpenAI base URL default and key fallback precedence", () => {
+  const integrationKey = randomUUID();
+  const openAiKey = randomUUID();
+  const settings = readCoachSettings({
+    NODE_ENV: "production",
+    COACH_API_BASE_URL: "   ",
+    COACH_API_KEY: "   ",
+    AI_INTEGRATIONS_OPENAI_API_KEY: ` ${integrationKey} `,
+    OPENAI_API_KEY: ` ${openAiKey} `,
+  });
+  assert.equal(settings.baseURL, DEFAULT_COACH_BASE_URL);
+  assert.equal(settings.apiKey, integrationKey);
+  assert.equal(settings.configured, true);
+
+  const directFallback = readCoachSettings({
+    NODE_ENV: "production",
+    OPENAI_API_KEY: ` ${openAiKey} `,
+  });
+  assert.equal(directFallback.apiKey, openAiKey);
+  assert.equal(directFallback.baseURL, DEFAULT_COACH_BASE_URL);
+  assert.equal(directFallback.configured, true);
 });
 
 test("coach context limits document fragments and marks them as untrusted references", () => {
@@ -85,7 +118,7 @@ test("coach status and answer use a local OpenAI-compatible mock only", async (t
   const mock = await startMockProvider((req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/v1/models") {
-      res.end(JSON.stringify({ data: [{ id: "gpt-6-luna" }] }));
+      res.end(JSON.stringify({ data: [{ id: "gpt-4o-mini" }] }));
       return;
     }
     if (req.url === "/v1/chat/completions") {

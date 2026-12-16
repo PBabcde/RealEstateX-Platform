@@ -4,9 +4,10 @@ Set these names through Coolify's environment/secret settings. This document int
 
 ## Modelcoach
 
-- `COACH_API_BASE_URL` — HTTPS base URL for an OpenAI-compatible API.
+- `COACH_API_BASE_URL` — optional HTTPS base URL for an OpenAI-compatible API; defaults to `https://api.openai.com/v1`.
 - `COACH_API_KEY` — provider credential; keep it in Coolify's secret storage.
-- `OPENAI_MODEL` — optional model identifier used by the coach and existing text-draft generation; the code uses `gpt-6-luna` when this is unset or blank.
+- `AI_INTEGRATIONS_OPENAI_API_KEY` and `OPENAI_API_KEY` — coach key fallbacks, used in that order after `COACH_API_KEY`.
+- `OPENAI_MODEL` — optional, whitespace-trimmed model identifier shared by the coach, Sales and promotion text generation; defaults to `gpt-4o-mini` when unset or blank.
 
 The coach status route returns only `configured`, `reachable`, and `modelAvailable`. It never returns the endpoint, model identifier, or credential.
 
@@ -24,4 +25,4 @@ Only configured HTTPS links are returned. Expired or invalid expiry settings hid
 
 - `ADMIN_PIN` and `SESSION_SECRET` — existing PIN-session configuration.
 - `DATABASE_URL` — existing PostgreSQL connection.
-- `AI_INTEGRATIONS_OPENAI_API_KEY`, `AI_INTEGRATIONS_OPENAI_BASE_URL`, `OPENAI_API_KEY`, and `OPENAI_BASE_URL` — existing draft-generation provider settings; they are not required to configure the new modelcoach.
+- `AI_INTEGRATIONS_OPENAI_API_KEY`, `AI_INTEGRATIONS_OPENAI_BASE_URL`, `OPENAI_API_KEY`, and `OPENAI_BASE_URL` — existing draft-generation provider settings; the coach uses the key fallback names above and its own base URL setting/default.

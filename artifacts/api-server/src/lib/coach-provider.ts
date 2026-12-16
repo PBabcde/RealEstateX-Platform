@@ -4,6 +4,7 @@ import type { RagPassage } from "./rag-storage";
 
 export const DEFAULT_COACH_MESSAGE_LIMIT = 2_000;
 export const COACH_TIMEOUT_MS = 15_000;
+export const DEFAULT_COACH_BASE_URL = "https://api.openai.com/v1";
 
 export type CoachErrorCategory =
   | "not_configured"
@@ -63,8 +64,11 @@ export function coachErrorMessage(category: CoachErrorCategory): string {
 export function readCoachSettings(
   env: NodeJS.ProcessEnv = process.env,
 ): CoachSettings {
-  const apiKey = env.COACH_API_KEY?.trim();
-  const rawBaseURL = env.COACH_API_BASE_URL?.trim();
+  const apiKey =
+    env.COACH_API_KEY?.trim() ||
+    env.AI_INTEGRATIONS_OPENAI_API_KEY?.trim() ||
+    env.OPENAI_API_KEY?.trim();
+  const rawBaseURL = env.COACH_API_BASE_URL?.trim() || DEFAULT_COACH_BASE_URL;
   const model = getOpenAIModel(env);
 
   let baseURL: string | undefined;

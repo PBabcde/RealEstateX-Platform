@@ -8,12 +8,16 @@ const originalNodeEnv = process.env.NODE_ENV;
 const originalCoachKey = process.env.COACH_API_KEY;
 const originalCoachBaseUrl = process.env.COACH_API_BASE_URL;
 const originalOpenAiModel = process.env.OPENAI_MODEL;
+const originalIntegrationOpenAiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+const originalOpenAiKey = process.env.OPENAI_API_KEY;
 process.env.ADMIN_PIN = "4816";
 process.env.SESSION_SECRET = "admin-pin-test-session-secret-at-least-32";
 process.env.NODE_ENV = "production";
 delete process.env.COACH_API_KEY;
 delete process.env.COACH_API_BASE_URL;
 delete process.env.OPENAI_MODEL;
+delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+delete process.env.OPENAI_API_KEY;
 
 const { default: adminAccessRouter } = await import("../src/routes/admin-access.ts");
 const { default: controlRoomRouter } = await import("../src/routes/control-room.ts");
@@ -49,6 +53,10 @@ after(async () => {
   else process.env.COACH_API_BASE_URL = originalCoachBaseUrl;
   if (originalOpenAiModel === undefined) delete process.env.OPENAI_MODEL;
   else process.env.OPENAI_MODEL = originalOpenAiModel;
+  if (originalIntegrationOpenAiKey === undefined) delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  else process.env.AI_INTEGRATIONS_OPENAI_API_KEY = originalIntegrationOpenAiKey;
+  if (originalOpenAiKey === undefined) delete process.env.OPENAI_API_KEY;
+  else process.env.OPENAI_API_KEY = originalOpenAiKey;
 });
 
 test("admin PIN login validates the PIN and protects admin routes with an HTTP-only session", async () => {
