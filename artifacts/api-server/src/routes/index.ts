@@ -32,12 +32,14 @@ router.use(accountRouter);
 // explicitly allowed administrator surfaces before those guards.
 router.use((req, res, next) => {
   if (!isAdminAccessSession(req)) { next(); return; }
-  if (req.path === "/admin/control-room") { controlRoomRouter(req, res, next); return; }
-  if (req.path.startsWith("/admin/homepage/") || req.path.startsWith("/admin/community/") ||
-      req.path.startsWith("/admin/business-settings")) { homepageRouter(req, res, next); return; }
-  if (req.path.startsWith("/sales/")) { salesRouter(req, res, next); return; }
-  if (req.path === "/crm/contacts" || req.path.startsWith("/crm/contacts/")) { crmRouter(req, res, next); return; }
-  if (req.method === "GET" && req.path === "/visitor-intent/summary") { intelligenceRouter(req, res, next); return; }
+  const routePath = req.path.replace(/\/+$/u, "") || "/";
+  if (routePath === "/admin/control-room" || routePath === "/admin/coach/status") { controlRoomRouter(req, res, next); return; }
+  if (routePath.startsWith("/admin/homepage/") || routePath.startsWith("/admin/community/") ||
+      routePath.startsWith("/admin/business-settings")) { homepageRouter(req, res, next); return; }
+  if (routePath.startsWith("/sales/")) { salesRouter(req, res, next); return; }
+  if (routePath === "/crm/contacts" || routePath.startsWith("/crm/contacts/")) { crmRouter(req, res, next); return; }
+  if (req.method === "GET" && routePath === "/visitor-intent/summary") { intelligenceRouter(req, res, next); return; }
+  if (req.method === "POST" && routePath === "/assistant/coach") { assistantChatRouter(req, res, next); return; }
   next();
 });
 router.use(realEstateRouter);

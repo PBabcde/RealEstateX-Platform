@@ -119,7 +119,7 @@ export function buildDashboardSummary(properties: PropertyRecord[]): {
           ),
         )
       : 0,
-    marketTrend: "Stijgende markt in stedelijke gebieden",
+    marketTrend: "Voorbeelddata · niet live geverifieerd",
     lastUpdated: new Date().toISOString(),
   };
 }

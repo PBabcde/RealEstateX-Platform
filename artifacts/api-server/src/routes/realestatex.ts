@@ -376,7 +376,11 @@ router.get("/market/trends", async (req, res): Promise<void> => {
     },
     req.enterpriseContext!.tenantId,
   );
-  res.json(GetMarketTrendsResponse.parse(trend));
+  res.json(GetMarketTrendsResponse.parse({
+    ...trend,
+    status: "Voorbeelddata · niet live geverifieerd",
+    trend: `Voorbeelddata · ${trend.trend}`,
+  }));
 });
 
 router.get("/dashboard/summary", async (req, res): Promise<void> => {

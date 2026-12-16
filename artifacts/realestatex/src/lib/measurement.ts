@@ -53,6 +53,21 @@ function visitSessionId(): string {
 }
 
 export function trackPageView(path: string): void {
+  trackEvent('page_view', undefined, path);
+}
+
+export type MeasuredEvent =
+  | 'page_view'
+  | 'calculator_completed'
+  | 'coach_opened'
+  | 'coach_message'
+  | 'contribution_click';
+
+export function trackEvent(
+  eventType: MeasuredEvent,
+  platform?: 'realestatex',
+  page = window.location.pathname,
+): void {
   if (readMeasurementConsent() !== 'granted') return;
   const sessionId = visitSessionId();
   if (!sessionId) return;
@@ -62,9 +77,10 @@ export function trackPageView(path: string): void {
     body: JSON.stringify({
       consent: true,
       sessionId,
-      eventType: 'page_view',
-      pageUrl: path,
-      referrer: document.referrer || undefined,
+      eventType,
+      pageUrl: page,
+      ...(platform ? { platform } : {}),
+      ...(eventType === 'page_view' && document.referrer ? { referrer: document.referrer } : {}),
     }),
     responseType: 'text',
   }).catch(() => undefined);

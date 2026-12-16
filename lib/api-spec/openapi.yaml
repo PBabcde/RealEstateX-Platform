@@ -105,6 +105,38 @@ paths:
           description: Too many capture attempts
         "503":
           description: Registration temporarily unavailable
+  /public/contribution-links:
+    get:
+      operationId: getPublicContributionLinks
+      tags: [enterprise]
+      summary: List available voluntary contribution links
+      responses:
+        "200":
+          description: Configured, unexpired voluntary links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributionLinksResponse"
+  /public/traffic:
+    post:
+      operationId: recordPublicTrafficEvent
+      tags: [enterprise]
+      summary: Record a consented, content-free analytics event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicTrafficEventInput"
+      responses:
+        "204":
+          description: Event recorded
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          description: Event rate limit reached
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /public/innovation-intake:
     post:
       operationId: submitInnovationIntake
@@ -871,6 +903,50 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /assistant/coach:
+    post:
+      operationId: postAssistantCoachMessage
+      tags: [assistant]
+      summary: Ask the Dutch model coach using tenant-scoped RAG references
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoachMessageInput"
+      responses:
+        "200":
+          description: Coach answer and cited document references
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachMessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          description: Chat or provider rate limit reached
+        "502":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/coach/status:
+    get:
+      operationId: getAdminCoachStatus
+      tags: [assistant]
+      summary: Check coach provider reachability without exposing settings
+      responses:
+        "200":
+          description: Boolean configuration and model availability flags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Administrator access required
   /assistant/documents:
     get:
       operationId: listAssistantDocuments
@@ -1888,6 +1964,22 @@ paths:
                 $ref: "#/components/schemas/SalesContentOptions"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /sales/analytics:
+    get:
+      operationId: getSalesAnalytics
+      tags: [enterprise]
+      summary: Get aggregate RealEstateX analytics
+      responses:
+        "200":
+          description: Aggregated event counts and recent traffic metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesAnalytics"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Administrator access required
   /sales/leads/{leadId}/content-draft:
     post:
       operationId: salesGenerateContentDraft
@@ -3824,6 +3916,149 @@ components:
           citations,
           missingSources,
         ]
+    CoachMessageInput:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    CoachSource:
+      type: object
+      required: [citationId, documentId, filename]
+      properties:
+        citationId:
+          type: string
+        documentId:
+          type: string
+        filename:
+          type: string
+    CoachMessageResponse:
+      type: object
+      required: [answer, sources]
+      properties:
+        answer:
+          type: string
+          maxLength: 6000
+        sources:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/CoachSource"
+    CoachStatus:
+      type: object
+      required: [configured, reachable, modelAvailable]
+      properties:
+        configured:
+          type: boolean
+        reachable:
+          type: boolean
+        modelAvailable:
+          type: boolean
+    ContributionLink:
+      type: object
+      required: [amountEur, href, platform]
+      properties:
+        amountEur:
+          type: integer
+          enum: [5, 10, 25, 50]
+        href:
+          type: string
+          format: uri
+        platform:
+          type: string
+          enum: [realestatex]
+    ContributionLinksResponse:
+      type: array
+      items:
+        $ref: "#/components/schemas/ContributionLink"
+    PublicTrafficEventInput:
+      type: object
+      required: [consent, sessionId, eventType, pageUrl]
+      properties:
+        consent:
+          type: boolean
+          enum: [true]
+        sessionId:
+          type: string
+          minLength: 8
+          maxLength: 64
+        eventType:
+          type: string
+          enum: [page_view, tool_open, calculator_completed, coach_opened, coach_message, contribution_click]
+        pageUrl:
+          type: string
+          maxLength: 300
+        referrer:
+          type: string
+          maxLength: 300
+        platform:
+          type: string
+          enum: [realestatex]
+    SalesAnalytics:
+      type: object
+      required: [last24h, activeSessions, eventCounts, contributionClicks, topPages, tools, recent]
+      properties:
+        last24h:
+          type: object
+          required: [pageViews, sessions]
+          properties:
+            pageViews:
+              type: integer
+            sessions:
+              type: integer
+        activeSessions:
+          type: integer
+        eventCounts:
+          type: array
+          items:
+            type: object
+            required: [eventType, count]
+            properties:
+              eventType:
+                type: string
+              platform:
+                type: [string, "null"]
+              count:
+                type: integer
+        contributionClicks:
+          type: integer
+        topPages:
+          type: array
+          items:
+            type: object
+            required: [page, views]
+            properties:
+              page:
+                type: string
+              views:
+                type: integer
+        tools:
+          type: array
+          items:
+            type: object
+            required: [tool, views]
+            properties:
+              tool:
+                type: string
+              views:
+                type: integer
+        recent:
+          type: array
+          items:
+            type: object
+            required: [page, eventType, timestamp]
+            properties:
+              page:
+                type: string
+              eventType:
+                type: string
+              referrer:
+                type: [string, "null"]
+              timestamp:
+                type: string
+                format: date-time
     DocumentInput:
       type: object
       properties:

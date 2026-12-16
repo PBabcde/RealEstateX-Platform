@@ -3,6 +3,7 @@ import type {
   CampaignLanguage,
   CampaignTargetType,
 } from "@workspace/db";
+import { getOpenAIModel } from "./ai-model";
 
 export type PromotionDraftInput = {
   targetType: CampaignTargetType;
@@ -138,7 +139,7 @@ export async function generatePromotionDraft(
       ? "Make explicit that this is an illustrative concept, not a real or available property."
       : "Do not describe any specific property as available.";
     const completion = await client.chat.completions.create({
-      model: "gpt-5.6-luna",
+      model: getOpenAIModel(),
       max_completion_tokens: 8192,
       response_format: { type: "json_object" },
       messages: [

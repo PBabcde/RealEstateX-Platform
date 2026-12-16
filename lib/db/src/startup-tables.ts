@@ -171,6 +171,24 @@ const STARTUP_TABLE_STATEMENTS = [
    $$`,
   `CREATE INDEX IF NOT EXISTS "campaign_drafts_tenant_status_created_idx"
    ON "campaign_drafts" ("tenant_id", "status", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "traffic_events" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "session_id" varchar(64) NOT NULL,
+    "page_url" varchar(300) NOT NULL,
+    "referrer" varchar(300),
+    "user_agent" varchar(300),
+    "ip_hash" varchar(64),
+    "event_type" varchar(40) NOT NULL,
+    "timestamp" timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "traffic_events_tenant_time_idx"
+   ON "traffic_events" ("tenant_id", "timestamp")`,
+  `CREATE INDEX IF NOT EXISTS "traffic_events_tenant_session_idx"
+   ON "traffic_events" ("tenant_id", "session_id", "timestamp")`,
+  `ALTER TABLE IF EXISTS "traffic_events"
+   ADD COLUMN IF NOT EXISTS "platform" varchar(32)`,
 ] as const;
 
 export async function initializeStartupTables(

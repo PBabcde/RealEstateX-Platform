@@ -10,7 +10,7 @@ process.env.SESSION_SECRET = "admin-pin-test-session-secret-at-least-32";
 process.env.NODE_ENV = "production";
 
 const { default: adminAccessRouter } = await import("../src/routes/admin-access.ts");
-const { isAdminAccessSession } = await import("../src/lib/admin-access.ts");
+const { isAdminAccessSession, isIndependentAccessRequest } = await import("../src/lib/admin-access.ts");
 const app = express();
 app.use(express.json());
 app.use("/api", adminAccessRouter);
@@ -70,6 +70,29 @@ test("admin PIN login validates the PIN and protects admin routes with an HTTP-o
 
   const cookie = cookieHeader?.split(";")[0];
   assert.ok(cookie);
+  assert.equal(
+    isIndependentAccessRequest({ method: "POST", path: "/api/admin/pin-login/" }),
+    true,
+  );
+  assert.equal(
+    isIndependentAccessRequest({ method: "GET", path: "/api/admin/coach/status/", headers: { cookie } }),
+    true,
+  );
+  assert.equal(
+    isIndependentAccessRequest({ method: "POST", path: "/api/assistant/coach/", headers: { cookie } }),
+    true,
+  );
+  assert.equal(
+    isIndependentAccessRequest({ method: "GET", path: "/api/admin/coach/status/" }),
+    false,
+  );
+  const trailingSlashLogin = await fetch(`${baseUrl}/admin/pin-login/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: "4816" }),
+  });
+  assert.equal(trailingSlashLogin.status, 201);
+
   const status = await fetch(`${baseUrl}/admin-access/session`, {
     headers: { Cookie: cookie },
   });

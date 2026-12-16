@@ -21,6 +21,8 @@ import { recordControlRoomError } from "./lib/control-room";
 import paymentHoldRouter from "./routes/payment-hold";
 import apiDocsRouter from "./routes/api-docs";
 import { isIndependentAccessRequest } from "./lib/admin-access";
+import { createRateLimiter } from "./lib/rate-limiter";
+import { frontendShellFallback } from "./lib/frontend-routes";
 
 const app: Express = express();
 const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
@@ -81,6 +83,14 @@ app.use("/api", paymentHoldRouter);
 app.use("/api", apiDocsRouter);
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT ?? "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: process.env.JSON_BODY_LIMIT ?? "1mb" }));
+const allowGeneralApiRequest = createRateLimiter(300, 60_000);
+app.use("/api", (req, res, next) => {
+  if (!allowGeneralApiRequest(req.ip || req.socket.remoteAddress || "unknown")) {
+    res.status(429).json({ error: "Er zijn te veel verzoeken. Probeer het straks opnieuw." });
+    return;
+  }
+  next();
+});
 const authenticateWithClerk = clerkMiddleware((req) => ({
     publishableKey: publishableKeyFromHost(
       getClerkProxyHost(req) ?? "",
@@ -104,8 +114,17 @@ const frontendDirectory = path.resolve(
   "../../realestatex/dist/public",
 );
 const frontendIndex = path.join(frontendDirectory, "index.html");
+const frontendNotFound = path.join(frontendDirectory, "404.html");
 if (existsSync(frontendIndex)) {
-  const serveFrontendFiles = express.static(frontendDirectory, { index: false });
+  const serveFrontendFiles = express.static(frontendDirectory, {
+    index: false,
+    setHeaders(res, filePath) {
+      if (path.basename(filePath) === "index.html") {
+        res.setHeader("Cache-Control", "no-store, max-age=0");
+        res.setHeader("Pragma", "no-cache");
+      }
+    },
+  });
   app.use((req, res, next) => {
     if (req.path === "/api" || req.path.startsWith("/api/")) {
       next();
@@ -113,19 +132,7 @@ if (existsSync(frontendIndex)) {
     }
     serveFrontendFiles(req, res, next);
   });
-  app.get("/{*splat}", (req, res, next) => {
-    if (
-      req.path === "/api" ||
-      req.path.startsWith("/api/") ||
-      !req.accepts("html")
-    ) {
-      next();
-      return;
-    }
-    res.sendFile(frontendIndex, (error) => {
-      if (error) next(error);
-    });
-  });
+  app.get("/{*splat}", frontendShellFallback(frontendIndex, frontendNotFound));
 }
 
 app.use(
