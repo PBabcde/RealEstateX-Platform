@@ -39,9 +39,10 @@ import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { CapturePublicLeadBody } from "@workspace/api-zod";
 import { buildInnovationRecommendation } from "../lib/innovation-intake";
 import { generatePromotionDraft } from "../lib/promotion-drafts";
-import { getOpenAIModel } from "../lib/ai-model";
 import { getContributionLinks } from "../lib/contribution-links";
 import { parseConsentTrafficEvent, TRAFFIC_EVENT_NAMES } from "../lib/traffic-events";
+import { createOpenAIClient } from "@workspace/integrations-openai-ai-server/direct";
+import { readAIProviderConfig } from "../lib/ai-provider-config";
 
 export const LEAD_CONSENT_VERSION = "realestatex-lead-v1";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
@@ -1054,13 +1055,14 @@ salesRouter.post("/sales/leads/:leadId/content-draft", async (req, res): Promise
         },
       } : {}),
     };
-    if (!process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+    const provider = readAIProviderConfig();
+    if (!provider.configured || !provider.apiKey || !provider.baseURL) {
       res.status(503).json({ error: "De AI-provider is niet geconfigureerd voor deze omgeving." });
       return;
     }
-    const { openai } = await import("@workspace/integrations-openai-ai-server");
+    const openai = createOpenAIClient(provider.apiKey, provider.baseURL);
     const completion = await openai.chat.completions.create({
-      model: getOpenAIModel(),
+      model: provider.model,
       max_completion_tokens: 8192,
       messages: [
         {
