@@ -83,7 +83,7 @@ test("admin PIN login validates the PIN and protects admin routes with an HTTP-o
     true,
   );
   assert.equal(
-    isIndependentAccessRequest({ method: "GET", path: "/api/admin/coach/status/" }),
+    isIndependentAccessRequest({ method: "GET", path: "/api/admin/coach/status/", headers: {} }),
     false,
   );
   const trailingSlashLogin = await fetch(`${baseUrl}/admin/pin-login/`, {
