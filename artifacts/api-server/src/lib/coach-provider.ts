@@ -1,13 +1,17 @@
 import { createOpenAIClient } from "@workspace/integrations-openai-ai-server/direct";
-import { getOpenAIModel } from "./ai-model";
+import {
+  DEFAULT_OPENAI_BASE_URL,
+  readAIProviderConfig,
+} from "./ai-provider-config";
 import type { RagPassage } from "./rag-storage";
 
 export const DEFAULT_COACH_MESSAGE_LIMIT = 2_000;
 export const COACH_TIMEOUT_MS = 15_000;
-export const DEFAULT_COACH_BASE_URL = "https://api.openai.com/v1";
+export const DEFAULT_COACH_BASE_URL = DEFAULT_OPENAI_BASE_URL;
 
 export type CoachErrorCategory =
   | "not_configured"
+  | "invalid_configuration"
   | "key_rejected"
   | "model_not_found"
   | "rate_limited"
@@ -20,6 +24,7 @@ export type CoachSettings = {
   apiKey?: string;
   baseURL?: string;
   model: string;
+  configurationError?: "missing_credentials" | "invalid_base_url";
 };
 
 export type CoachSource = {
@@ -34,7 +39,10 @@ export type CoachReply = {
 };
 
 export class CoachProviderError extends Error {
-  constructor(readonly category: CoachErrorCategory) {
+  constructor(
+    readonly category: CoachErrorCategory,
+    readonly diagnostics?: { upstreamStatus?: number; errorType?: string },
+  ) {
     super(category);
     this.name = "CoachProviderError";
   }
@@ -43,6 +51,8 @@ export class CoachProviderError extends Error {
 const DUTCH_ERRORS: Record<CoachErrorCategory, string> = {
   not_configured:
     "De modelcoach is nog niet geconfigureerd. Gebruik intussen de rekentools voor controleerbare berekeningen.",
+  invalid_configuration:
+    "De modelprovider heeft een ongeldige basis-URL. Controleer de provider-URL in de serverinstellingen.",
   key_rejected:
     "De modelprovider heeft de ingestelde sleutel geweigerd. Laat de beheerder de providerinstellingen controleren.",
   model_not_found:
@@ -64,39 +74,45 @@ export function coachErrorMessage(category: CoachErrorCategory): string {
 export function readCoachSettings(
   env: NodeJS.ProcessEnv = process.env,
 ): CoachSettings {
-  const apiKey =
-    env.COACH_API_KEY?.trim() ||
-    env.AI_INTEGRATIONS_OPENAI_API_KEY?.trim() ||
-    env.OPENAI_API_KEY?.trim();
-  const rawBaseURL = env.COACH_API_BASE_URL?.trim() || DEFAULT_COACH_BASE_URL;
-  const model = getOpenAIModel(env);
-
-  let baseURL: string | undefined;
-  if (rawBaseURL) {
-    try {
-      const parsed = new URL(rawBaseURL);
-      const localDevelopmentHost =
-        env.NODE_ENV !== "production" &&
-        ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
-      if (
-        (parsed.protocol === "https:" || (parsed.protocol === "http:" && localDevelopmentHost)) &&
-        !parsed.username &&
-        !parsed.password &&
-        !parsed.search &&
-        !parsed.hash
-      ) {
-        baseURL = parsed.toString().replace(/\/+$/u, "");
-      }
-    } catch {
-      // Invalid operator configuration is treated as unavailable, never echoed.
-    }
-  }
-
+  const config = readAIProviderConfig(env);
   return {
-    configured: Boolean(apiKey && baseURL),
-    ...(apiKey && baseURL ? { apiKey, baseURL } : {}),
-    model,
+    configured: config.configured,
+    ...(config.apiKey ? { apiKey: config.apiKey } : {}),
+    ...(config.baseURL ? { baseURL: config.baseURL } : {}),
+    model: config.model,
+    ...(config.error ? { configurationError: config.error } : {}),
   };
+}
+
+function safeErrorType(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_.-]{1,80}$/u.test(value)) return undefined;
+  return value;
+}
+
+export function coachProviderLogFields(error: unknown): {
+  category: CoachErrorCategory;
+  upstream_status?: number;
+  error_type?: string;
+} {
+  const category = classifyCoachProviderError(error);
+  if (error instanceof CoachProviderError) {
+    return {
+      category,
+      ...(error.diagnostics?.upstreamStatus !== undefined
+        ? { upstream_status: error.diagnostics.upstreamStatus }
+        : {}),
+      ...(error.diagnostics?.errorType ? { error_type: error.diagnostics.errorType } : {}),
+    };
+  }
+  if (!error || typeof error !== "object") return { category };
+  const value = error as { status?: unknown; type?: unknown; name?: unknown };
+  const fields: ReturnType<typeof coachProviderLogFields> = { category };
+  if (typeof value.status === "number" && Number.isInteger(value.status) && value.status >= 100 && value.status <= 599) {
+    fields.upstream_status = value.status;
+  }
+  const errorType = safeErrorType(value.type) ?? safeErrorType(value.name);
+  if (errorType) fields.error_type = errorType;
+  return fields;
 }
 
 export function classifyCoachProviderError(error: unknown): CoachErrorCategory {
@@ -107,6 +123,7 @@ export function classifyCoachProviderError(error: unknown): CoachErrorCategory {
   if (value.status === 401 || value.status === 403) return "key_rejected";
   if (value.status === 404) return "model_not_found";
   if (value.status === 429) return "rate_limited";
+  if (typeof value.status === "number" && value.status >= 500 && value.status <= 599) return "provider_unavailable";
   if (
     value.name === "APIConnectionTimeoutError" ||
     value.name === "TimeoutError" ||
@@ -157,7 +174,9 @@ export async function generateCoachReply(
   settings: CoachSettings = readCoachSettings(),
 ): Promise<CoachReply> {
   if (!settings.configured || !settings.apiKey || !settings.baseURL) {
-    throw new CoachProviderError("not_configured");
+    throw new CoachProviderError(
+      settings.configurationError === "invalid_base_url" ? "invalid_configuration" : "not_configured",
+    );
   }
 
   try {
@@ -184,7 +203,11 @@ export async function generateCoachReply(
     };
   } catch (error) {
     if (error instanceof CoachProviderError) throw error;
-    throw new CoachProviderError(classifyCoachProviderError(error));
+    const fields = coachProviderLogFields(error);
+    throw new CoachProviderError(fields.category, {
+      ...(fields.upstream_status !== undefined ? { upstreamStatus: fields.upstream_status } : {}),
+      ...(fields.error_type ? { errorType: fields.error_type } : {}),
+    });
   }
 }
 

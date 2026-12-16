@@ -3,7 +3,8 @@ import type {
   CampaignLanguage,
   CampaignTargetType,
 } from "@workspace/db";
-import { getOpenAIModel } from "./ai-model";
+import { createOpenAIClient } from "@workspace/integrations-openai-ai-server/direct";
+import { readAIProviderConfig } from "./ai-provider-config";
 
 export type PromotionDraftInput = {
   targetType: CampaignTargetType;
@@ -121,25 +122,18 @@ export async function generatePromotionDraft(
   input: PromotionDraftInput,
 ): Promise<PromotionDraftContent> {
   const fallback = fallbackPromotionDraft(input);
-  const hasProxy = Boolean(
-    process.env.AI_INTEGRATIONS_OPENAI_BASE_URL &&
-    process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  );
-  const directApiKey = process.env.OPENAI_API_KEY;
-  if (!hasProxy && !directApiKey) return fallback;
+  const provider = readAIProviderConfig();
+  if (!provider.configured || !provider.apiKey || !provider.baseURL) return fallback;
 
   try {
-    const client = hasProxy
-      ? (await import("@workspace/integrations-openai-ai-server")).openai
-      : (await import("@workspace/integrations-openai-ai-server/direct"))
-          .createOpenAIClient(directApiKey!, process.env.OPENAI_BASE_URL);
+    const client = createOpenAIClient(provider.apiKey, provider.baseURL);
     const circle = CIRCLES[input.focusCircle];
     const outputLanguage = input.language === "nl" ? "Dutch" : "English";
     const safetyRule = input.targetType === "catch_of_the_day"
       ? "Make explicit that this is an illustrative concept, not a real or available property."
       : "Do not describe any specific property as available.";
     const completion = await client.chat.completions.create({
-      model: getOpenAIModel(),
+      model: provider.model,
       max_completion_tokens: 8192,
       response_format: { type: "json_object" },
       messages: [

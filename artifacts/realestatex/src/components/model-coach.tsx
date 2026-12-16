@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { usePostAssistantCoachMessage } from "@workspace/api-client-react";
 import { MessageCircle, Send, Sparkles, X } from "lucide-react";
 import { trackEvent } from "@/lib/measurement";
@@ -35,7 +36,6 @@ export function ModelCoach() {
   function openCoach() {
     setOpen(true);
     trackEvent("coach_opened");
-    window.setTimeout(() => inputRef.current?.focus(), 0);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -59,15 +59,15 @@ export function ModelCoach() {
     >
       <Sparkles size={15} /><span>Modelcoach</span>
     </button>
-    {open && <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-[#152b35]/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
+    {open && createPortal(<div
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-[#152b35]/35 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-[2px] sm:items-center sm:p-5"
       onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
     >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="model-coach-title"
-        className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-border bg-card shadow-2xl sm:rounded-3xl"
+        className="flex h-full max-h-full w-full max-w-xl flex-col overflow-hidden border border-border bg-card shadow-2xl sm:h-auto sm:max-h-[min(92dvh,800px)] sm:rounded-3xl"
         data-testid="dialog-model-coach"
       >
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
@@ -75,12 +75,12 @@ export function ModelCoach() {
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e7f1ec] text-[#287b6a]"><MessageCircle size={19} /></div>
             <div><p className="mono text-[9px] uppercase tracking-[0.16em] text-[#287b6a]">RealEstateX</p><h2 id="model-coach-title" className="display text-lg font-bold">Modelcoach</h2></div>
           </div>
-          <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary" aria-label="Modelcoach sluiten"><X size={18} /></button>
+          <button type="button" autoFocus onClick={() => setOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary" aria-label="Modelcoach sluiten"><X size={18} /></button>
         </header>
         <p className="border-b border-border bg-secondary/30 px-5 py-3 text-[11px] leading-5 text-muted-foreground sm:px-6">
           Antwoorden zijn indicatief. De coach gebruikt beschikbare documentfragmenten als referentie en kan geen taxatie, vergunning of juridische haalbaarheid bevestigen.
         </p>
-        <div className="min-h-32 flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6" aria-live="polite" data-testid="model-coach-messages">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6" aria-live="polite" data-testid="model-coach-messages">
           {!messages.length && <div className="rounded-2xl bg-[#f2f5f2] p-4 text-sm leading-6 text-muted-foreground">
             Stel een vastgoedvraag. Als de coach niet is ingericht of tijdelijk niet bereikbaar is, toont hij een duidelijke melding.
           </div>}
@@ -93,7 +93,7 @@ export function ModelCoach() {
           {mutation.isError && <p role="alert" className="rounded-xl border border-[#e7c4bc] bg-[#fff1ed] px-3 py-2.5 text-xs leading-5 text-[#99473b]" data-testid="model-coach-error">{errorText(mutation.error)}</p>}
           {mutation.isPending && <p role="status" className="text-xs text-muted-foreground">De coach formuleert een antwoord…</p>}
         </div>
-        <form onSubmit={submit} className="border-t border-border bg-card p-4 sm:px-6 sm:py-5">
+        <form onSubmit={submit} className="shrink-0 border-t border-border bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
           <label htmlFor="model-coach-input" className="sr-only">Je vastgoedvraag</label>
           <textarea
             id="model-coach-input"
@@ -114,6 +114,6 @@ export function ModelCoach() {
           </div>
         </form>
       </section>
-    </div>}
+    </div>, document.body)}
   </>;
 }

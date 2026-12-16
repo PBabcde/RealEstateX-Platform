@@ -14,6 +14,7 @@ import {
   type CrmContactRecord,
   type DealRecord,
 } from "./enterprise-modules";
+import { isAIProviderConfigured } from "./ai-provider-config";
 
 type ControlRoomStatus =
   | "active"
@@ -144,10 +145,7 @@ export async function getControlRoomSnapshot(tenantId: string) {
   const databaseStatus: ControlRoomStatus = databaseConnected
     ? "active"
     : "unavailable";
-  const openAiConfigured = Boolean(
-    process.env.AI_INTEGRATIONS_OPENAI_API_KEY &&
-      process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-  );
+  const openAiConfigured = isAIProviderConfigured();
   const clerkConfigured = Boolean(
     process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
   );

@@ -7,6 +7,7 @@ import {
   checkCoachProviderStatus,
   classifyCoachProviderError,
   coachErrorMessage,
+  coachProviderLogFields,
   CoachProviderError,
   DEFAULT_COACH_BASE_URL,
   generateCoachReply,
@@ -14,6 +15,12 @@ import {
 } from "../src/lib/coach-provider.ts";
 import { createRateLimiter } from "../src/lib/rate-limiter.ts";
 import { DEFAULT_OPENAI_MODEL, getOpenAIModel } from "../src/lib/ai-model.ts";
+import {
+  DEFAULT_OPENAI_BASE_URL,
+  isAIProviderConfigured,
+  normalizeOpenAIBaseURL,
+  readAIProviderConfig,
+} from "../src/lib/ai-provider-config.ts";
 
 function startMockProvider(handler) {
   const server = createServer(handler);
@@ -74,6 +81,101 @@ test("coach settings use the OpenAI base URL default and key fallback precedence
   assert.equal(directFallback.configured, true);
 });
 
+test("shared provider config uses trimmed fallback chains and is reused by status checks", () => {
+  const config = readAIProviderConfig({
+    NODE_ENV: "production",
+    COACH_API_KEY: "   ",
+    AI_INTEGRATIONS_OPENAI_API_KEY: " integration-key ",
+    OPENAI_API_KEY: "fallback-key",
+    COACH_API_BASE_URL: " ",
+    AI_INTEGRATIONS_OPENAI_BASE_URL: " https://provider.example/v1/ ",
+    OPENAI_BASE_URL: "https://ignored.example",
+    OPENAI_MODEL: " ",
+  });
+  assert.deepEqual(config, {
+    configured: true,
+    apiKey: "integration-key",
+    baseURL: "https://provider.example/v1",
+    model: "gpt-4o-mini",
+  });
+  assert.equal(isAIProviderConfigured({
+    NODE_ENV: "production",
+    AI_INTEGRATIONS_OPENAI_API_KEY: "integration-key",
+    AI_INTEGRATIONS_OPENAI_BASE_URL: "https://provider.example/v1",
+  }), true);
+  assert.equal(isAIProviderConfigured({ NODE_ENV: "production" }), false);
+
+  const highestPriority = readAIProviderConfig({
+    NODE_ENV: "production",
+    COACH_API_KEY: " coach-key ",
+    AI_INTEGRATIONS_OPENAI_API_KEY: "integration-key",
+    COACH_API_BASE_URL: " https://coach.example/v1 ",
+    AI_INTEGRATIONS_OPENAI_BASE_URL: "https://integration.example/v1",
+  });
+  assert.equal(highestPriority.apiKey, "coach-key");
+  assert.equal(highestPriority.baseURL, "https://coach.example/v1");
+
+  const finalFallback = readAIProviderConfig({
+    NODE_ENV: "production",
+    COACH_API_KEY: " ",
+    AI_INTEGRATIONS_OPENAI_API_KEY: " ",
+    OPENAI_API_KEY: " direct-key ",
+    COACH_API_BASE_URL: " ",
+    AI_INTEGRATIONS_OPENAI_BASE_URL: " ",
+    OPENAI_BASE_URL: " https://direct.example/ ",
+  });
+  assert.equal(finalFallback.apiKey, "direct-key");
+  assert.equal(finalFallback.baseURL, "https://direct.example/v1");
+});
+
+test("provider base URL normalizes endpoint suffixes, trailing slashes, and safe missing versions", () => {
+  const cases = [
+    ["https://api.openai.com", "https://api.openai.com/v1"],
+    ["https://provider.example/", "https://provider.example/v1"],
+    ["https://provider.example/v1/", "https://provider.example/v1"],
+    ["https://provider.example/v1/chat/completions", "https://provider.example/v1"],
+    ["https://provider.example/v1/chat/completions/chat/completions/", "https://provider.example/v1"],
+    ["https://provider.example/chat/completions", "https://provider.example/v1"],
+    ["https://api.openai.com/custom/path", "https://api.openai.com/v1"],
+  ];
+  for (const [raw, expected] of cases) {
+    assert.equal(normalizeOpenAIBaseURL(raw, { NODE_ENV: "production" }), expected);
+  }
+  assert.equal(DEFAULT_OPENAI_BASE_URL, "https://api.openai.com/v1");
+  assert.equal(normalizeOpenAIBaseURL("https://provider.example/custom", { NODE_ENV: "production" }), "https://provider.example/custom");
+});
+
+test("invalid provider URL is treated as unconfigured without echoing its value", () => {
+  const config = readAIProviderConfig({
+    NODE_ENV: "production",
+    COACH_API_KEY: "credential-value",
+    COACH_API_BASE_URL: "not a valid URL",
+  });
+  assert.equal(config.configured, false);
+  assert.equal(config.error, "invalid_base_url");
+  assert.equal(config.apiKey, undefined);
+  assert.equal(JSON.stringify(config).includes("credential-value"), false);
+  assert.match(coachErrorMessage("invalid_configuration"), /basis-URL/u);
+});
+
+test("coach provider logs include only safe category and upstream diagnostics", () => {
+  const error = Object.assign(new Error("sensitive request body and credential"), {
+    status: 502,
+    type: "api_error",
+    requestBody: { message: "private-user-content" },
+    apiKey: "private-key-value",
+  });
+  const fields = coachProviderLogFields(error);
+  assert.deepEqual(fields, {
+    category: "provider_unavailable",
+    upstream_status: 502,
+    error_type: "api_error",
+  });
+  assert.equal(JSON.stringify(fields).includes("private-user-content"), false);
+  assert.equal(JSON.stringify(fields).includes("private-key-value"), false);
+  assert.equal(JSON.stringify(fields).includes("sensitive request body"), false);
+});
+
 test("coach context limits document fragments and marks them as untrusted references", () => {
   const passages = Array.from({ length: 6 }, (_, index) => ({
     citationId: `S${index + 1}`,
@@ -95,7 +197,7 @@ test("coach translates provider failures into distinct Dutch guidance", () => {
     [{ status: 404 }, "model is niet beschikbaar"],
     [{ status: 429 }, "te veel verzoeken"],
     [{ name: "APIConnectionTimeoutError" }, "reageert te langzaam"],
-    [{ status: 502 }, "geen geldig antwoord"],
+    [{ status: 502 }, "verbinding met de modelprovider"],
   ];
   for (const [error, expected] of cases) {
     const category = classifyCoachProviderError(error);
@@ -114,7 +216,7 @@ test("coach refuses an unconfigured provider without returning configuration val
   assert.equal(JSON.stringify(status).includes("credential"), false);
 });
 
-test("coach status and answer use a local OpenAI-compatible mock only", async (t) => {
+test("coach status and answer use the shared integration fallback with a local mock", async (t) => {
   const mock = await startMockProvider((req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/v1/models") {
@@ -131,8 +233,8 @@ test("coach status and answer use a local OpenAI-compatible mock only", async (t
   t.after(() => mock.server.close());
   const settings = readCoachSettings({
     NODE_ENV: "test",
-    COACH_API_BASE_URL: mock.baseURL,
-    COACH_API_KEY: randomUUID(),
+    AI_INTEGRATIONS_OPENAI_BASE_URL: mock.baseURL,
+    AI_INTEGRATIONS_OPENAI_API_KEY: randomUUID(),
   });
   assert.deepEqual(await checkCoachProviderStatus(settings), {
     configured: true,

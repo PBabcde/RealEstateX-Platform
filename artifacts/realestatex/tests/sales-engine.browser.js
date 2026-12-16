@@ -57,6 +57,20 @@ try {
   byId("button-open-model-coach").click();
   await waitFor(() => byId("dialog-model-coach"), "Het modelcoachvenster kon niet worden geopend.");
   assert(document.body.textContent.includes("gesprekken worden niet opgeslagen"), "De coach meldt niet dat gesprekken niet worden opgeslagen.");
+  const coachDialog = byId("dialog-model-coach");
+  const coachInput = byId("input-model-coach");
+  const coachSend = byId("button-model-coach-send");
+  const coachClose = document.querySelector('[aria-label="Modelcoach sluiten"]');
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const withinViewport = (element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.left >= 0 &&
+      rect.bottom <= viewport.height && rect.right <= viewport.width;
+  };
+  assert(!coachDialog.closest("#root"), "De coachmodal is niet naar document.body geportald.");
+  assert(withinViewport(coachInput), "Het coachinvoerveld valt buiten de viewport op 390px.");
+  assert(withinViewport(coachSend), "De verzendknop valt buiten de viewport op 390px.");
+  assert(withinViewport(coachClose), "De sluitknop valt buiten de viewport op 390px.");
   document.querySelector('[aria-label="Modelcoach sluiten"]').click();
   await waitFor(() => !byId("dialog-model-coach"), "Het modelcoachvenster sluit niet.");
   assert(byId("stat-nieuwe-relaties").textContent.includes("1"), "Nieuw-leadtotalen kloppen niet.");
