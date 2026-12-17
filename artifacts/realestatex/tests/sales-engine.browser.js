@@ -20,6 +20,14 @@ const waitFor = async (condition, message) => {
   }
 };
 const byId = (id) => document.querySelector(`[data-testid="${id}"]`);
+const horizontalOverflowNodes = () => [...document.querySelectorAll("body *")]
+  .map((node) => {
+    const rect = node.getBoundingClientRect();
+    const position = getComputedStyle(node).position;
+    return { tag: node.tagName, id: node.id, testId: node.getAttribute("data-testid"), className: typeof node.className === "string" ? node.className : "", position, left: Math.round(rect.left), right: Math.round(rect.right) };
+  })
+  .filter((node) => node.position !== "fixed" && node.right > 391)
+  .slice(0, 8);
 const setValue = (element, value) => {
   const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
@@ -56,7 +64,7 @@ try {
 
   root.render(createElement(QueryClientProvider, { client }, createElement(SalesEngine)));
   await waitFor(() => byId("stat-nieuwe-relaties"), "Het Sales-overzicht is niet geladen.");
-  assert(window.innerWidth === 390, `De 390px-layoutviewport veranderde na het laden van Sales Engine (inner=${window.innerWidth}, client=${document.documentElement.clientWidth}, visual=${visualViewport.width}, screen=${screen.width}, document=${document.documentElement.scrollWidth}, body=${document.body.scrollWidth}).`);
+  assert(window.innerWidth === 390 && document.documentElement.clientWidth === 390 && document.documentElement.scrollWidth <= 390, `De Sales Engine gebruikt niet de echte 390px-layoutviewport of heeft horizontale overflow (inner=${window.innerWidth}, client=${document.documentElement.clientWidth}, visual=${visualViewport.width}, screen=${screen.width}, document=${document.documentElement.scrollWidth}, body=${document.body.scrollWidth}, overflow=${JSON.stringify(horizontalOverflowNodes())}).`);
   assert(byId("button-open-model-coach"), "De modelcoach is niet zichtbaar in de werkruimteheader.");
   const coachTriggerRect = byId("button-open-model-coach").getBoundingClientRect();
   assert(coachTriggerRect.right >= window.innerWidth - 25, `De coachtrigger staat niet rechts in de mobiele header (${Math.round(coachTriggerRect.right)} van ${window.innerWidth}px).`);
