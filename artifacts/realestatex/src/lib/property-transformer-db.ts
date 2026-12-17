@@ -1529,15 +1529,31 @@ async function importPropertyProjectUnlocked(archiveInput: unknown, scope: Stora
   return prepared.project;
 }
 
-export async function importPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+export async function previewPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null) {
   const portfolioInput = migratePortfolioArchive(rawPortfolio);
   validatePortfolioArchive(portfolioInput);
   const preparedProjects: PreparedPropertyProject[] = [];
   for (const archive of portfolioInput.projects) {
     preparedProjects.push(await prepareImportedPropertyProject(archive));
   }
-  await writeImportedProjectsAtomically(preparedProjects, scope);
-  return preparedProjects.map(({ project }) => project);
+  // Keep verified images private and bind confirmation to the original account.
+  return {
+    projects: preparedProjects.map(({ project, images }) => ({
+      name: project.projectName.trim() || 'Transformatiescan',
+      photoCount: images.filter(image => !image.isConcept).length,
+      conceptCount: images.filter(image => image.isConcept).length,
+    })),
+    async restore() {
+      await writeImportedProjectsAtomically(preparedProjects, scope);
+      return preparedProjects.map(({ project }) => project);
+    },
+  };
+}
+
+export type PortfolioPreview = Awaited<ReturnType<typeof previewPropertyPortfolio>>;
+
+export async function importPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+  return (await previewPropertyPortfolio(rawPortfolio, scope)).restore();
 }
 
 function requireAccountId(accountId: string): void {
@@ -1835,6 +1851,7 @@ export function createPropertyProjectStorage(accountId: string) {
     exportPropertyPortfolio: (projects: PropertyProject[]) => exportPropertyPortfolio(projects, accountId),
     importPropertyProject: (archive: unknown) => importPropertyProject(archive, accountId),
     importPropertyProjectUnlessDuplicate: (archive: unknown) => importPropertyProjectUnlessDuplicate(archive, accountId),
+    previewPropertyPortfolio: (portfolio: unknown) => previewPropertyPortfolio(portfolio, accountId),
     importPropertyPortfolio: (portfolio: unknown) => importPropertyPortfolio(portfolio, accountId),
     getLegacyProjectClaimStatus: () => getLegacyProjectClaimStatus(accountId),
     claimLegacyPropertyProjects: () => claimLegacyPropertyProjects(accountId),

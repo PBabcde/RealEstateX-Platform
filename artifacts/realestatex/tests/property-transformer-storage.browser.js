@@ -14,6 +14,7 @@ const {
   exportPropertyProject,
   findMatchingSavedPropertyProject,
   importPropertyPortfolio,
+  previewPropertyPortfolio,
   importPropertyProject,
   loadPropertyImage,
   loadPropertyProject,
@@ -1666,6 +1667,18 @@ async function run() {
     const serializedPortfolio = sessionStorage.getItem('property-portfolio-archive');
     assert(serializedPortfolio, 'Portfolio export fixture was not retained for the restore test.');
     const portfolioArchive = JSON.parse(serializedPortfolio);
+    const preview = await previewPropertyPortfolio(portfolioArchive);
+    assert(preview.projects.every(({ name, photoCount, conceptCount }, index) =>
+      name === portfolioArchive.projects[index].project.projectName && photoCount === 1 && conceptCount === 1),
+    'The preview did not show the verified source photos and concepts separately.');
+    await assertProjectList([expectedProjects.beta.id]);
+    const damaged = structuredClone(portfolioArchive);
+    damaged.projects[1].images[0].sha256 = '0'.repeat(64);
+    await previewPropertyPortfolio(damaged).then(
+      () => { throw new Error('A damaged photo was accepted for confirmation.'); },
+      error => assert(error.message.includes('beschadigd'), 'Missing photo integrity error.'),
+    );
+    await assertProjectList([expectedProjects.beta.id]);
     const invalidPortfolio = structuredClone(portfolioArchive);
     invalidPortfolio.projects[1].images = invalidPortfolio.projects[1].images.filter(
       (image) => image.key !== invalidPortfolio.projects[1].project.originalKey,

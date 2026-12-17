@@ -381,10 +381,29 @@ async function runRestore(restoreDebugPort, restoreBrowser, restoreUrl, backupFi
       selector: '[data-testid="input-import-portfolio"]',
     });
     assert.ok(input.nodeId, 'The portfolio restore file input was not available.');
-    await page.devTools.send('DOM.setFileInputFiles', {
-      files: [backupFilePath],
-      nodeId: input.nodeId,
-    });
+    const snapshot = () => page.evaluate('window.__portfolioTransferTest.snapshotProjects()', true);
+    const beforePreview = await snapshot();
+    const selectBackup = async () => {
+      await page.devTools.send('DOM.setFileInputFiles', { files: [backupFilePath], nodeId: input.nodeId });
+      return page.waitFor(
+        `[...document.querySelectorAll('[data-testid="dialog-portfolio-preview"] li')].map(row => row.textContent)`,
+        rows => rows.length === expectedProjects.length,
+        'the complete portfolio preview',
+      );
+    };
+    const rows = await selectBackup();
+    for (const { project, images } of expectedProjects) {
+      const concepts = images.filter(image => image.isConcept).length;
+      assert.ok(rows.some(row => row.includes(project.projectName)
+        && row.includes(`${images.length - concepts} bronfoto`) && row.includes(`${concepts} concept`)),
+      `Incorrect preview for ${project.projectName}`);
+    }
+    assert.deepEqual(await snapshot(), beforePreview, 'Preview changed saved projects.');
+    await page.evaluate(`document.querySelector('[data-testid="button-cancel-portfolio-restore"]').click()`);
+    await page.waitFor(`document.activeElement?.dataset.testid`, id => id === 'button-import-portfolio', 'cancel to return focus');
+    assert.deepEqual(await snapshot(), beforePreview, 'Cancel changed saved projects.');
+    await selectBackup();
+    await page.evaluate(`document.querySelector('[data-testid="button-confirm-portfolio-restore"]').click()`);
 
     const successNotice = await page.waitFor(
       `document.querySelector('[data-testid="status-project-transfer-notice"]')?.textContent ?? ''`,

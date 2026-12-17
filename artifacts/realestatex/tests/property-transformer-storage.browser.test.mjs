@@ -564,6 +564,12 @@ async function runAuthenticatedRecoveryTest(debugPort, url, uploadPath, jpegUplo
     const failPortfolioRestore = async () => {
       await evaluate(`window.__propertyRecoveryTest.failNextImageWriteWith('QuotaExceededError', 'Not enough storage space.')`);
       await uploadPortfolioBackup();
+      await waitFor(
+        `document.querySelector('[data-testid="dialog-portfolio-preview"]')?.textContent ?? ''`,
+        (text) => text.includes('Alpha order fixture'),
+        'the backup to be verified before the simulated storage failure',
+      );
+      await evaluate(`document.querySelector('[data-testid="button-confirm-portfolio-restore"]').click()`);
       return waitFor(
         `(() => ({
           error: document.querySelector('[data-testid="status-project-transfer-error"] p')?.textContent ?? '',
