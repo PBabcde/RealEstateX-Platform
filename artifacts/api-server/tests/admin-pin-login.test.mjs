@@ -21,13 +21,10 @@ delete process.env.OPENAI_API_KEY;
 
 const { default: adminAccessRouter } = await import("../src/routes/admin-access.ts");
 const { default: controlRoomRouter } = await import("../src/routes/control-room.ts");
-const { isAdminAccessSession, isIndependentAccessRequest } = await import("../src/lib/admin-access.ts");
+const { isIndependentAccessRequest } = await import("../src/lib/admin-access.ts");
 const app = express();
 app.use(express.json());
 app.use("/api", adminAccessRouter);
-app.get("/api/admin/control-room", (req, res) => {
-  res.sendStatus(isAdminAccessSession(req) ? 200 : 403);
-});
 app.use("/api", controlRoomRouter);
 
 const server = app.listen(0);
@@ -132,11 +129,18 @@ test("admin PIN login validates the PIN and protects admin routes with an HTTP-o
   assert.deepEqual(await status.json(), { authenticated: true });
 
   const denied = await fetch(`${baseUrl}/admin/control-room`);
-  assert.equal(denied.status, 403);
+  assert.equal(denied.status, 401);
   const allowed = await fetch(`${baseUrl}/admin/control-room`, {
     headers: { Cookie: cookie },
   });
   assert.equal(allowed.status, 200);
+  const controlRoom = await allowed.json();
+  assert.equal(controlRoom.insights.periodHours, 24);
+  for (const [name, value] of Object.entries(controlRoom.insights)) {
+    if (name === "periodHours") continue;
+    assert.ok(value === null || (Number.isInteger(value) && value >= 0), `${name} must be a real count or unavailable`);
+  }
+  assert.ok(["available", "unavailable", "development", "unknown"].includes(controlRoom.ai.externalProvider));
 
   process.env.ADMIN_PIN = "9371";
   const invalidated = await fetch(`${baseUrl}/admin-access/session`, {

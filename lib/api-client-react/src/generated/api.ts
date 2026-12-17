@@ -40,6 +40,7 @@ import type {
   CoInvestmentSummary,
   CoachMessageInput,
   CoachMessageResponse,
+  CoachNetworkHealth,
   CoachStatus,
   CommunityModerationInput,
   CommunityPost,
@@ -3912,6 +3913,83 @@ export function useGetAdminCoachStatus<TData = Awaited<ReturnType<typeof getAdmi
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminCoachStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminCoachNetworkHealthUrl = () => {
+
+
+
+
+  return `/api/admin/coach/network-health`
+}
+
+/**
+ * @summary Check DNS, TLS and unauthenticated HTTPS reachability for the coach provider
+ */
+export const getAdminCoachNetworkHealth = async ( options?: Parameters<typeof customFetch>[1]): Promise<CoachNetworkHealth> => {
+
+  return customFetch<CoachNetworkHealth>(getGetAdminCoachNetworkHealthUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCoachNetworkHealthQueryKey = () => {
+    return [
+    `/api/admin/coach/network-health`
+    ] as const;
+    }
+
+
+export const getGetAdminCoachNetworkHealthQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCoachNetworkHealth>>, TError = ErrorType<UnauthorizedResponse | void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminCoachNetworkHealth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCoachNetworkHealthQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCoachNetworkHealth>>> = ({ signal }) => getAdminCoachNetworkHealth({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCoachNetworkHealth>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminCoachNetworkHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCoachNetworkHealth>>>
+export type GetAdminCoachNetworkHealthQueryError = ErrorType<UnauthorizedResponse | void>
+
+
+/**
+ * @summary Check DNS, TLS and unauthenticated HTTPS reachability for the coach provider
+ */
+
+export function useGetAdminCoachNetworkHealth<TData = Awaited<ReturnType<typeof getAdminCoachNetworkHealth>>, TError = ErrorType<UnauthorizedResponse | void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminCoachNetworkHealth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminCoachNetworkHealthQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

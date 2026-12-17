@@ -1326,6 +1326,32 @@ export const GetAdminCoachStatusResponse = zod.object({
 
 
 /**
+ * @summary Check DNS, TLS and unauthenticated HTTPS reachability for the coach provider
+ */
+export const GetAdminCoachNetworkHealthResponse = zod.object({
+  "dns": zod.object({
+  "status": zod.enum(['ok', 'error', 'skipped']),
+  "durationMs": zod.number().int(),
+  "code": zod.enum(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'ERR_TLS_CERT_ALTNAME_INVALID', 'ERR_SSL_WRONG_VERSION_NUMBER']).optional(),
+  "httpStatus": zod.number().int().optional()
+}),
+  "tls": zod.object({
+  "status": zod.enum(['ok', 'error', 'skipped']),
+  "durationMs": zod.number().int(),
+  "code": zod.enum(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'ERR_TLS_CERT_ALTNAME_INVALID', 'ERR_SSL_WRONG_VERSION_NUMBER']).optional(),
+  "httpStatus": zod.number().int().optional()
+}),
+  "https": zod.object({
+  "status": zod.enum(['ok', 'error', 'skipped']),
+  "durationMs": zod.number().int(),
+  "code": zod.enum(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'ERR_TLS_CERT_ALTNAME_INVALID', 'ERR_SSL_WRONG_VERSION_NUMBER']).optional(),
+  "httpStatus": zod.number().int().optional()
+}),
+  "totalDurationMs": zod.number().int()
+})
+
+
+/**
  * @summary List indexed documents for the authenticated tenant
  */
 export const ListAssistantDocumentsResponse = zod.object({
@@ -4667,6 +4693,20 @@ export const GetControlRoomResponse = zod.object({
   "reports": zod.enum(['active', 'available', 'unavailable', 'development', 'unknown']),
   "calculators": zod.enum(['active', 'available', 'unavailable', 'development', 'unknown']),
   "transformations": zod.enum(['active', 'available', 'unavailable', 'development', 'unknown'])
+}),
+  "insights": zod.object({
+  "periodHours": zod.number().int(),
+  "pageViews": zod.number().int().nullable(),
+  "calculatorCompletions": zod.number().int().nullable(),
+  "coachOpened": zod.number().int().nullable(),
+  "coachMessages": zod.number().int().nullable(),
+  "contributionClicks": zod.number().int().nullable(),
+  "newAccounts": zod.number().int().nullable(),
+  "publishedNews": zod.number().int().nullable(),
+  "draftNews": zod.number().int().nullable(),
+  "promotionDrafts": zod.number().int().nullable(),
+  "approvedPromotions": zod.number().int().nullable(),
+  "archivedPromotions": zod.number().int().nullable()
 })
 })
 

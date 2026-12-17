@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SalesEngine } from "../src/pages/sales";
 import { ContentAutopilot } from "../src/pages/content-autopilot";
 import { InnovationIntake } from "../src/components/innovation-intake";
+import { Landing } from "../src/pages/landing";
 import "../src/index.css";
 
 const result = document.querySelector("#test-result");
@@ -19,6 +20,14 @@ const waitFor = async (condition, message) => {
   }
 };
 const byId = (id) => document.querySelector(`[data-testid="${id}"]`);
+const horizontalOverflowNodes = () => [...document.querySelectorAll("body *")]
+  .map((node) => {
+    const rect = node.getBoundingClientRect();
+    const position = getComputedStyle(node).position;
+    return { tag: node.tagName, id: node.id, testId: node.getAttribute("data-testid"), className: typeof node.className === "string" ? node.className : "", position, left: Math.round(rect.left), right: Math.round(rect.right) };
+  })
+  .filter((node) => node.position !== "fixed" && node.right > 391)
+  .slice(0, 8);
 const setValue = (element, value) => {
   const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
@@ -41,6 +50,8 @@ Object.defineProperty(navigator, "clipboard", {
 root.render(createElement(QueryClientProvider, { client }, createElement(InnovationIntake)));
 
 try {
+  assert(window.innerWidth === 390, `De browser heeft geen echte 390px-layoutviewport (${window.innerWidth}px gemeten).`);
+  assert(document.documentElement.scrollWidth <= window.innerWidth, "De pagina heeft horizontale overflow op 390px.");
   await waitFor(() => byId("button-intake-next"), "De publieke X Innovation intake is niet geladen.");
   byId("button-intake-next").click();
   await waitFor(() => byId("checkbox-intake-consent"), "De tweede intake-stap ontbreekt.");
@@ -53,14 +64,20 @@ try {
 
   root.render(createElement(QueryClientProvider, { client }, createElement(SalesEngine)));
   await waitFor(() => byId("stat-nieuwe-relaties"), "Het Sales-overzicht is niet geladen.");
+  assert(window.innerWidth === 390 && document.documentElement.clientWidth === 390 && document.documentElement.scrollWidth <= 390, `De Sales Engine gebruikt niet de echte 390px-layoutviewport of heeft horizontale overflow (inner=${window.innerWidth}, client=${document.documentElement.clientWidth}, visual=${visualViewport.width}, screen=${screen.width}, document=${document.documentElement.scrollWidth}, body=${document.body.scrollWidth}, overflow=${JSON.stringify(horizontalOverflowNodes())}).`);
   assert(byId("button-open-model-coach"), "De modelcoach is niet zichtbaar in de werkruimteheader.");
+  const coachTriggerRect = byId("button-open-model-coach").getBoundingClientRect();
+  assert(coachTriggerRect.right >= window.innerWidth - 25, `De coachtrigger staat niet rechts in de mobiele header (${Math.round(coachTriggerRect.right)} van ${window.innerWidth}px).`);
   byId("button-open-model-coach").click();
   await waitFor(() => byId("dialog-model-coach"), "Het modelcoachvenster kon niet worden geopend.");
+  assert(byId("button-open-model-coach").textContent.includes("X Innovation Coach"), "De coachtrigger toont de verkeerde merknaam.");
+  assert(byId("button-open-model-coach").textContent.includes("Kansen die passen bij uw wensen"), "De coachtrigger toont de gevraagde tagline niet.");
+  assert(document.body.textContent.includes("Wij doen het voor u: de coach ordent beschikbare informatie."), "De coach mist de begrensde vastgoedvariant van ‘wij doen het voor u’.");
   assert(document.body.textContent.includes("gesprekken worden niet opgeslagen"), "De coach meldt niet dat gesprekken niet worden opgeslagen.");
   const coachDialog = byId("dialog-model-coach");
   const coachInput = byId("input-model-coach");
   const coachSend = byId("button-model-coach-send");
-  const coachClose = document.querySelector('[aria-label="Modelcoach sluiten"]');
+  const coachClose = byId("button-close-model-coach");
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const withinViewport = (element) => {
     const rect = element.getBoundingClientRect();
@@ -71,7 +88,10 @@ try {
   assert(withinViewport(coachInput), "Het coachinvoerveld valt buiten de viewport op 390px.");
   assert(withinViewport(coachSend), "De verzendknop valt buiten de viewport op 390px.");
   assert(withinViewport(coachClose), "De sluitknop valt buiten de viewport op 390px.");
-  document.querySelector('[aria-label="Modelcoach sluiten"]').click();
+  assert(coachDialog.textContent.includes("Kansen die passen bij uw wensen"), "De coachdialoog mist de coachtagline.");
+  assert(coachDialog.scrollWidth <= viewport.width, "De coachdialoog veroorzaakt horizontale overflow op 390px.");
+  assert([...coachDialog.querySelectorAll("button, textarea")].every(withinViewport), "Een coachbediening valt buiten de viewport op 390px.");
+  coachClose.click();
   await waitFor(() => !byId("dialog-model-coach"), "Het modelcoachvenster sluit niet.");
   assert(byId("stat-nieuwe-relaties").textContent.includes("1"), "Nieuw-leadtotalen kloppen niet.");
   assert(byId("stat-conversie").textContent.includes("50%"), "De conversie uit bestaande leadstatussen wordt niet getoond.");
@@ -202,10 +222,16 @@ try {
   assert(promotionUpdate?.status === "approved", "De expliciete goedkeuring ontbreekt.");
   assert(promotionUpdate?.title === "Illustratieve Catch na beoordeling" && promotionUpdate?.summary === "Illustratief concept; geen bestaand object." && promotionUpdate?.content === "Handmatig gecontroleerde illustratieve tekst.", "De zichtbare wijzigingen zijn niet samen met goedkeuring opgeslagen.");
 
+  root.render(createElement(QueryClientProvider, { client }, createElement(Landing)));
+  await waitFor(() => byId("link-energyx"), "De EnergyX-link ontbreekt op de openbare homepage.");
+  assert(byId("link-energyx").getAttribute("href") === "https://energyxsuite.nl/?ref=realestatex", "De EnergyX-link heeft niet de exacte gevraagde bestemming.");
+  assert(![...document.querySelectorAll("a")].some((link) => link.href.includes("realestate.nl")), "De homepage linkt onverwacht naar realestate.nl.");
+  assert(byId("section-public-report-preview") === null || document.documentElement.scrollWidth <= window.innerWidth, "De homepage veroorzaakt horizontaal scrollen op mobiel.");
+
   assert(document.documentElement.scrollWidth <= window.innerWidth, "De Sales Engine veroorzaakt horizontaal scrollen op mobiel.");
   assert(errors.length === 0, `Browserfouten: ${errors.join(" | ")}`);
   result.dataset.status = "passed";
-  result.textContent = "X Innovation intake, consent, promotion generation, approval-time edits, manual copy, CRM partners, and mobile layout passed.";
+  result.textContent = "Coach brand and controls, EnergyX outbound link, X Innovation intake, promotion workflows, CRM partners, and 390px layout passed.";
 } catch (error) {
   result.dataset.status = "failed";
   result.textContent = error instanceof Error ? error.stack ?? error.message : String(error);

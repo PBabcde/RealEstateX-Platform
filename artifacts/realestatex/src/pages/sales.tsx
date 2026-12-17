@@ -119,13 +119,13 @@ function OverviewTab() {
       <StatCard label="CRM-contacten" value={contacts.data?.length ?? 0} detail="Bestaande contacten en partners" icon={Handshake} />
       <StatCard label="Bezoekersintentie" value={intent.data?.uniqueVisitors ?? '—'} detail="Pseudonieme bezoekers · 30 dagen" icon={MousePointerClick} />
     </div>
-    <div className="grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
-      <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)]">
+      <section className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Eerste overzicht</p><h3 className="mt-1 text-base font-bold">Aandacht in de pipeline</h3></div><UsersRound size={17} className="text-[#68816f]" /></div>
         {allLeads.length ? <ul className="mt-4 divide-y divide-border">{allLeads.slice(0, 5).map((lead) => <li key={lead.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-bold">{lead.name}</p><p className="mt-1 truncate text-[10px] text-muted-foreground">{lead.company || lead.email || 'Contactloze aanvraag'} · {String(lead.metadata?.interest ?? 'Interesse niet vastgelegd')} · {String(lead.metadata?.source ?? 'bron onbekend')}</p></div><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{STATUSES.find((item) => item.value === lead.status)?.label ?? lead.status}</span></li>)}</ul> : <p className="mt-4 text-xs text-muted-foreground">Nieuwe aanvragen verschijnen hier zodra ze via het bestaande formulier binnenkomen.</p>}
         <p className="mt-4 border-t border-border pt-3 text-[10px] text-muted-foreground">Verkeer in 24 uur: {analytics.data?.last24h.pageViews ?? 0} bezoeken · {analytics.data?.last24h.sessions ?? 0} sessies</p>
       </section>
-      <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <section className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Bestaande werkruimtes</p><h3 className="mt-1 text-base font-bold">Van interesse naar relatie</h3></div><ArrowRight size={17} className="text-[#68816f]" /></div>
         <div className="mt-4 grid gap-2">
           <Link href="/innovation-center" className="flex min-h-11 items-center justify-between rounded-xl border border-border px-3 text-xs font-semibold hover:bg-secondary/50" data-testid="link-sales-innovation">Innovation Center-inzendingen <ArrowRight size={14} /></Link>

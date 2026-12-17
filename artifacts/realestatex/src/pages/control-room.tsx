@@ -17,7 +17,9 @@ import {
 } from 'lucide-react';
 import {
   getGetControlRoomQueryKey,
+  getGetAdminCoachNetworkHealthQueryKey,
   useGetControlRoom,
+  useGetAdminCoachNetworkHealth,
   type ControlRoomSnapshot,
 } from '@workspace/api-client-react';
 import type { ReactNode } from 'react';
@@ -228,6 +230,13 @@ export function ControlRoom() {
       refetchInterval: 60000,
     },
   });
+  const networkHealth = useGetAdminCoachNetworkHealth({
+    query: {
+      queryKey: getGetAdminCoachNetworkHealthQueryKey(),
+      enabled: false,
+      retry: false,
+    },
+  });
 
   if (query.isPending) return <LoadingState />;
   const httpStatus = getErrorStatus(query.error);
@@ -245,6 +254,14 @@ export function ControlRoom() {
   const sales = data.salesCrm;
   const energy = data.energyx;
   const realEstate = data.realEstateX;
+  const insights = data.insights;
+  const aiProviderStatus = ai?.externalProvider === 'available'
+    ? 'ingesteld'
+    : ai?.externalProvider === 'unavailable'
+      ? 'niet ingesteld of niet beschikbaar'
+      : ai?.externalProvider === 'development'
+        ? 'in ontwikkeling'
+        : 'status onbekend';
   const hasPartialData = [
     platform?.status,
     platform?.build,
@@ -354,6 +371,63 @@ export function ControlRoom() {
           </div>
         )}
 
+        <Panel>
+          <div className="flex flex-col gap-4 border-b border-[#e8edef] pb-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <SectionHeading eyebrow="Geaggregeerde gebruiksdata" title={`Gebruik · laatste ${insights.periodHours} uur`} icon={Activity} />
+              <p className="-mt-2 text-xs leading-5 text-[#718292]">
+                PostgreSQL-totalen uit de momentopname. Alleen geaggregeerde aantallen; geen bezoekersprofielen of coachinhoud.
+              </p>
+            </div>
+            <span className="w-fit rounded-lg border border-[#dce4e7] bg-[#f8faf9] px-3 py-2 text-[10px] font-semibold text-[#617687]" data-testid="text-insights-period">
+              Periode: {insights.periodHours} uur
+            </span>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            {([
+              ['Paginaweergaven', insights.pageViews, 'pageviews'],
+              ['Afgeronde rekentools', insights.calculatorCompletions, 'calculator-completions'],
+              ['Coach geopend', insights.coachOpened, 'coach-opened'],
+              ['Coachberichten', insights.coachMessages, 'coach-messages'],
+              ['Kliks op bijdrage', insights.contributionClicks, 'contribution-clicks'],
+              ['Nieuwe accounts', insights.newAccounts, 'new-accounts'],
+            ] as Array<[string, number | null, string]>).map(([label, value, id]) => (
+              <Metric key={id} label={`${label} · ${insights.periodHours} uur`} value={displayCount(value as number | null)} testId={`metric-insights-${id}`} />
+            ))}
+          </div>
+          <div className="mt-5 grid gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border border-[#e2e8ec] bg-[#fafcfc] p-4" data-testid="section-news-counts">
+              <h3 className="text-sm font-bold text-[#30495b]">Nieuws</h3>
+              <p className="mt-1 text-[11px] leading-5 text-[#718292]">Huidige aantallen uit de bestaande nieuwstabel; geen artikelen worden hier als live getoond.</p>
+              <dl className="mt-4 grid grid-cols-2 gap-3">
+                <Metric label="Gepubliceerd" value={displayCount(insights.publishedNews)} testId="metric-insights-published-news" />
+                <Metric label="Concepten" value={displayCount(insights.draftNews)} testId="metric-insights-draft-news" />
+              </dl>
+              {insights.publishedNews === 0 && insights.draftNews === 0 && (
+                <p className="mt-3 rounded-lg border border-dashed border-[#d8e1e4] px-3 py-2 text-xs text-[#718292]" data-testid="empty-news-counts">Geen nieuwsitems geregistreerd.</p>
+              )}
+              {(insights.publishedNews == null || insights.draftNews == null) && (
+                <p className="mt-3 text-[10px] text-[#82919a]" data-testid="status-news-partial">Een ontbrekend aantal is niet gemeten.</p>
+              )}
+            </div>
+            <div className="rounded-xl border border-[#e2e8ec] bg-[#fafcfc] p-4" data-testid="section-promotion-counts">
+              <h3 className="text-sm font-bold text-[#30495b]">Promoties</h3>
+              <p className="mt-1 text-[11px] leading-5 text-[#718292]">Huidige aantallen opgeslagen campagneconcepten per status. Dit zijn geen live campagnes of resultaten.</p>
+              <dl className="mt-4 grid grid-cols-3 gap-2">
+                <Metric label="Concept" value={displayCount(insights.promotionDrafts)} testId="metric-insights-promotion-drafts" />
+                <Metric label="Goedgekeurd" value={displayCount(insights.approvedPromotions)} testId="metric-insights-approved-promotions" />
+                <Metric label="Gearchiveerd" value={displayCount(insights.archivedPromotions)} testId="metric-insights-archived-promotions" />
+              </dl>
+              {insights.promotionDrafts === 0 && insights.approvedPromotions === 0 && insights.archivedPromotions === 0 && (
+                <p className="mt-3 rounded-lg border border-dashed border-[#d8e1e4] px-3 py-2 text-xs text-[#718292]" data-testid="empty-promotion-counts">Geen opgeslagen promotieconcepten geregistreerd.</p>
+              )}
+              {(insights.promotionDrafts == null || insights.approvedPromotions == null || insights.archivedPromotions == null) && (
+                <p className="mt-3 text-[10px] text-[#82919a]" data-testid="status-promotion-partial">Een ontbrekend aantal is niet gemeten.</p>
+              )}
+            </div>
+          </div>
+        </Panel>
+
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Kernstatus">
           <article className="rounded-2xl border border-[#dfe6e9] bg-white p-4 shadow-[0_2px_10px_rgba(33,55,71,0.035)]">
             <div className="flex items-start justify-between">
@@ -460,7 +534,45 @@ export function ControlRoom() {
                   <div className="flex items-center justify-between gap-2 rounded-lg bg-[#f7f9f9] px-3 py-2.5 text-xs text-[#607584]"><span>RAG</span><StatusPill status={ai?.rag} testId="status-ai-rag" /></div>
                   <div className="col-span-2 flex items-center justify-between gap-2 rounded-lg bg-[#f7f9f9] px-3 py-2.5 text-xs text-[#607584]"><span>Externe provider</span><StatusPill status={ai?.externalProvider} testId="status-ai-external-provider" /></div>
                 </div>
-                <p className="mt-3 text-xs leading-5 text-[#7b8b97]" data-testid="text-ai-detail">{ai?.detail || 'Niet beschikbaar'}</p>
+                <p className="mt-3 text-xs leading-5 text-[#7b8b97]" data-testid="text-ai-detail">
+                  AI-provider: {aiProviderStatus}. Deze status geeft configuratie aan, geen live bereikbaarheid.
+                  {ai?.detail ? ` ${ai.detail}` : ''}
+                </p>
+                <div className="mt-4 border-t border-[#e8edef] pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-xs font-bold text-[#30495b]">Netwerkcontrole op verzoek</h4>
+                      <p className="mt-1 text-[10px] leading-4 text-[#82919a]">Controleert alleen DNS, TLS en HTTPS zonder sleutel of AI-generatie. Een HTTP-afwijzing kan nog steeds bereikbaarheid bevestigen.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => networkHealth.refetch()}
+                      disabled={networkHealth.isFetching}
+                      className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#cfdbe0] bg-white px-3 text-xs font-semibold text-[#29475b] hover:bg-[#f4f7f8] disabled:cursor-wait disabled:opacity-60"
+                      data-testid="button-check-coach-network"
+                    >
+                      <RefreshCw size={13} className={networkHealth.isFetching ? 'animate-spin' : ''} aria-hidden="true" />
+                      {networkHealth.isFetching ? 'Controleert…' : networkHealth.data ? 'Opnieuw controleren' : 'Netwerk controleren'}
+                    </button>
+                  </div>
+                  {networkHealth.isError && <p className="mt-3 text-xs text-rose-800" role="alert" data-testid="status-coach-network-error">Netwerkcontrole niet beschikbaar. Probeer het opnieuw.</p>}
+                  {networkHealth.data && (
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="coach-network-results">
+                      {(['dns', 'tls', 'https'] as const).map((stepName) => {
+                        const step = networkHealth.data[stepName];
+                        return <div key={stepName} className="rounded-lg border border-[#e2e8ec] bg-[#fafcfc] px-3 py-2">
+                          <p className="text-[10px] font-semibold uppercase text-[#718292]">{stepName}</p>
+                          <p className="mt-1 break-all text-xs font-bold text-[#30495b]">{step.status}{step.code ? ` · ${step.code}` : ''}{step.httpStatus ? ` · HTTP ${step.httpStatus}` : ''}</p>
+                          <p className="mt-1 text-[10px] text-[#82919a]">{displayCount(step.durationMs)} ms</p>
+                        </div>;
+                      })}
+                      <div className="rounded-lg border border-[#e2e8ec] bg-[#fafcfc] px-3 py-2">
+                        <p className="text-[10px] font-semibold uppercase text-[#718292]">Totale duur</p>
+                        <p className="mt-1 text-xs font-bold text-[#30495b]">{displayCount(networkHealth.data.totalDurationMs)} ms</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </Panel>
@@ -522,10 +634,6 @@ export function ControlRoom() {
                 <Metric label="Leads" value={displayCount(sales?.leads)} testId="metric-sales-leads" />
                 <Metric label="Deals" value={displayCount(sales?.deals)} testId="metric-sales-deals" />
                 <Metric label="Contacten" value={displayCount(sales?.contacts)} testId="metric-sales-contacts" />
-                <Metric label="Paginaweergaven · 24 uur" value={displayCount(sales?.pageViews24h)} testId="metric-sales-pageviews-24h" />
-                <div className="col-span-2">
-                  <Metric label="Sessies · 24 uur" value={displayCount(sales?.sessions24h)} testId="metric-sales-sessions-24h" />
-                </div>
               </div>
             </article>
           </div>
@@ -610,16 +718,14 @@ export function ControlRoom() {
                 <span>Niveau</span><span>Bron</span><span>Gebeurtenis</span><span>Moment</span>
               </div>
               <div className="divide-y divide-[#edf0f1]">
-                {data.events.map((event) => {
-                  return (
-                    <div key={event.id} className="grid gap-2 px-4 py-3.5 md:grid-cols-[120px_140px_1fr_160px] md:items-center md:gap-4" data-testid={`row-event-${event.id}`}>
-                      <div><StatusPill status={event.level} testId={`status-event-${event.id}`} /></div>
-                      <p className="text-xs font-semibold text-[#526b7b]" data-testid={`text-event-source-${event.id}`}>{event.source || 'Bron niet beschikbaar'}</p>
-                      <p className="text-xs leading-5 text-[#334d5e]" data-testid={`text-event-message-${event.id}`}>{event.message || 'Bericht niet beschikbaar'}</p>
-                      <p className="text-[10px] text-[#82919a]" data-testid={`text-event-time-${event.id}`}>{displayDate(event.occurredAt)}</p>
-                    </div>
-                  );
-                })}
+                {data.events.map((event) => (
+                  <div key={event.id} className="grid gap-2 px-4 py-3.5 md:grid-cols-[120px_140px_1fr_160px] md:items-center md:gap-4" data-testid={`row-event-${event.id}`}>
+                    <div><StatusPill status={event.level} testId={`status-event-${event.id}`} /></div>
+                    <p className="text-xs font-semibold text-[#526b7b]" data-testid={`text-event-source-${event.id}`}>{event.source || 'Bron niet beschikbaar'}</p>
+                    <p className="text-xs leading-5 text-[#334d5e]" data-testid={`text-event-message-${event.id}`}>{event.message || 'Bericht niet beschikbaar'}</p>
+                    <p className="text-[10px] text-[#82919a]" data-testid={`text-event-time-${event.id}`}>{displayDate(event.occurredAt)}</p>
+                  </div>
+                ))}
               </div>
             </div>
           ) : (

@@ -40,7 +40,8 @@ try {
   }
   browser = spawn(process.env.CHROMIUM_PATH || "/repl/tools/bin/chromium", [
     "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run",
-    "--remote-allow-origins=*", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "about:blank",
+    "--remote-allow-origins=*", "--window-size=390,844",
+    `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: ["ignore", "pipe", "pipe"] });
   browser.stdout.on("data", (chunk) => { browserOutput += chunk; });
   browser.stderr.on("data", (chunk) => { browserOutput += chunk; });
@@ -72,7 +73,16 @@ try {
     pending.set(messageId, { resolve, reject });
     socket.send(JSON.stringify({ id: messageId, method, params }));
   });
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+    screenWidth: 390,
+    screenHeight: 844,
+  });
   await send("Page.navigate", { url });
   const deadline = Date.now() + 90000;
   let state;

@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import {
   db,
+  campaignDraftsTable,
   energyxSyncsTable,
   leadsTable,
+  newsfeedPostsTable,
   pool,
   propertiesTable,
   trafficEventsTable,
@@ -150,7 +152,7 @@ export async function getControlRoomSnapshot(tenantId: string) {
     process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
   );
 
-  const [accountCount, propertyCount, leadsCount, traffic, recentAccounts, syncedProperties] =
+  const [accountCount, propertyCount, leadsCount, traffic, recentAccounts, syncedProperties, insights] =
     databaseConnected && database
       ? await Promise.all([
           safely<number | null>(null, async () => {
@@ -227,8 +229,101 @@ export async function getControlRoomSnapshot(tenantId: string) {
               .where(eq(usersTable.tenantId, tenantId));
             return countValue(rows);
           }),
+          safely<{
+            pageViews: number | null;
+            calculatorCompletions: number | null;
+            coachOpened: number | null;
+            coachMessages: number | null;
+            contributionClicks: number | null;
+            newAccounts: number | null;
+            publishedNews: number | null;
+            draftNews: number | null;
+            promotionDrafts: number | null;
+            approvedPromotions: number | null;
+            archivedPromotions: number | null;
+          }>(
+            {
+              pageViews: null,
+              calculatorCompletions: null,
+              coachOpened: null,
+              coachMessages: null,
+              contributionClicks: null,
+              newAccounts: null,
+              publishedNews: null,
+              draftNews: null,
+              promotionDrafts: null,
+              approvedPromotions: null,
+              archivedPromotions: null,
+            },
+            async () => {
+              const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+              const [eventCounts, [newAccounts], [news], promotionCounts] = await Promise.all([
+                database
+                  .select({
+                    eventType: trafficEventsTable.eventType,
+                    platform: trafficEventsTable.platform,
+                    count: sql<number>`count(*)::int`,
+                  })
+                  .from(trafficEventsTable)
+                  .where(
+                    and(
+                      eq(trafficEventsTable.tenantId, tenantId),
+                      gt(trafficEventsTable.timestamp, since),
+                    ),
+                  )
+                  .groupBy(trafficEventsTable.eventType, trafficEventsTable.platform),
+                database
+                  .select({ count: sql<number>`count(*)::int` })
+                  .from(usersTable)
+                  .where(
+                    and(
+                      eq(usersTable.tenantId, tenantId),
+                      gt(usersTable.createdAt, since),
+                    ),
+                  ),
+                database
+                  .select({
+                    published: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = true)::int`,
+                    drafts: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = false)::int`,
+                  })
+                  .from(newsfeedPostsTable),
+                database
+                  .select({
+                    status: campaignDraftsTable.status,
+                    count: sql<number>`count(*)::int`,
+                  })
+                  .from(campaignDraftsTable)
+                  .where(eq(campaignDraftsTable.tenantId, tenantId))
+                  .groupBy(campaignDraftsTable.status),
+              ]);
+              const eventCount = (type: string) =>
+                eventCounts
+                  .filter((row) => row.eventType === type)
+                  .reduce((total, row) => total + row.count, 0);
+              const promotionCount = (status: string) =>
+                promotionCounts.find((row) => row.status === status)?.count ?? 0;
+              return {
+                pageViews: eventCount("page_view"),
+                calculatorCompletions: eventCount("calculator_completed"),
+                coachOpened: eventCount("coach_opened"),
+                coachMessages: eventCount("coach_message"),
+                contributionClicks: eventCounts
+                  .filter((row) =>
+                    row.eventType === "contribution_click" &&
+                    row.platform === "realestatex",
+                  )
+                  .reduce((total, row) => total + row.count, 0),
+                newAccounts: newAccounts?.count ?? 0,
+                publishedNews: news?.published ?? 0,
+                draftNews: news?.drafts ?? 0,
+                promotionDrafts: promotionCount("draft"),
+                approvedPromotions: promotionCount("approved"),
+                archivedPromotions: promotionCount("archived"),
+              };
+            },
+          ),
         ])
-      : [null, null, null, null, [], null];
+      : [null, null, null, null, [], null, null];
 
   const [deals, contacts] = databaseConnected
     ? await Promise.all([
@@ -397,6 +492,20 @@ export async function getControlRoomSnapshot(tenantId: string) {
       transformations: openAiConfigured
         ? ("available" as const)
         : ("unavailable" as const),
+    },
+    insights: {
+      periodHours: 24,
+      pageViews: insights?.pageViews ?? null,
+      calculatorCompletions: insights?.calculatorCompletions ?? null,
+      coachOpened: insights?.coachOpened ?? null,
+      coachMessages: insights?.coachMessages ?? null,
+      contributionClicks: insights?.contributionClicks ?? null,
+      newAccounts: insights?.newAccounts ?? null,
+      publishedNews: insights?.publishedNews ?? null,
+      draftNews: insights?.draftNews ?? null,
+      promotionDrafts: insights?.promotionDrafts ?? null,
+      approvedPromotions: insights?.approvedPromotions ?? null,
+      archivedPromotions: insights?.archivedPromotions ?? null,
     },
   };
 }
