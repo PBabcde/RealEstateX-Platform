@@ -47,6 +47,8 @@ import {
   coachErrorMessage,
   CoachProviderError,
   DEFAULT_COACH_MESSAGE_LIMIT,
+  addCoachContextUnavailableNotice,
+  generateWithOptionalCoachContext,
   generateCoachReply,
   readCoachSettings,
 } from "../lib/coach-provider";
@@ -149,25 +151,61 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
     res.status(503).json({ error: coachErrorMessage(category), code: category.toUpperCase() });
     return;
   }
+  let failureStage: "provider_request" | "response_validation" = "provider_request";
   try {
-    const passages = await retrieveDocuments(
-      ownerId,
-      message,
-      req.enterpriseContext.tenantId,
-      4,
+    const generated = await generateWithOptionalCoachContext(
+      () => retrieveDocuments(
+        ownerId,
+        message,
+        req.enterpriseContext!.tenantId,
+        4,
+      ),
+      (passages, availability) =>
+        generateCoachReply(message, passages, settings, {}, availability),
     );
+    const { passages } = generated;
+    if (generated.availability === "unavailable") {
+      const contextFields = coachRequestFailureLogFields(
+        generated.contextError,
+        process.env,
+        sensitiveValues,
+      );
+      req.log?.warn(
+        {
+          ...contextFields,
+          category: "context_unavailable",
+          reason_code: "context_retrieval_failed",
+          failure_stage: "document_retrieval",
+        },
+        "Model coach context retrieval failed",
+      );
+    }
     sensitiveValues.push(
       ...passages.flatMap(({ filename, text }) => [filename, text]),
     );
-    res.json(PostAssistantCoachMessageResponse.parse(await generateCoachReply(message, passages, settings)));
+    failureStage = "response_validation";
+    const response = PostAssistantCoachMessageResponse.parse(generated.result);
+    res.json(
+      generated.availability === "unavailable"
+        ? {
+            ...response,
+            answer: addCoachContextUnavailableNotice(response.answer),
+          }
+        : response,
+    );
   } catch (error) {
-    const fields = error instanceof CoachProviderError
-      ? coachRequestFailureLogFields(error, process.env, sensitiveValues)
-      : {
-          ...coachRequestFailureLogFields(error, process.env, sensitiveValues),
-          category: "provider_unavailable" as const,
-          reason_code: "provider_error" as const,
-        };
+    const fields = {
+      ...coachRequestFailureLogFields(error, process.env, sensitiveValues),
+      ...(error instanceof CoachProviderError
+        ? {}
+        : {
+            category: "provider_unavailable" as const,
+            reason_code: "provider_error" as const,
+          }),
+      failure_stage: error instanceof CoachProviderError
+        ? "provider_request"
+        : failureStage,
+    };
     const category = fields.category;
     req.log?.warn(fields, "Model coach request failed");
     const status =
