@@ -141,6 +141,7 @@ test("coach maps network fetch failures to provider unavailable and logs only sa
       assert.equal(providerError.category, "provider_unavailable");
       const fields = coachProviderLogFields(providerError);
       assert.equal(fields.category, "provider_unavailable");
+      assert.equal(fields.reason_code, "provider_network_error");
       assert.equal(fields.error_type, "TypeError");
       assert.equal(fields.cause_code, "ECONNRESET");
       const serialized = JSON.stringify({ fields, diagnostics: providerError.diagnostics });

@@ -71,6 +71,7 @@ test("coach failure logs always contain a safe error name and category", () => {
   );
   assert.deepEqual(fields, {
     category: "key_rejected",
+    reason_code: "upstream_auth_rejected",
     upstream_status: 401,
     error_type: "CoachProviderError",
   });
@@ -80,6 +81,7 @@ test("coach failure logs always contain a safe error name and category", () => {
     Object.assign(new TypeError(marker), { name: marker }),
   );
   assert.equal(rawErrorFields.category, "invalid_response");
+  assert.equal(rawErrorFields.reason_code, "upstream_invalid_response");
   assert.equal(rawErrorFields.error_type, "TypeError");
   assert.equal(JSON.stringify(rawErrorFields).includes(marker), false);
   assert.equal(coachProviderLogFields(marker).error_type, "UnknownError");

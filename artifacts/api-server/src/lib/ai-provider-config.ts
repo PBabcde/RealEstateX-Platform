@@ -106,3 +106,81 @@ export function readAIProviderConfig(
 export function isAIProviderConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   return readAIProviderConfig(env).configured;
 }
+
+export type AIProviderConfigShape = {
+  key_present: boolean;
+  key_length_class: "empty" | "short" | "medium" | "long";
+  key_prefix_sk: boolean;
+  base_host_class: "openai" | "loopback" | "other" | "invalid";
+  base_path_class: "root" | "v1" | "chat_completions" | "custom" | "invalid";
+  model_name: string;
+};
+
+function selectedCleanKey(env: NodeJS.ProcessEnv): string | undefined {
+  for (const value of [
+    env.COACH_API_KEY,
+    env.AI_INTEGRATIONS_OPENAI_API_KEY,
+    env.OPENAI_API_KEY,
+  ]) {
+    if (value === undefined) continue;
+    const cleaned = cleanApiKey(value);
+    if (cleaned) return cleaned;
+  }
+  return undefined;
+}
+
+function keyLengthClass(length: number): AIProviderConfigShape["key_length_class"] {
+  if (length === 0) return "empty";
+  if (length <= 40) return "short";
+  if (length <= 100) return "medium";
+  return "long";
+}
+
+function baseClasses(value: string): Pick<
+  AIProviderConfigShape,
+  "base_host_class" | "base_path_class"
+> {
+  try {
+    const parsed = new URL(value.trim());
+    const host = parsed.hostname.toLowerCase();
+    const hostClass = host === "api.openai.com"
+      ? "openai"
+      : ["localhost", "127.0.0.1", "::1"].includes(host)
+        ? "loopback"
+        : "other";
+    const path = parsed.pathname.replace(/\/+$/u, "") || "/";
+    const pathClass = /\/chat\/completions$/u.test(path)
+      ? "chat_completions"
+      : path === "/v1"
+        ? "v1"
+        : path === "/"
+          ? "root"
+          : "custom";
+    return { base_host_class: hostClass, base_path_class: pathClass };
+  } catch {
+    return { base_host_class: "invalid", base_path_class: "invalid" };
+  }
+}
+
+export function readAIProviderConfigShape(
+  env: NodeJS.ProcessEnv = process.env,
+): AIProviderConfigShape {
+  const key = selectedCleanKey(env);
+  const baseURL = firstNonEmpty(
+    env.COACH_API_BASE_URL,
+    env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+    env.OPENAI_BASE_URL,
+  ) ?? DEFAULT_OPENAI_BASE_URL;
+  const model = getOpenAIModel(env);
+  const safeModelName = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/u.test(model)
+    ? model
+    : "other";
+
+  return {
+    key_present: Boolean(key),
+    key_length_class: keyLengthClass(key?.length ?? 0),
+    key_prefix_sk: key?.startsWith("sk-") ?? false,
+    ...baseClasses(baseURL),
+    model_name: safeModelName,
+  };
+}

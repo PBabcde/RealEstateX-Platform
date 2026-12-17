@@ -85,6 +85,7 @@ test("cause logging includes a nested allowlisted code but excludes message and 
   const payload = coachProviderLogFields(sdkError);
   assert.deepEqual(payload, {
     category: "provider_unavailable",
+    reason_code: "provider_network_error",
     error_type: "Error",
     cause_code: "ENOTFOUND",
     cause_name: "Error",
@@ -99,7 +100,12 @@ test("cause logging omits a non-allowlisted code and all error message content",
     cause: Object.assign(new Error(unsafeMarker), { code: unsafeMarker }),
   });
   const payload = coachProviderLogFields(error);
-  assert.deepEqual(payload, { category: "invalid_response", error_type: "Error", cause_name: "Error" });
+  assert.deepEqual(payload, {
+    category: "invalid_response",
+    reason_code: "upstream_invalid_response",
+    error_type: "Error",
+    cause_name: "Error",
+  });
   assert.equal(JSON.stringify(payload).includes(unsafeMarker), false);
 });
 
