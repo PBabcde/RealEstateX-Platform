@@ -106,7 +106,7 @@ export function ModelCoach() {
           <button ref={closeRef} type="button" onClick={closeCoach} className="shrink-0 rounded-lg p-2 text-muted-foreground hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" aria-label="X Innovation Coach sluiten" data-testid="button-close-model-coach"><X size={18} /></button>
         </header>
         <p className="border-b border-border bg-secondary/30 px-5 py-3 text-[11px] leading-5 text-muted-foreground sm:px-6">
-          U hoeft niet alles zelf uit te zoeken; we helpen u stap voor stap. Antwoorden zijn indicatief en geen taxatie, geverifieerde deal, vergunningsoordeel of garantie op resultaat.
+          Wij doen het voor u: de coach ordent beschikbare informatie. U houdt zelf de regie over besluiten en acties. Antwoorden zijn indicatief en geen taxatie, geverifieerde deal, vergunningsoordeel of garantie op resultaat.
         </p>
         <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 sm:px-6" aria-live="polite" data-testid="model-coach-messages">
           {!messages.length && <div className="rounded-2xl bg-[#f2f5f2] p-4 text-sm leading-6 text-muted-foreground">

@@ -42,6 +42,8 @@ Object.defineProperty(navigator, "clipboard", {
 root.render(createElement(QueryClientProvider, { client }, createElement(InnovationIntake)));
 
 try {
+  assert(window.innerWidth === 390, `De browser heeft geen echte 390px-layoutviewport (${window.innerWidth}px gemeten).`);
+  assert(document.documentElement.scrollWidth <= window.innerWidth, "De pagina heeft horizontale overflow op 390px.");
   await waitFor(() => byId("button-intake-next"), "De publieke X Innovation intake is niet geladen.");
   byId("button-intake-next").click();
   await waitFor(() => byId("checkbox-intake-consent"), "De tweede intake-stap ontbreekt.");
@@ -54,6 +56,7 @@ try {
 
   root.render(createElement(QueryClientProvider, { client }, createElement(SalesEngine)));
   await waitFor(() => byId("stat-nieuwe-relaties"), "Het Sales-overzicht is niet geladen.");
+  assert(window.innerWidth === 390, `De 390px-layoutviewport veranderde na het laden van Sales Engine (inner=${window.innerWidth}, client=${document.documentElement.clientWidth}, visual=${visualViewport.width}, screen=${screen.width}, document=${document.documentElement.scrollWidth}, body=${document.body.scrollWidth}).`);
   assert(byId("button-open-model-coach"), "De modelcoach is niet zichtbaar in de werkruimteheader.");
   const coachTriggerRect = byId("button-open-model-coach").getBoundingClientRect();
   assert(coachTriggerRect.right >= window.innerWidth - 25, `De coachtrigger staat niet rechts in de mobiele header (${Math.round(coachTriggerRect.right)} van ${window.innerWidth}px).`);
@@ -61,7 +64,7 @@ try {
   await waitFor(() => byId("dialog-model-coach"), "Het modelcoachvenster kon niet worden geopend.");
   assert(byId("button-open-model-coach").textContent.includes("X Innovation Coach"), "De coachtrigger toont de verkeerde merknaam.");
   assert(byId("button-open-model-coach").textContent.includes("Kansen die passen bij uw wensen"), "De coachtrigger toont de gevraagde tagline niet.");
-  assert(document.body.textContent.includes("U hoeft niet alles zelf uit te zoeken; we helpen u stap voor stap."), "De coach geeft geen eerlijke, stapsgewijze verwachting.");
+  assert(document.body.textContent.includes("Wij doen het voor u: de coach ordent beschikbare informatie."), "De coach mist de begrensde vastgoedvariant van ‘wij doen het voor u’.");
   assert(document.body.textContent.includes("gesprekken worden niet opgeslagen"), "De coach meldt niet dat gesprekken niet worden opgeslagen.");
   const coachDialog = byId("dialog-model-coach");
   const coachInput = byId("input-model-coach");
