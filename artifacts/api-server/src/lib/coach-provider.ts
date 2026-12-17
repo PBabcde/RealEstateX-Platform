@@ -1,4 +1,8 @@
-import { createOpenAIClient } from "@workspace/integrations-openai-ai-server/direct";
+import {
+  createOpenAIClient,
+  isOpenAIConnectionError,
+  isOpenAIConnectionTimeoutError,
+} from "@workspace/integrations-openai-ai-server/direct";
 import {
   DEFAULT_OPENAI_BASE_URL,
   readAIProviderConfig,
@@ -41,7 +45,12 @@ export type CoachReply = {
 export class CoachProviderError extends Error {
   constructor(
     readonly category: CoachErrorCategory,
-    readonly diagnostics?: { upstreamStatus?: number; errorType?: string },
+    readonly diagnostics?: {
+      upstreamStatus?: number;
+      errorType?: string;
+      causeCode?: CoachNetworkErrorCode;
+      causeName?: string;
+    },
   ) {
     super(category);
     this.name = "CoachProviderError";
@@ -89,10 +98,94 @@ function safeErrorType(value: unknown): string | undefined {
   return value;
 }
 
+export const COACH_NETWORK_ERROR_CODES = [
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EPIPE",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "CERT_HAS_EXPIRED",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "ERR_SSL_WRONG_VERSION_NUMBER",
+] as const;
+
+export type CoachNetworkErrorCode = (typeof COACH_NETWORK_ERROR_CODES)[number];
+
+const COACH_NETWORK_ERROR_CODE_SET: ReadonlySet<string> = new Set(COACH_NETWORK_ERROR_CODES);
+const TIMEOUT_ERROR_CODES: ReadonlySet<string> = new Set([
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+]);
+
+type ErrorLike = {
+  cause?: unknown;
+  code?: unknown;
+  name?: unknown;
+  status?: unknown;
+  type?: unknown;
+};
+
+function errorChain(error: unknown, maxDepth = 5): ErrorLike[] {
+  const chain: ErrorLike[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < maxDepth && current && typeof current === "object"; depth += 1) {
+    const value = current as ErrorLike;
+    chain.push(value);
+    current = value.cause;
+  }
+  return chain;
+}
+
+function safeConstructorName(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  try {
+    const name = Object.getPrototypeOf(value)?.constructor?.name;
+    return typeof name === "string" && /^[A-Za-z_$][A-Za-z0-9_$.-]{0,79}$/u.test(name)
+      ? name
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function coachCauseLogFields(error: unknown): {
+  cause_code?: CoachNetworkErrorCode;
+  cause_name?: string;
+} {
+  const chain = errorChain(error);
+  let causeName: string | undefined;
+  for (let index = 1; index < chain.length; index += 1) {
+    causeName ??= safeConstructorName(chain[index]);
+  }
+  const causeCode = chain
+    .map((value) => value.code)
+    .find((code): code is CoachNetworkErrorCode =>
+      typeof code === "string" && COACH_NETWORK_ERROR_CODE_SET.has(code),
+    );
+  return {
+    ...(causeCode ? { cause_code: causeCode } : {}),
+    ...(causeName ? { cause_name: causeName } : {}),
+  };
+}
+
 export function coachProviderLogFields(error: unknown): {
   category: CoachErrorCategory;
   upstream_status?: number;
   error_type?: string;
+  cause_code?: CoachNetworkErrorCode;
+  cause_name?: string;
 } {
   const category = classifyCoachProviderError(error);
   if (error instanceof CoachProviderError) {
@@ -102,38 +195,50 @@ export function coachProviderLogFields(error: unknown): {
         ? { upstream_status: error.diagnostics.upstreamStatus }
         : {}),
       ...(error.diagnostics?.errorType ? { error_type: error.diagnostics.errorType } : {}),
+      ...(error.diagnostics?.causeCode ? { cause_code: error.diagnostics.causeCode } : {}),
+      ...(error.diagnostics?.causeName ? { cause_name: error.diagnostics.causeName } : {}),
     };
   }
-  if (!error || typeof error !== "object") return { category };
-  const value = error as { status?: unknown; type?: unknown; name?: unknown };
+  if (!error || typeof error !== "object") return { category, ...coachCauseLogFields(error) };
+  const value = error as ErrorLike;
   const fields: ReturnType<typeof coachProviderLogFields> = { category };
   if (typeof value.status === "number" && Number.isInteger(value.status) && value.status >= 100 && value.status <= 599) {
     fields.upstream_status = value.status;
   }
   const errorType = safeErrorType(value.type) ?? safeErrorType(value.name);
   if (errorType) fields.error_type = errorType;
-  return fields;
+  return { ...fields, ...coachCauseLogFields(error) };
 }
 
 export function classifyCoachProviderError(error: unknown): CoachErrorCategory {
   if (error instanceof CoachProviderError) return error.category;
   if (!error || typeof error !== "object") return "provider_unavailable";
 
-  const value = error as { status?: unknown; name?: unknown; code?: unknown };
+  const chain = errorChain(error);
+  const value = chain[0]!;
   if (value.status === 401 || value.status === 403) return "key_rejected";
   if (value.status === 404) return "model_not_found";
   if (value.status === 429) return "rate_limited";
   if (typeof value.status === "number" && value.status >= 500 && value.status <= 599) return "provider_unavailable";
+  if (isOpenAIConnectionTimeoutError(error)) return "timeout";
   if (
-    value.name === "APIConnectionTimeoutError" ||
-    value.name === "TimeoutError" ||
-    value.name === "AbortError" ||
-    value.code === "ETIMEDOUT" ||
-    value.code === "UND_ERR_CONNECT_TIMEOUT"
+    chain.some((entry) =>
+      entry.name === "APIConnectionTimeoutError" ||
+      entry.name === "TimeoutError" ||
+      entry.name === "AbortError" ||
+      (typeof entry.code === "string" && TIMEOUT_ERROR_CODES.has(entry.code)),
+    )
   ) {
     return "timeout";
   }
-  if (value.name === "APIConnectionError") return "provider_unavailable";
+  if (isOpenAIConnectionError(error) || chain.some((entry) => entry.name === "APIConnectionError")) {
+    return "provider_unavailable";
+  }
+  if (chain.some((entry) =>
+    typeof entry.code === "string" && COACH_NETWORK_ERROR_CODE_SET.has(entry.code),
+  )) {
+    return "provider_unavailable";
+  }
   return "invalid_response";
 }
 
@@ -207,6 +312,8 @@ export async function generateCoachReply(
     throw new CoachProviderError(fields.category, {
       ...(fields.upstream_status !== undefined ? { upstreamStatus: fields.upstream_status } : {}),
       ...(fields.error_type ? { errorType: fields.error_type } : {}),
+      ...(fields.cause_code ? { causeCode: fields.cause_code } : {}),
+      ...(fields.cause_name ? { causeName: fields.cause_name } : {}),
     });
   }
 }

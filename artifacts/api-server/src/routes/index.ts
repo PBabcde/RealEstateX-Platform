@@ -33,7 +33,8 @@ router.use(accountRouter);
 router.use((req, res, next) => {
   if (!isAdminAccessSession(req)) { next(); return; }
   const routePath = req.path.replace(/\/+$/u, "") || "/";
-  if (routePath === "/admin/control-room" || routePath === "/admin/coach/status") { controlRoomRouter(req, res, next); return; }
+  if (routePath === "/admin/control-room" || routePath === "/admin/coach/status" ||
+      routePath === "/admin/coach/network-health") { controlRoomRouter(req, res, next); return; }
   if (routePath.startsWith("/admin/homepage/") || routePath.startsWith("/admin/community/") ||
       routePath.startsWith("/admin/business-settings")) { homepageRouter(req, res, next); return; }
   if (routePath.startsWith("/sales/")) { salesRouter(req, res, next); return; }

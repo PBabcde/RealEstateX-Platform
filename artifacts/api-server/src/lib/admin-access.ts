@@ -117,6 +117,7 @@ export function isIndependentAccessRequest(req: Request): boolean {
     path === "/api/account" ||
     path === "/api/admin/control-room" ||
     path === "/api/admin/coach/status" ||
+    path === "/api/admin/coach/network-health" ||
     path.startsWith("/api/admin/homepage/") ||
     path.startsWith("/api/admin/community/") ||
     path.startsWith("/api/admin/business-settings") ||
