@@ -128,6 +128,24 @@ const TIMEOUT_ERROR_CODES: ReadonlySet<string> = new Set([
   "UND_ERR_HEADERS_TIMEOUT",
   "UND_ERR_BODY_TIMEOUT",
 ]);
+const SAFE_CAUSE_CLASS_NAMES: ReadonlySet<string> = new Set([
+  "Error",
+  "TypeError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "URIError",
+  "EvalError",
+  "AggregateError",
+  "APIConnectionError",
+  "APIConnectionTimeoutError",
+  "APIError",
+  "OpenAIError",
+  "Socket",
+  "TLSSocket",
+  "ClientRequest",
+  "IncomingMessage",
+]);
 
 type ErrorLike = {
   cause?: unknown;
@@ -152,7 +170,7 @@ function safeConstructorName(value: unknown): string | undefined {
   if (!value || typeof value !== "object") return undefined;
   try {
     const name = Object.getPrototypeOf(value)?.constructor?.name;
-    return typeof name === "string" && /^[A-Za-z_$][A-Za-z0-9_$.-]{0,79}$/u.test(name)
+    return typeof name === "string" && SAFE_CAUSE_CLASS_NAMES.has(name)
       ? name
       : undefined;
   } catch {
@@ -227,11 +245,18 @@ export function classifyCoachProviderError(error: unknown): CoachErrorCategory {
       entry.name === "TimeoutError" ||
       entry.name === "AbortError" ||
       (typeof entry.code === "string" && TIMEOUT_ERROR_CODES.has(entry.code)),
-    )
+    ) ||
+    chain.some((entry) => safeConstructorName(entry) === "APIConnectionTimeoutError")
   ) {
     return "timeout";
   }
-  if (isOpenAIConnectionError(error) || chain.some((entry) => entry.name === "APIConnectionError")) {
+  if (
+    isOpenAIConnectionError(error) ||
+    chain.some((entry) =>
+      entry.name === "APIConnectionError" ||
+      safeConstructorName(entry) === "APIConnectionError",
+    )
+  ) {
     return "provider_unavailable";
   }
   if (chain.some((entry) =>

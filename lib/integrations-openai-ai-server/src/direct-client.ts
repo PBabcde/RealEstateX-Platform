@@ -3,6 +3,11 @@ import OpenAI, {
   APIConnectionTimeoutError,
 } from "openai";
 
+export {
+  APIConnectionError as OpenAIAPIConnectionError,
+  APIConnectionTimeoutError as OpenAIAPIConnectionTimeoutError,
+};
+
 export function createOpenAIClient(apiKey: string, baseURL?: string): OpenAI {
   return new OpenAI({
     apiKey,

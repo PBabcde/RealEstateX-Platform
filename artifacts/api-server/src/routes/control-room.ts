@@ -28,19 +28,19 @@ export function createControlRoomRouter(
   router.get(
     "/admin/control-room",
     async (req, res): Promise<void> => {
-    const sessionAdmin = isAdminAccessSession(req);
-    if (!req.dbUser && !sessionAdmin) {
-      requireAuthentication(req, res, () => undefined);
-      return;
-    }
-    if (!sessionAdmin && !isAdministrator(req)) {
-      forbidden(res);
-      return;
-    }
+      const sessionAdmin = isAdminAccessSession(req);
+      if (!req.dbUser && !sessionAdmin) {
+        requireAuthentication(req, res, () => undefined);
+        return;
+      }
+      if (!sessionAdmin && !isAdministrator(req)) {
+        forbidden(res);
+        return;
+      }
 
-    const tenantId = sessionAdmin ? adminAccessIdentity().tenantId : req.dbUser!.tenantId;
-    const response = await getControlRoomSnapshot(tenantId);
-    res.json(GetControlRoomResponse.parse(response));
+      const tenantId = sessionAdmin ? adminAccessIdentity().tenantId : req.dbUser!.tenantId;
+      const response = await getControlRoomSnapshot(tenantId);
+      res.json(GetControlRoomResponse.parse(response));
     },
   );
 
