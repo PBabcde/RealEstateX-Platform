@@ -2,16 +2,46 @@ import { getOpenAIModel } from "./ai-model";
 
 export const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 
+export type AIProviderConfigurationError =
+  | "missing_credentials"
+  | "invalid_base_url"
+  | "invalid_api_key";
+
 export type AIProviderConfiguration = {
   configured: boolean;
   apiKey?: string;
   baseURL?: string;
   model: string;
-  error?: "missing_credentials" | "invalid_base_url";
+  error?: AIProviderConfigurationError;
 };
 
 function firstNonEmpty(...values: Array<string | undefined>): string | undefined {
   return values.map((value) => value?.trim()).find((value) => Boolean(value));
+}
+
+function cleanApiKey(value: string): string {
+  let cleaned = value.replace(/\s/gu, "");
+  while (
+    cleaned.length >= 2 &&
+    ((cleaned[0] === "'" && cleaned[cleaned.length - 1] === "'") ||
+      (cleaned[0] === "\"" && cleaned[cleaned.length - 1] === "\""))
+  ) {
+    cleaned = cleaned.slice(1, -1);
+  }
+  return cleaned;
+}
+
+function selectApiKey(
+  ...values: Array<string | undefined>
+): { apiKey: string } | { error: "missing_credentials" | "invalid_api_key" } {
+  for (const value of values) {
+    if (value === undefined) continue;
+    const apiKey = cleanApiKey(value);
+    if (!apiKey) continue;
+    if (!/^[\x21-\x7E]+$/u.test(apiKey)) return { error: "invalid_api_key" };
+    return { apiKey };
+  }
+  return { error: "missing_credentials" };
 }
 
 export function normalizeOpenAIBaseURL(
@@ -53,7 +83,7 @@ export function normalizeOpenAIBaseURL(
 export function readAIProviderConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): AIProviderConfiguration {
-  const apiKey = firstNonEmpty(
+  const key = selectApiKey(
     env.COACH_API_KEY,
     env.AI_INTEGRATIONS_OPENAI_API_KEY,
     env.OPENAI_API_KEY,
@@ -69,10 +99,8 @@ export function readAIProviderConfig(
   if (!baseURL) {
     return { configured: false, model, error: "invalid_base_url" };
   }
-  if (!apiKey) {
-    return { configured: false, model, error: "missing_credentials" };
-  }
-  return { configured: true, apiKey, baseURL, model };
+  if ("error" in key) return { configured: false, model, error: key.error };
+  return { configured: true, apiKey: key.apiKey, baseURL, model };
 }
 
 export function isAIProviderConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
