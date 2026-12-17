@@ -138,26 +138,28 @@ export function AppShell({ children, onAddProperty, publicMode = false }: { chil
       {mobileOpen && <button className="fixed inset-0 z-30 bg-[#101a2b]/50 lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Sluit menu" data-testid="button-overlay-menu" />}
 
       <main className="lg:pl-[270px]">
-        <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-border/70 bg-background/90 px-5 backdrop-blur-md sm:px-8 lg:px-12">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-auto min-h-[76px] flex-wrap items-center justify-between gap-y-1 border-b border-border/70 bg-background/90 px-5 py-2 backdrop-blur-md sm:h-[76px] sm:flex-nowrap sm:py-0 sm:px-8 lg:px-12">
+          <div className="order-1 flex min-w-0 items-center gap-3">
             <button className="rounded-xl border border-border bg-card p-2.5 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigatie" data-testid="button-open-menu"><Menu size={19} /></button>
             <div>
               <p className="mono hidden text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:block">RealEstateX / 2025</p>
-              <h1 className="display text-xl font-bold tracking-[-0.04em] sm:text-2xl">{current.label}</h1>
+              <h1 className="display truncate text-xl font-bold tracking-[-0.04em] sm:text-2xl">{current.label}</h1>
             </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="order-2 flex min-w-0 shrink-0 items-center gap-1.5 sm:order-3 sm:gap-4">
             <div className="hidden items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-muted-foreground sm:flex">
               <Search size={15} />
               <input className="w-24 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70" placeholder="Zoeken..." aria-label="Globaal zoeken" data-testid="input-global-search" />
               <span className="mono rounded border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground/60">⌘K</span>
             </div>
-            <ModelCoach />
             {onAddProperty && <button onClick={onAddProperty} className="flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition-transform hover:-translate-y-0.5 active:translate-y-0" data-testid="button-header-add-property"><Plus size={16} /> <span className="hidden sm:inline">Object toevoegen</span></button>}
-            <div className="grid h-9 w-9 place-items-center rounded-full border-2 border-card bg-[#37506b] text-[10px] font-bold text-white shadow-sm" title={email ?? 'Gebruiker'}>
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-card bg-[#37506b] text-[10px] font-bold text-white shadow-sm" title={email ?? 'Gebruiker'}>
               {(user?.firstName?.[0] ?? email?.[0] ?? 'U').toUpperCase()}
               {(user?.lastName?.[0] ?? '').toUpperCase()}
             </div>
+          </div>
+          <div className="order-3 ml-[47px] flex basis-full justify-end sm:order-2 sm:ml-auto sm:basis-auto">
+            <ModelCoach />
           </div>
         </header>
         <div className="mx-auto max-w-[1480px] px-5 py-7 sm:px-8 lg:px-12 lg:py-9">{children}</div>

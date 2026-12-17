@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { usePostAssistantCoachMessage } from "@workspace/api-client-react";
 import { MessageCircle, Send, Sparkles, X } from "lucide-react";
@@ -21,6 +21,8 @@ export function ModelCoach() {
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const mutation = usePostAssistantCoachMessage({
     mutation: {
       onSuccess: (reply) => {
@@ -38,6 +40,24 @@ export function ModelCoach() {
     trackEvent("coach_opened");
   }
 
+  function closeCoach() {
+    setOpen(false);
+    window.requestAnimationFrame(() => triggerRef.current?.focus());
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeCoach();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    closeRef.current?.focus();
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = draft.trim();
@@ -51,36 +71,44 @@ export function ModelCoach() {
 
   return <>
     <button
+      ref={triggerRef}
       type="button"
       onClick={openCoach}
-      className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d7e2dc] bg-[#edf4ef] px-3 text-xs font-bold text-[#315c4c] hover:bg-[#e2eee7]"
+      className="inline-flex min-h-10 min-w-0 max-w-[196px] items-center gap-2 rounded-xl border border-[#d7e2dc] bg-[#edf4ef] px-2.5 py-1.5 text-left text-[#315c4c] hover:bg-[#e2eee7] sm:px-3"
       aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-controls="model-coach-dialog"
       data-testid="button-open-model-coach"
     >
-      <Sparkles size={15} /><span>Modelcoach</span>
+      <Sparkles size={15} className="shrink-0" aria-hidden="true" />
+      <span className="min-w-0">
+        <span className="block truncate text-[11px] font-bold leading-4 sm:text-xs">X Innovation Coach</span>
+        <span className="block truncate text-[9px] font-medium leading-3 text-[#577568] sm:text-[10px]">Kansen die passen bij uw wensen</span>
+      </span>
     </button>
     {open && createPortal(<div
       className="fixed inset-0 z-[80] flex items-end justify-center bg-[#152b35]/35 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-[2px] sm:items-center sm:p-5"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) closeCoach(); }}
     >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="model-coach-title"
-        className="flex h-full max-h-full w-full max-w-xl flex-col overflow-hidden border border-border bg-card shadow-2xl sm:h-auto sm:max-h-[min(92dvh,800px)] sm:rounded-3xl"
+        id="model-coach-dialog"
+        className="flex h-[100dvh] max-h-[100dvh] w-full max-w-xl min-w-0 flex-col overflow-hidden border border-border bg-card shadow-2xl sm:h-auto sm:max-h-[min(92dvh,800px)] sm:rounded-3xl"
         data-testid="dialog-model-coach"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e7f1ec] text-[#287b6a]"><MessageCircle size={19} /></div>
-            <div><p className="mono text-[9px] uppercase tracking-[0.16em] text-[#287b6a]">RealEstateX</p><h2 id="model-coach-title" className="display text-lg font-bold">Modelcoach</h2></div>
+            <div className="min-w-0"><p className="mono text-[9px] uppercase tracking-[0.16em] text-[#287b6a]">RealEstateX</p><h2 id="model-coach-title" className="display text-lg font-bold">X Innovation Coach</h2><p className="text-[10px] leading-4 text-[#577568]">Kansen die passen bij uw wensen</p></div>
           </div>
-          <button type="button" autoFocus onClick={() => setOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary" aria-label="Modelcoach sluiten"><X size={18} /></button>
+          <button ref={closeRef} type="button" onClick={closeCoach} className="shrink-0 rounded-lg p-2 text-muted-foreground hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" aria-label="X Innovation Coach sluiten" data-testid="button-close-model-coach"><X size={18} /></button>
         </header>
         <p className="border-b border-border bg-secondary/30 px-5 py-3 text-[11px] leading-5 text-muted-foreground sm:px-6">
-          Antwoorden zijn indicatief. De coach gebruikt beschikbare documentfragmenten als referentie en kan geen taxatie, vergunning of juridische haalbaarheid bevestigen.
+          U hoeft niet alles zelf uit te zoeken; we helpen u stap voor stap. Antwoorden zijn indicatief en geen taxatie, geverifieerde deal, vergunningsoordeel of garantie op resultaat.
         </p>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6" aria-live="polite" data-testid="model-coach-messages">
+        <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 sm:px-6" aria-live="polite" data-testid="model-coach-messages">
           {!messages.length && <div className="rounded-2xl bg-[#f2f5f2] p-4 text-sm leading-6 text-muted-foreground">
             Stel een vastgoedvraag. Als de coach niet is ingericht of tijdelijk niet bereikbaar is, toont hij een duidelijke melding.
           </div>}
@@ -103,11 +131,11 @@ export function ModelCoach() {
             maxLength={2000}
             rows={2}
             placeholder="Stel je vastgoedvraag…"
-            className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="block w-full min-w-0 resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-testid="input-model-coach"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="text-[10px] text-muted-foreground">Maximaal 2.000 tekens · gesprekken worden niet opgeslagen.</p>
+            <p className="min-w-0 text-[10px] leading-4 text-muted-foreground">Maximaal 2.000 tekens · gesprekken worden niet opgeslagen.</p>
             <button type="submit" disabled={mutation.isPending || !draft.trim()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50" data-testid="button-model-coach-send">
               <Send size={14} /> Verzenden
             </button>

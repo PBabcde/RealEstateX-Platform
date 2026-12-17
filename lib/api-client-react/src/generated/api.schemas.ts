@@ -1714,6 +1714,53 @@ export interface CoachStatus {
   modelAvailable: boolean;
 }
 
+export type CoachNetworkHealthStepStatus = typeof CoachNetworkHealthStepStatus[keyof typeof CoachNetworkHealthStepStatus];
+
+
+export const CoachNetworkHealthStepStatus = {
+  ok: 'ok',
+  error: 'error',
+  skipped: 'skipped',
+} as const;
+
+export type CoachNetworkHealthStepCode = typeof CoachNetworkHealthStepCode[keyof typeof CoachNetworkHealthStepCode];
+
+
+export const CoachNetworkHealthStepCode = {
+  ENOTFOUND: 'ENOTFOUND',
+  EAI_AGAIN: 'EAI_AGAIN',
+  ECONNREFUSED: 'ECONNREFUSED',
+  ECONNRESET: 'ECONNRESET',
+  ETIMEDOUT: 'ETIMEDOUT',
+  EPIPE: 'EPIPE',
+  EHOSTUNREACH: 'EHOSTUNREACH',
+  ENETUNREACH: 'ENETUNREACH',
+  UND_ERR_CONNECT_TIMEOUT: 'UND_ERR_CONNECT_TIMEOUT',
+  UND_ERR_SOCKET: 'UND_ERR_SOCKET',
+  UND_ERR_HEADERS_TIMEOUT: 'UND_ERR_HEADERS_TIMEOUT',
+  UND_ERR_BODY_TIMEOUT: 'UND_ERR_BODY_TIMEOUT',
+  CERT_HAS_EXPIRED: 'CERT_HAS_EXPIRED',
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+  SELF_SIGNED_CERT_IN_CHAIN: 'SELF_SIGNED_CERT_IN_CHAIN',
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  ERR_TLS_CERT_ALTNAME_INVALID: 'ERR_TLS_CERT_ALTNAME_INVALID',
+  ERR_SSL_WRONG_VERSION_NUMBER: 'ERR_SSL_WRONG_VERSION_NUMBER',
+} as const;
+
+export interface CoachNetworkHealthStep {
+  status: CoachNetworkHealthStepStatus;
+  durationMs: number;
+  code?: CoachNetworkHealthStepCode;
+  httpStatus?: number;
+}
+
+export interface CoachNetworkHealth {
+  dns: CoachNetworkHealthStep;
+  tls: CoachNetworkHealthStep;
+  https: CoachNetworkHealthStep;
+  totalDurationMs: number;
+}
+
 export type ContributionLinkAmountEur = typeof ContributionLinkAmountEur[keyof typeof ContributionLinkAmountEur];
 
 
@@ -2041,6 +2088,32 @@ export type ControlRoomSnapshotRealEstateX = {
   transformations: ControlRoomStatus;
 };
 
+export type ControlRoomSnapshotInsights = {
+  periodHours: number;
+  /** @nullable */
+  pageViews: number | null;
+  /** @nullable */
+  calculatorCompletions: number | null;
+  /** @nullable */
+  coachOpened: number | null;
+  /** @nullable */
+  coachMessages: number | null;
+  /** @nullable */
+  contributionClicks: number | null;
+  /** @nullable */
+  newAccounts: number | null;
+  /** @nullable */
+  publishedNews: number | null;
+  /** @nullable */
+  draftNews: number | null;
+  /** @nullable */
+  promotionDrafts: number | null;
+  /** @nullable */
+  approvedPromotions: number | null;
+  /** @nullable */
+  archivedPromotions: number | null;
+};
+
 export interface ControlRoomSnapshot {
   generatedAt: string;
   platform: ControlRoomSnapshotPlatform;
@@ -2054,6 +2127,7 @@ export interface ControlRoomSnapshot {
   salesCrm: ControlRoomSnapshotSalesCrm;
   energyx: ControlRoomSnapshotEnergyx;
   realEstateX: ControlRoomSnapshotRealEstateX;
+  insights: ControlRoomSnapshotInsights;
 }
 
 /**

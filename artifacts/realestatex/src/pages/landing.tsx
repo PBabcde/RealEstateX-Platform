@@ -85,6 +85,16 @@ export function Landing() {
             </div>
           ))}
         </section>
+        <section className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#d8e3dc] bg-[#f2f6f1] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7" aria-label="EnergyX">
+          <div>
+            <p className="mono text-[9px] uppercase tracking-[0.16em] text-[#58745f]">Ook binnen X Innovation Suite</p>
+            <h2 className="display mt-1 text-lg font-bold tracking-[-0.04em]">EnergyX</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">EnergyX helpt energiegegevens en verduurzamingsscenario’s voor vastgoed te verkennen. Uitkomsten zijn voorbereiding en vragen om controle van actuele bronnen.</p>
+          </div>
+          <a href="https://energyxsuite.nl/?ref=realestatex" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 w-fit shrink-0 items-center gap-2 rounded-xl border border-[#cbd9cf] bg-white px-4 text-xs font-bold text-[#315c45] transition-colors hover:bg-[#e9f0e9]" data-testid="link-energyx">
+            Bekijk EnergyX <span aria-hidden="true">↗</span>
+          </a>
+        </section>
         <section className="mt-8 grid gap-5 lg:grid-cols-[1.15fr_.85fr]" aria-label="Rapport en Catch of the Day">
           <article className="overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-7" data-testid="section-public-report-preview">
             <div className="flex items-start justify-between gap-4"><div><p className="mono text-[10px] uppercase tracking-[0.16em] text-[#287b6a]">Rapportvoorbeeld</p><h2 className="display mt-2 text-xl font-bold">Een voorproefje van je vastgoedrapport</h2></div><TrendingUp size={19} className="shrink-0 text-[#287b6a]" /></div>

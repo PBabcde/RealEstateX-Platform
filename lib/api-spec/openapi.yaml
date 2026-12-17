@@ -947,6 +947,22 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: Administrator access required
+  /admin/coach/network-health:
+    get:
+      operationId: getAdminCoachNetworkHealth
+      tags: [assistant]
+      summary: Check DNS, TLS and unauthenticated HTTPS reachability for the coach provider
+      responses:
+        "200":
+          description: Safe network probe status without credentials or response content
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachNetworkHealth"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Administrator access required
   /assistant/documents:
     get:
       operationId: listAssistantDocuments
@@ -3956,6 +3972,50 @@ components:
           type: boolean
         modelAvailable:
           type: boolean
+    CoachNetworkHealthStep:
+      type: object
+      required: [status, durationMs]
+      properties:
+        status:
+          type: string
+          enum: [ok, error, skipped]
+        durationMs:
+          type: integer
+        code:
+          type: string
+          enum:
+            - ENOTFOUND
+            - EAI_AGAIN
+            - ECONNREFUSED
+            - ECONNRESET
+            - ETIMEDOUT
+            - EPIPE
+            - EHOSTUNREACH
+            - ENETUNREACH
+            - UND_ERR_CONNECT_TIMEOUT
+            - UND_ERR_SOCKET
+            - UND_ERR_HEADERS_TIMEOUT
+            - UND_ERR_BODY_TIMEOUT
+            - CERT_HAS_EXPIRED
+            - DEPTH_ZERO_SELF_SIGNED_CERT
+            - SELF_SIGNED_CERT_IN_CHAIN
+            - UNABLE_TO_VERIFY_LEAF_SIGNATURE
+            - ERR_TLS_CERT_ALTNAME_INVALID
+            - ERR_SSL_WRONG_VERSION_NUMBER
+        httpStatus:
+          type: integer
+    CoachNetworkHealth:
+      type: object
+      required: [dns, tls, https, totalDurationMs]
+      properties:
+        dns:
+          $ref: "#/components/schemas/CoachNetworkHealthStep"
+        tls:
+          $ref: "#/components/schemas/CoachNetworkHealthStep"
+        https:
+          $ref: "#/components/schemas/CoachNetworkHealthStep"
+        totalDurationMs:
+          type: integer
     ContributionLink:
       type: object
       required: [amountEur, href, platform]
@@ -4432,6 +4492,46 @@ components:
             transformations:
               $ref: "#/components/schemas/ControlRoomStatus"
           required: [status, properties, reports, calculators, transformations]
+        insights:
+          type: object
+          properties:
+            periodHours:
+              type: integer
+            pageViews:
+              type: ["integer", "null"]
+            calculatorCompletions:
+              type: ["integer", "null"]
+            coachOpened:
+              type: ["integer", "null"]
+            coachMessages:
+              type: ["integer", "null"]
+            contributionClicks:
+              type: ["integer", "null"]
+            newAccounts:
+              type: ["integer", "null"]
+            publishedNews:
+              type: ["integer", "null"]
+            draftNews:
+              type: ["integer", "null"]
+            promotionDrafts:
+              type: ["integer", "null"]
+            approvedPromotions:
+              type: ["integer", "null"]
+            archivedPromotions:
+              type: ["integer", "null"]
+          required:
+            - periodHours
+            - pageViews
+            - calculatorCompletions
+            - coachOpened
+            - coachMessages
+            - contributionClicks
+            - newAccounts
+            - publishedNews
+            - draftNews
+            - promotionDrafts
+            - approvedPromotions
+            - archivedPromotions
       required:
         - generatedAt
         - platform
@@ -4445,3 +4545,4 @@ components:
         - salesCrm
         - energyx
         - realEstateX
+        - insights

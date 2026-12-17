@@ -13,6 +13,7 @@ import type { ControlRoomSnapshotApi } from './controlRoomSnapshotApi';
 import type { ControlRoomSnapshotAuthentication } from './controlRoomSnapshotAuthentication';
 import type { ControlRoomSnapshotDatabase } from './controlRoomSnapshotDatabase';
 import type { ControlRoomSnapshotEnergyx } from './controlRoomSnapshotEnergyx';
+import type { ControlRoomSnapshotInsights } from './controlRoomSnapshotInsights';
 import type { ControlRoomSnapshotPlatform } from './controlRoomSnapshotPlatform';
 import type { ControlRoomSnapshotRealEstateX } from './controlRoomSnapshotRealEstateX';
 import type { ControlRoomSnapshotSalesCrm } from './controlRoomSnapshotSalesCrm';
@@ -30,4 +31,5 @@ export interface ControlRoomSnapshot {
   salesCrm: ControlRoomSnapshotSalesCrm;
   energyx: ControlRoomSnapshotEnergyx;
   realEstateX: ControlRoomSnapshotRealEstateX;
+  insights: ControlRoomSnapshotInsights;
 }
