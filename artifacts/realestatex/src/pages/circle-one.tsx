@@ -1,3 +1,4 @@
+import { AddressCheck, useAddressCheck } from "@/components/address-check";
 import { useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link } from 'wouter';
@@ -8,12 +9,12 @@ import { Input } from '@/components/ui/input';
 import { CIRCLE_ONE_HEAT_PUMP_KW, CIRCLE_ONE_MIN_YIELD, calculateCircleOne, circleOneExample, type CircleOneInput } from '@/lib/circle-one';
 import { parseCircleOneNumber as parseField } from '@/lib/circle-one-form';
 
-type NumKey = Exclude<keyof CircleOneInput, 'region'>;
-type FormValues = { region: CircleOneInput['region'] } & Record<NumKey, string>;
+type NumKey = Exclude<keyof CircleOneInput, 'address' | 'evidence'>;
+type FormValues = { address: string } & Record<NumKey, string>;
 
 const toForm = (input: CircleOneInput): FormValues => ({
-  region: input.region,
-  ...(Object.fromEntries(Object.entries(input).filter(([k]) => k !== 'region').map(([k, v]) => [k, String(v)])) as Record<NumKey, string>),
+  address: input.address,
+  ...(Object.fromEntries(Object.entries(input).filter(([k]) => k !== 'address' && k !== 'evidence').map(([k, v]) => [k, String(v)])) as Record<NumKey, string>),
 });
 
 type FieldDef = { key: NumKey; label: string; unit: string; hint?: string; integer?: boolean };
@@ -35,7 +36,7 @@ const groups: { title: string; caption: string; fields: FieldDef[] }[] = [
     { key: 'annualOperatingCosts', label: 'Operationele kosten per jaar', unit: 'EUR', hint: 'Onderhoud, VvE, verzekering, eigenaarslasten.' },
   ] },
 ];
-const labelOf = (key: NumKey) => key === 'radiusKm' ? 'Zoekstraal' : key === 'distanceKm' ? 'Afstand tot Gorinchem' : groups.flatMap((g) => g.fields).find((f) => f.key === key)!.label;
+const labelOf = (key: NumKey) => key === 'radiusKm' ? 'Zoekstraal' : groups.flatMap((g) => g.fields).find((f) => f.key === key)!.label;
 
 const eur = (v: number) => new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
 const eur2 = (v: number) => new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
@@ -69,17 +70,16 @@ function NumField({ form, def }: { form: ReturnType<typeof useForm<FormValues>>;
 }
 
 export function CircleOneCalculator() {
+  const lookup = useAddressCheck();
   const form = useForm<FormValues>({ defaultValues: toForm(circleOneExample), mode: 'onChange' });
   const values = useWatch({ control: form.control }) as FormValues;
-  const keys = Object.keys(circleOneExample).filter((k) => k !== 'region') as NumKey[];
+  const keys = Object.keys(circleOneExample).filter((k) => k !== 'address' && k !== 'evidence') as NumKey[];
   const intKeys = new Set<NumKey>(['panelCount']);
   const parsed = keys.map((k) => [k,
-    values.region !== 'gorinchem' && (k === 'radiusKm' || k === 'distanceKm')
-      ? parseField(String(circleOneExample[k]))
-      : parseField(values[k], intKeys.has(k)),
+    parseField(values[k], intKeys.has(k)),
   ] as const);
   const fieldErrors = parsed.filter(([, p]) => p.error);
-  const input = fieldErrors.length ? null : ({ region: values.region, ...Object.fromEntries(parsed.map(([k, p]) => [k, p.value])) } as CircleOneInput);
+  const input = fieldErrors.length ? null : ({ address: values.address, evidence: lookup.evidence, ...Object.fromEntries(parsed.map(([k, p]) => [k, p.value])) } as CircleOneInput);
   const result = input ? calculateCircleOne(input) : null;
   const isExample = JSON.stringify(values) === JSON.stringify(toForm(circleOneExample));
   const radius = parseField(values.radiusKm).value;
@@ -89,17 +89,17 @@ export function CircleOneCalculator() {
       <div className="grid-paper absolute inset-0 opacity-10" />
       <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
-          <p className="mono text-[10px] uppercase tracking-[0.2em] text-[#f5b84a]">Drie cirkels / handmatige investeringstoets</p>
+          <p className="mono text-[10px] uppercase tracking-[0.2em] text-[#f5b84a]">Drie cirkels / investeringstoets</p>
           <h2 className="display mt-3 text-3xl font-bold tracking-[-0.05em] sm:text-4xl">Bruto BAR van minimaal {num(CIRCLE_ONE_MIN_YIELD)}%, netto rendement apart.</h2>
           <p className="mt-3 text-sm leading-6 text-primary-foreground/70">Cirkel 1: Gorinchem, 50–60 km. Cirkel 2: Het Gooi/Randstad-transitiezones. Cirkel 3: Vlaanderen. Elke deal bevat een {CIRCLE_ONE_HEAT_PUMP_KW} kW-warmtepomp en glas-op-glas-PV.</p>
         </div>
-        <button type="button" onClick={() => form.reset(toForm(circleOneExample))} className="flex items-center gap-2 self-start rounded-xl border border-white/20 px-4 py-2.5 text-xs font-bold hover:bg-white/10 lg:self-auto" data-testid="button-reset-example"><RotateCcw size={14} /> Voorbeeld herstellen</button>
+        <button type="button" onClick={() => { lookup.reset(); form.reset(toForm(circleOneExample)); }} className="flex items-center gap-2 self-start rounded-xl border border-white/20 px-4 py-2.5 text-xs font-bold hover:bg-white/10 lg:self-auto" data-testid="button-reset-example"><RotateCcw size={14} /> Voorbeeld herstellen</button>
       </div>
     </section>
 
     <div className={`rounded-2xl border px-4 py-3 text-xs leading-5 ${isExample ? 'border-[#f0d39f] bg-[#fff6e6] text-[#7a4f12]' : 'border-border bg-card text-muted-foreground'}`} data-testid="text-example-notice">
       {isExample ? <><strong>Illustratieve aannames.</strong> De ingevulde waarden zijn een fictief voorbeeld, geen marktdata, offertes of taxatie. Pas ze aan naar jouw eigen deal.</> : <>Eigen scenario op basis van jouw aannames. </>}
-      {' '}Niet-aangepaste waarden blijven fictieve voorbeelden, geen offertes. Niets wordt opgeslagen of gedeeld: herladen herstelt het voorbeeld en wist je wijzigingen.
+      {' '}Niet-aangepaste waarden blijven fictieve voorbeelden, geen offertes. De calculator bewaart je invoer niet: herladen herstelt het voorbeeld en wist je wijzigingen.
     </div>
 
     <Form {...form}>
@@ -108,23 +108,11 @@ export function CircleOneCalculator() {
           <fieldset className="rounded-2xl border border-border bg-card p-5 sm:p-6">
             <legend className="sr-only">Regio</legend>
             <div className="flex items-center gap-2"><Compass size={17} className="text-[#bc741c]" /><h3 className="display text-lg font-bold">Regio</h3></div>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">Handmatig gekozen. RealEstateX geocodeert niet en verifieert de werkelijke ligging van het object niet.</p>
-             <p className="mt-1 text-xs leading-5 text-muted-foreground">Getallen zonder duizendtalscheiding, maximaal 2 decimalen: bijvoorbeeld 1900 of 1900,50.</p>
-            <FormField control={form.control} name="region" render={({ field }) => (
-              <div role="radiogroup" aria-label="Regio" className="mt-4 grid gap-2 sm:grid-cols-3">
-                {([['gorinchem', 'Cirkel 1', 'Gorinchem, binnen 50–60 km'], ['gooi', 'Cirkel 2', 'Het Gooi / Randstad-transitiezones'], ['vlaanderen', 'Cirkel 3', 'Vlaanderen'], ['outside', 'Daarbuiten', 'Geen toegewezen cirkel']] as const).map(([v, l, n]) => (
-                  <label key={v} className={`cursor-pointer rounded-xl border p-3 text-left transition-colors focus-within:ring-2 focus-within:ring-ring ${field.value === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted'}`}>
-                    <input type="radio" name={field.name} value={v} checked={field.value === v} onChange={() => field.onChange(v)} className="sr-only" data-testid={`radio-region-${v}`} />
-                    <span className="block text-sm font-bold">{l}</span><span className={`block text-[11px] ${field.value === v ? 'text-primary-foreground/65' : 'text-muted-foreground'}`}>{n}</span>
-                  </label>
-                ))}
-              </div>
-            )} />
-            {values.region === 'gorinchem' && <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <NumField form={form} def={{ key: 'radiusKm', label: 'Zoekstraal', unit: 'km', hint: `Instelbaar van 50 tot 60 km. Alles op of binnen ${radius !== undefined ? num(radius) : '…'} km telt mee.` }} />
-              <NumField form={form} def={{ key: 'distanceKm', label: 'Afstand tot Gorinchem (hemelsbreed)', unit: 'km', hint: 'Door jou opgegeven, niet geverifieerd.' }} />
-            </div>}
-            {values.region !== 'gorinchem' && <p className="mt-4 text-[11px] text-muted-foreground">Straal en afstand blijven bewaard maar tellen niet mee voor {values.region === 'gooi' ? 'Het Gooi' : 'deze keuze'}.</p>}
+            <label className="mt-4 block text-xs font-semibold">Volledig objectadres
+              <Input className="mt-1" placeholder="Grote Markt 1, 4201 EA Gorinchem" maxLength={240} {...form.register('address', {onChange: lookup.reset})} />
+            </label>
+            <AddressCheck address={values.address} radiusKm={radius} lookup={lookup} />
+            <NumField form={form} def={{key: 'radiusKm', label: 'Zoekstraal Gorinchem (50–60 km)', unit: 'km'}} />
           </fieldset>
           {groups.map((g) => <fieldset key={g.title} className="rounded-2xl border border-border bg-card p-5 sm:p-6" data-testid={`fieldset-${g.title.toLowerCase().replace(/\s/g, '-')}`}>
             <legend className="sr-only">{g.title}</legend>
@@ -147,13 +135,13 @@ export function CircleOneCalculator() {
             const nearBoundary = pct(r.grossYieldPercent) === pct(CIRCLE_ONE_MIN_YIELD);
             return <>
               <div className={`rounded-2xl p-5 ${r.eligible ? 'bg-[#1f4f46] text-white' : 'bg-[#5a2621] text-white'}`} data-testid="status-qualification">
-                <p className="mono text-[10px] uppercase tracking-[0.2em] opacity-70">Uitkomst {r.circle ? `Cirkel ${r.circle}` : 'buiten de cirkels'}</p>
+                <p className="mono text-[10px] uppercase tracking-[0.2em] opacity-70">Uitkomst {r.circle ? `Cirkel ${r.circle}` : 'geen bevestigde cirkel'}</p>
                 <p className="display mt-2 text-3xl font-bold tracking-[-0.04em]" data-testid="text-qualifies">{r.eligible ? 'Kwalificeert' : 'Kwalificeert niet'}</p>
                 <p className="mt-3 text-xs opacity-75">Bruto BAR</p>
                 <p className="display text-5xl font-bold tracking-[-0.06em]" data-testid="text-gross-yield">{pct(r.grossYieldPercent)}</p>
                 {nearBoundary && <p className="mt-2 text-xs opacity-80" data-testid="text-rounding-note">Afgerond lijkt dit gelijk aan {num(CIRCLE_ONE_MIN_YIELD)}%. De beslissing gebruikt het onafgeronde bedrag ({r.yieldEligible ? 'net wel' : 'net niet'} gehaald).</p>}
               </div>
-              <Gate ok={r.regionEligible} label="Regio" testId="status-region-gate" detail={r.circle ? `Cirkel ${r.circle}. Handmatige regio-invoer, niet geografisch geverifieerd.` : 'Buiten de drie cirkels of buiten de opgegeven Gorinchem-straal.'} />
+              <Gate ok={r.regionEligible} label="Regio" testId="status-region-gate" detail={r.detail} />
               <Gate ok={r.yieldEligible} label={`Bruto BAR minimaal ${num(CIRCLE_ONE_MIN_YIELD)}%`} testId="status-yield-gate" detail="Getoetst op het exacte, onafgeronde cijfer. Geen WWS- of juridische goedkeuring." />
               <div className="rounded-2xl border border-border bg-card p-5">
                 <div className="grid grid-cols-2 gap-3">

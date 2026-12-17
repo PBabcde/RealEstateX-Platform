@@ -37,6 +37,22 @@ tags:
   - name: property-transformations
     description: Authenticated, non-persistent AI image transformations for RealEstateX
 paths:
+  /investment/geocode:
+    post:
+      operationId: lookupInvestmentAddress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvestmentAddress' }
+      responses:
+        '200':
+          description: Exact address evidence or explicit failure
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AddressEvidence' }
+        '400':
+          description: Invalid address input
   /admin-access/session:
     post:
       operationId: createAdminSession
@@ -2907,9 +2923,26 @@ components:
           const: PAYMENTS_ON_HOLD
         error:
           type: string
+    InvestmentAddress:
+      type: object
+      required: [address]
+      properties:
+        address: { type: string, minLength: 1, maxLength: 240 }
+    AddressEvidence:
+      type: object
+      required: [address, status, source, checkedAt]
+      properties:
+        address: { type: string }
+        status: { type: string, enum: [matched, unknown, unavailable, changed] }
+        source: { type: string, enum: [PDOK, Vlaanderen, none] }
+        checkedAt: { type: string }
+        municipality: { type: string }
+        reference: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
     InvestmentAssumptions:
       type: object
-      required: [acquisitionCosts, heatPumpCosts, pvCosts, heatPumpKw, glassGlassPv, vacancyPercent, annualOperatingCosts, region, radiusKm, distanceKm]
+      required: [acquisitionCosts, heatPumpCosts, pvCosts, heatPumpKw, glassGlassPv, vacancyPercent, annualOperatingCosts, radiusKm]
       properties:
         acquisitionCosts: { type: number, minimum: 0 }
         heatPumpCosts: { type: number, minimum: 0 }
@@ -2918,9 +2951,7 @@ components:
         glassGlassPv: { type: boolean }
         vacancyPercent: { type: number, minimum: 0, maximum: 100 }
         annualOperatingCosts: { type: number, minimum: 0 }
-        region: { type: string, enum: [gorinchem, gooi, vlaanderen, outside] }
         radiusKm: { type: number, minimum: 50, maximum: 60 }
-        distanceKm: { type: number, minimum: 0 }
     InvestmentAssessment:
       type: object
       required: [version, eligible, reasons, circle, totalInvestment, grossYieldPercent, netYieldPercent, baselineHeatPumpKw, regionVerification]

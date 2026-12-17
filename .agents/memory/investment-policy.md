@@ -12,4 +12,4 @@ The user approved aligning these four principles in the existing logic, calculat
 
 **Why:** The user explicitly asked to align exactly these four points before adding screens after the comparison revealed conflicting definitions.
 
-**How to apply:** Preserve these definitions across features. Treat incomplete legacy inputs as needing reassessment, not as approved. Geographic choices remain self-declared until a validated geographic source is connected; investment eligibility must not be presented as official WWS, legal or installation approval.
+**How to apply:** Preserve these definitions across features. Treat incomplete legacy inputs as needing reassessment, not as approved. The user requested verifiable geographic data rather than self-declaration. Randstad transition zones are a working policy definition, not an official geography or a user-confirmed municipal list; investment eligibility must not be presented as official WWS, legal or installation approval.

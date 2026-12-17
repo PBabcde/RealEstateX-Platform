@@ -1,3 +1,4 @@
+import { checkLocation } from "../lib/investment-geocode";
 import { Router, type IRouter, type Request } from "express";
 import {
   TrainingCreateScenarioBody,
@@ -61,6 +62,7 @@ function scoreScenario(scenario: TrainingScenarioRecord): TrainingScenarioRecord
       }
     : undefined;
   const draft: DealRecord = {
+    address: scenario.address, evidence: scenario.evidence, propertyRevision: scenario.propertyRevision,
     investmentAssumptions: scenario.investmentAssumptions,
     dealId: `training-${scenario.scenarioId}`,
     propertyId: scenario.propertyId,
@@ -119,6 +121,7 @@ function scenarioAsDeal(
       }
     : undefined;
   return enrichDeal({
+    address: scenario.address, evidence: scenario.evidence, propertyRevision: scenario.propertyRevision,
     investmentAssumptions: scenario.investmentAssumptions,
     dealId,
     propertyId: scenario.propertyId,
@@ -164,6 +167,7 @@ router.post("/training/scenarios", async (request, response): Promise<void> => {
   }
   const now = new Date().toISOString();
   const scenario = scoreScenario({
+    ...await checkLocation(property, Boolean(parsed.data.investmentAssumptions)),
     investmentAssumptions: parsed.data.investmentAssumptions,
     scenarioId: createId(),
     propertyId: property.propertyId,
@@ -248,9 +252,15 @@ router.patch(
       response.status(409).json({ error: "Een gepubliceerde simulatie kan niet meer worden aangepast." });
       return;
     }
+    const property = await getProperty(existing.propertyId);
+    if (!property || !canAccessOwner(request, property.ownerId)) {
+      response.status(403).json({error: 'Geen toegang tot dit object.'});
+      return;
+    }
     const scenario = scoreScenario({
       ...existing,
       ...parsed.data,
+      ...await checkLocation(property, Boolean((parsed.data.investmentAssumptions ?? existing.investmentAssumptions))),
       ...(typeof parsed.data.title === "string"
         ? { title: parsed.data.title.trim() }
         : {}),

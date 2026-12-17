@@ -8,6 +8,26 @@
 import * as zod from 'zod';
 
 
+export const lookupInvestmentAddressBodyAddressMax = 240;
+
+
+
+export const LookupInvestmentAddressBody = zod.object({
+  "address": zod.string().min(1).max(lookupInvestmentAddressBodyAddressMax)
+})
+
+export const LookupInvestmentAddressResponse = zod.object({
+  "address": zod.string(),
+  "status": zod.enum(['matched', 'unknown', 'unavailable', 'changed']),
+  "source": zod.enum(['PDOK', 'Vlaanderen', 'none']),
+  "checkedAt": zod.string(),
+  "municipality": zod.string().optional(),
+  "reference": zod.string().optional(),
+  "latitude": zod.number().optional(),
+  "longitude": zod.number().optional()
+})
+
+
 /**
  * @summary Validate the installation admin key and set an eight-hour HttpOnly cookie
  */
@@ -1546,8 +1566,6 @@ export const listDealsResponseOneInvestmentAssumptionsAnnualOperatingCostsMin = 
 export const listDealsResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const listDealsResponseOneInvestmentAssumptionsRadiusKmMax = 60;
 
-export const listDealsResponseOneInvestmentAssumptionsDistanceKmMin = 0;
-
 export const listDealsResponseTwoScoreGutFeelingScoreMin = 0;
 export const listDealsResponseTwoScoreGutFeelingScoreMax = 100;
 
@@ -1581,9 +1599,7 @@ export const ListDealsResponseItem = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(listDealsResponseOneInvestmentAssumptionsVacancyPercentMin).max(listDealsResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(listDealsResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(listDealsResponseOneInvestmentAssumptionsRadiusKmMin).max(listDealsResponseOneInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(listDealsResponseOneInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(listDealsResponseOneInvestmentAssumptionsRadiusKmMin).max(listDealsResponseOneInvestmentAssumptionsRadiusKmMax)
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -1660,8 +1676,6 @@ export const createDealBodyInvestmentAssumptionsAnnualOperatingCostsMin = 0;
 export const createDealBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const createDealBodyInvestmentAssumptionsRadiusKmMax = 60;
 
-export const createDealBodyInvestmentAssumptionsDistanceKmMin = 0;
-
 
 
 export const CreateDealBody = zod.object({
@@ -1681,9 +1695,7 @@ export const CreateDealBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(createDealBodyInvestmentAssumptionsVacancyPercentMin).max(createDealBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(createDealBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(createDealBodyInvestmentAssumptionsRadiusKmMin).max(createDealBodyInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(createDealBodyInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(createDealBodyInvestmentAssumptionsRadiusKmMin).max(createDealBodyInvestmentAssumptionsRadiusKmMax)
 }).optional()
 })
 
@@ -1711,8 +1723,6 @@ export const createDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin =
 
 export const createDealResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const createDealResponseOneInvestmentAssumptionsRadiusKmMax = 60;
-
-export const createDealResponseOneInvestmentAssumptionsDistanceKmMin = 0;
 
 export const createDealResponseTwoScoreGutFeelingScoreMin = 0;
 export const createDealResponseTwoScoreGutFeelingScoreMax = 100;
@@ -1747,9 +1757,7 @@ export const CreateDealResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(createDealResponseOneInvestmentAssumptionsVacancyPercentMin).max(createDealResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(createDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(createDealResponseOneInvestmentAssumptionsRadiusKmMin).max(createDealResponseOneInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(createDealResponseOneInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(createDealResponseOneInvestmentAssumptionsRadiusKmMin).max(createDealResponseOneInvestmentAssumptionsRadiusKmMax)
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -1832,8 +1840,6 @@ export const getDealResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin 
 export const getDealResponseDealOneInvestmentAssumptionsRadiusKmMin = 50;
 export const getDealResponseDealOneInvestmentAssumptionsRadiusKmMax = 60;
 
-export const getDealResponseDealOneInvestmentAssumptionsDistanceKmMin = 0;
-
 export const getDealResponseDealTwoScoreGutFeelingScoreMin = 0;
 export const getDealResponseDealTwoScoreGutFeelingScoreMax = 100;
 
@@ -1868,9 +1874,7 @@ export const GetDealResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(getDealResponseDealOneInvestmentAssumptionsVacancyPercentMin).max(getDealResponseDealOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(getDealResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(getDealResponseDealOneInvestmentAssumptionsRadiusKmMin).max(getDealResponseDealOneInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(getDealResponseDealOneInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(getDealResponseDealOneInvestmentAssumptionsRadiusKmMin).max(getDealResponseDealOneInvestmentAssumptionsRadiusKmMax)
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -1982,8 +1986,6 @@ export const updateDealBodyInvestmentAssumptionsAnnualOperatingCostsMin = 0;
 export const updateDealBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const updateDealBodyInvestmentAssumptionsRadiusKmMax = 60;
 
-export const updateDealBodyInvestmentAssumptionsDistanceKmMin = 0;
-
 
 
 export const UpdateDealBody = zod.object({
@@ -2003,9 +2005,7 @@ export const UpdateDealBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(updateDealBodyInvestmentAssumptionsVacancyPercentMin).max(updateDealBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(updateDealBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(updateDealBodyInvestmentAssumptionsRadiusKmMin).max(updateDealBodyInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(updateDealBodyInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(updateDealBodyInvestmentAssumptionsRadiusKmMin).max(updateDealBodyInvestmentAssumptionsRadiusKmMax)
 }).optional()
 })
 
@@ -2033,8 +2033,6 @@ export const updateDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin =
 
 export const updateDealResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const updateDealResponseOneInvestmentAssumptionsRadiusKmMax = 60;
-
-export const updateDealResponseOneInvestmentAssumptionsDistanceKmMin = 0;
 
 export const updateDealResponseTwoScoreGutFeelingScoreMin = 0;
 export const updateDealResponseTwoScoreGutFeelingScoreMax = 100;
@@ -2069,9 +2067,7 @@ export const UpdateDealResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(updateDealResponseOneInvestmentAssumptionsVacancyPercentMin).max(updateDealResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(updateDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(updateDealResponseOneInvestmentAssumptionsRadiusKmMin).max(updateDealResponseOneInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(updateDealResponseOneInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(updateDealResponseOneInvestmentAssumptionsRadiusKmMin).max(updateDealResponseOneInvestmentAssumptionsRadiusKmMax)
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -2530,8 +2526,6 @@ export const trainingListScenariosResponseInvestmentAssumptionsAnnualOperatingCo
 export const trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax = 60;
 
-export const trainingListScenariosResponseInvestmentAssumptionsDistanceKmMin = 0;
-
 export const trainingListScenariosResponseScoreGutFeelingScoreMin = 0;
 export const trainingListScenariosResponseScoreGutFeelingScoreMax = 100;
 
@@ -2579,9 +2573,7 @@ export const TrainingListScenariosResponseItem = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsVacancyPercentMin).max(trainingListScenariosResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin).max(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin).max(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax)
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -2681,8 +2673,6 @@ export const trainingCreateScenarioBodyInvestmentAssumptionsAnnualOperatingCosts
 export const trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax = 60;
 
-export const trainingCreateScenarioBodyInvestmentAssumptionsDistanceKmMin = 0;
-
 
 
 export const TrainingCreateScenarioBody = zod.object({
@@ -2702,9 +2692,7 @@ export const TrainingCreateScenarioBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsVacancyPercentMin).max(trainingCreateScenarioBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax)
 }).optional()
 })
 
@@ -2723,8 +2711,6 @@ export const trainingCreateScenarioResponseInvestmentAssumptionsAnnualOperatingC
 
 export const trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
-
-export const trainingCreateScenarioResponseInvestmentAssumptionsDistanceKmMin = 0;
 
 export const trainingCreateScenarioResponseScoreGutFeelingScoreMin = 0;
 export const trainingCreateScenarioResponseScoreGutFeelingScoreMax = 100;
@@ -2773,9 +2759,7 @@ export const TrainingCreateScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingCreateScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax)
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -2868,8 +2852,6 @@ export const trainingGetScenarioResponseInvestmentAssumptionsAnnualOperatingCost
 export const trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
 
-export const trainingGetScenarioResponseInvestmentAssumptionsDistanceKmMin = 0;
-
 export const trainingGetScenarioResponseScoreGutFeelingScoreMin = 0;
 export const trainingGetScenarioResponseScoreGutFeelingScoreMax = 100;
 
@@ -2917,9 +2899,7 @@ export const TrainingGetScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingGetScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax)
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -3024,8 +3004,6 @@ export const trainingUpdateScenarioBodyInvestmentAssumptionsAnnualOperatingCosts
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax = 60;
 
-export const trainingUpdateScenarioBodyInvestmentAssumptionsDistanceKmMin = 0;
-
 
 
 export const TrainingUpdateScenarioBody = zod.object({
@@ -3044,9 +3022,7 @@ export const TrainingUpdateScenarioBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsVacancyPercentMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax)
 }).optional()
 })
 
@@ -3065,8 +3041,6 @@ export const trainingUpdateScenarioResponseInvestmentAssumptionsAnnualOperatingC
 
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
-
-export const trainingUpdateScenarioResponseInvestmentAssumptionsDistanceKmMin = 0;
 
 export const trainingUpdateScenarioResponseScoreGutFeelingScoreMin = 0;
 export const trainingUpdateScenarioResponseScoreGutFeelingScoreMax = 100;
@@ -3115,9 +3089,7 @@ export const TrainingUpdateScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax)
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -3210,8 +3182,6 @@ export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsAnnualO
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax = 60;
 
-export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsDistanceKmMin = 0;
-
 export const trainingPromoteScenarioResponseScenarioScoreGutFeelingScoreMin = 0;
 export const trainingPromoteScenarioResponseScenarioScoreGutFeelingScoreMax = 100;
 
@@ -3261,8 +3231,6 @@ export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsAnnualOp
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax = 60;
 
-export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsDistanceKmMin = 0;
-
 export const trainingPromoteScenarioResponseDealTwoScoreGutFeelingScoreMin = 0;
 export const trainingPromoteScenarioResponseDealTwoScoreGutFeelingScoreMax = 100;
 
@@ -3301,9 +3269,7 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsVacancyPercentMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax)
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -3385,9 +3351,7 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsVacancyPercentMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax)
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -3476,8 +3440,6 @@ export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptio
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax = 60;
 
-export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsDistanceKmMin = 0;
-
 export const trainingRefreshScenarioSentimentResponseScenarioScoreGutFeelingScoreMin = 0;
 export const trainingRefreshScenarioSentimentResponseScenarioScoreGutFeelingScoreMax = 100;
 
@@ -3544,9 +3506,7 @@ export const TrainingRefreshScenarioSentimentResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsVacancyPercentMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsAnnualOperatingCostsMin),
-  "region": zod.enum(['gorinchem', 'gooi', 'vlaanderen', 'outside']),
-  "radiusKm": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax),
-  "distanceKm": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsDistanceKmMin)
+  "radiusKm": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax)
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),

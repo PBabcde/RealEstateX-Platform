@@ -1,14 +1,16 @@
+import { PropertyAddressCheck } from "./address-check";
 import type { InvestmentAssumptions, InvestmentAssessment } from "@workspace/api-client-react";
 import { BASELINE_HEAT_PUMP_KW } from "@workspace/investment-policy";
 
 export const emptyInvestmentAssumptions = (): InvestmentAssumptions => ({
   acquisitionCosts: 0, heatPumpCosts: 0, pvCosts: 0, heatPumpKw: BASELINE_HEAT_PUMP_KW,
   glassGlassPv: true, vacancyPercent: 0, annualOperatingCosts: 0,
-  region: "outside", radiusKm: 60, distanceKm: 0,
+  radiusKm: 60,
 });
 
 /** Extra fields inside existing deal/scenario forms, not a new screen. */
-export function InvestmentFields({ value, onChange }: {
+export function InvestmentFields({ value, onChange, address = "" }: {
+  address?: string;
   value?: InvestmentAssumptions;
   onChange: (value: InvestmentAssumptions) => void;
 }) {
@@ -30,23 +32,12 @@ export function InvestmentFields({ value, onChange }: {
           value={current[key]} onChange={event => change({ [key]: Number(event.target.value) })}
           className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" data-testid={`investment-${key}`} />
       </label>)}
-      <label className="text-xs font-semibold">Regio (handmatige opgave)
-        <select value={current.region} onChange={event => change({ region: event.target.value as InvestmentAssumptions["region"] })}
-          className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" data-testid="investment-region">
-          <option value="outside">Geen cirkel / nog te bepalen</option>
-          <option value="gorinchem">Cirkel 1 — Gorinchem, 50–60 km</option>
-          <option value="gooi">Cirkel 2 — Gooi / Randstad-transitiezones</option>
-          <option value="vlaanderen">Cirkel 3 — Vlaanderen</option>
-        </select>
-      </label>
-      {current.region === "gorinchem" && <>
         <label className="text-xs font-semibold">Straal Gorinchem (50–60 km)<input required type="number" min="50" max="60" step="0.01" value={current.radiusKm} onChange={event => change({ radiusKm: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" /></label>
-        <label className="text-xs font-semibold">Hemelsbrede afstand (km)<input required type="number" min="0" step="0.01" value={current.distanceKm} onChange={event => change({ distanceKm: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" /></label>
-      </>}
       <label className="text-xs font-semibold">Warmtepompbaseline (kW)<input required type="number" min="5" max="5" value={current.heatPumpKw} onChange={event => change({ heatPumpKw: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" /></label>
     </div>
+    <PropertyAddressCheck key={address} address={address} radiusKm={current.radiusKm} />
     <label className="flex gap-2 text-xs"><input type="checkbox" checked={current.glassGlassPv} onChange={event => change({ glassGlassPv: event.target.checked })} /> Glas-op-glas-zonnepanelen opgenomen in de afzonderlijke PV-kosten.</label>
-    <p className="text-xs text-muted-foreground">Regio en afstand zijn niet geografisch geverifieerd. De 5 kW-baseline vervangt geen dimensionering door een installateur. Deze toets is geen WWS- of juridische goedkeuring.</p>
+    <p className="text-xs text-muted-foreground">De 5 kW-baseline vervangt geen dimensionering door een installateur. Deze toets is geen WWS- of juridische goedkeuring.</p>
   </fieldset>;
 }
 
@@ -57,7 +48,8 @@ export function InvestmentResult({ assessment }: { assessment?: InvestmentAssess
     <p className="font-bold">{assessment.eligible ? "Investeringstoets gehaald" : "Investeringstoets niet gehaald"}</p>
     <p className="mt-1">Bruto BAR: {percent(assessment.grossYieldPercent)} · Netto huurrendement: {percent(assessment.netYieldPercent)}</p>
     <p>Totale investering: {assessment.totalInvestment === null ? "onbekend" : `€ ${assessment.totalInvestment.toLocaleString("nl-NL")}`} · {assessment.circle ? `Cirkel ${assessment.circle}` : "geen cirkel"}</p>
+    <p className="break-words">{assessment.regionVerification}</p>
     {assessment.reasons.length > 0 && <ul className="mt-2 list-disc pl-4">{assessment.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
-    <p className="mt-2 text-muted-foreground">Baseline 5 kW + glas-op-glas-PV. Regio zelf opgegeven; geen geografische, WWS- of juridische verificatie.</p>
+    <p className="mt-2 text-muted-foreground">Baseline 5 kW + glas-op-glas-PV. Geen WWS- of juridische verificatie.</p>
   </div>;
 }

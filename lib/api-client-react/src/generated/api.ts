@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AddressEvidence,
   AdminSessionInput,
   AdminSessionStatus,
   AnalysisLimitResponse,
@@ -79,6 +80,7 @@ import type {
   HomepageCatchUpdate,
   InnovationIntakeInput,
   InnovationIntakeResponse,
+  InvestmentAddress,
   InvestorInput,
   InvestorMatch,
   InvestorRecommendations,
@@ -161,6 +163,88 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getLookupInvestmentAddressUrl = () => {
+
+
+
+
+  return `/api/investment/geocode`
+}
+
+export const lookupInvestmentAddress = async (investmentAddress: InvestmentAddress, options?: Parameters<typeof customFetch>[1]): Promise<AddressEvidence> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AddressEvidence>(getLookupInvestmentAddressUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(investmentAddress)
+  }
+);}
+
+
+
+
+
+export const getLookupInvestmentAddressMutationKey = () => ['lookupInvestmentAddress'] as const;
+
+export const getLookupInvestmentAddressMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof lookupInvestmentAddress>>, TError,LookupInvestmentAddressMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof lookupInvestmentAddress>>, TError,LookupInvestmentAddressMutationVariables, TContext> => {
+
+const mutationKey = getLookupInvestmentAddressMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof lookupInvestmentAddress>>, LookupInvestmentAddressMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  lookupInvestmentAddress(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LookupInvestmentAddressMutationResult = NonNullable<Awaited<ReturnType<typeof lookupInvestmentAddress>>>
+    export type LookupInvestmentAddressMutationBody = BodyType<InvestmentAddress>
+    export type LookupInvestmentAddressMutationError = ErrorType<void>
+    export type LookupInvestmentAddressMutationVariables = {data: BodyType<InvestmentAddress>}
+
+    export const useLookupInvestmentAddress = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof lookupInvestmentAddress>>, TError,LookupInvestmentAddressMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof lookupInvestmentAddress>>,
+        TError,
+        LookupInvestmentAddressMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLookupInvestmentAddressMutationOptions(options));
+    }
 
 export const getCreateAdminSessionUrl = () => {
 

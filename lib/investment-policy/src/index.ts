@@ -1,7 +1,9 @@
+import { verifyRegion, type RegionInput } from "./geography.ts";
+export * from "./geography.ts";
 export const MIN_GROSS_BAR = 7.5;
 export const BASELINE_HEAT_PUMP_KW = 5;
 export const BASELINE_HEAT_PUMP_COST = 9000; // Indicative installed cost, not a supplier quote.
-export const POLICY_VERSION = "gross-bar-5kw-three-circles-v1";
+export const POLICY_VERSION = "gross-bar-5kw-three-circles-geo-v1";
 
 /** Costs exclude one another. Subsidies, future value and savings never reduce the BAR denominator. */
 export interface InvestmentAssumptions {
@@ -12,18 +14,7 @@ export interface InvestmentAssumptions {
   glassGlassPv: boolean;
   vacancyPercent: number;
   annualOperatingCosts: number;
-  region: "gorinchem" | "gooi" | "vlaanderen" | "outside";
   radiusKm: number;
-  distanceKm: number;
-}
-
-export function classifyRegion(input: Pick<InvestmentAssumptions, "region" | "radiusKm" | "distanceKm">): 1 | 2 | 3 | null {
-  if (input.region === "gooi") return 2;
-  if (input.region === "vlaanderen") return 3;
-  if (input.region === "gorinchem" && Number.isFinite(input.radiusKm) &&
-      input.radiusKm >= 50 && input.radiusKm <= 60 &&
-      Number.isFinite(input.distanceKm) && input.distanceKm >= 0 && input.distanceKm <= input.radiusKm) return 1;
-  return null;
 }
 
 export function calculateReturns(input: {
@@ -50,12 +41,12 @@ export function calculateReturns(input: {
   return { ...result, yieldEligible: grossAnnualRent >= totalInvestment * MIN_GROSS_BAR / 100 };
 }
 
-export function assessInvestment(base: { askingPrice: number; renovationCost: number; monthlyRent: number },
+export function assessInvestment(base: Omit<RegionInput, "radiusKm"> & { askingPrice: number; renovationCost: number; monthlyRent: number },
   assumptions?: InvestmentAssumptions) {
   const reasons: string[] = [];
   let returns: ReturnType<typeof calculateReturns> | null = null;
-  let circle: 1 | 2 | 3 | null = null;
-  if (!assumptions) reasons.push("Investeringskosten, installatiebaseline en regiokeuze ontbreken; opnieuw toetsen.");
+  const { circle, detail } = verifyRegion({address: base.address, evidence: base.evidence, radiusKm: assumptions?.radiusKm});
+  if (!assumptions) reasons.push("Investeringskosten, installatiebaseline en adrescontrole ontbreken; opnieuw toetsen.");
   else {
     try {
       returns = calculateReturns({ purchasePrice: base.askingPrice, renovationCosts: base.renovationCost,
@@ -67,7 +58,6 @@ export function assessInvestment(base: { askingPrice: number; renovationCost: nu
         !(assumptions.heatPumpCosts > 0) || !(assumptions.pvCosts > 0)) {
       reasons.push("Neem een 5 kW-warmtepomp en glas-op-glas-PV op, met afzonderlijke positieve kosten.");
     }
-    circle = classifyRegion(assumptions);
     if (circle === null) reasons.push("Geen geldige cirkel: Gorinchem 50–60 km, Gooi/Randstad-transitiezone of Vlaanderen.");
     if (returns && !returns.yieldEligible) reasons.push("Bruto BAR ligt onder 7,5%.");
   }
@@ -76,5 +66,5 @@ export function assessInvestment(base: { askingPrice: number; renovationCost: nu
     grossYieldPercent: returns?.grossYieldPercent ?? null,
     netYieldPercent: returns?.netYieldPercent ?? null,
     baselineHeatPumpKw: BASELINE_HEAT_PUMP_KW,
-    regionVerification: "self-declared" as const };
+    regionVerification: detail };
 }

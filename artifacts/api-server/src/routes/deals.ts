@@ -1,3 +1,4 @@
+import { checkLocation } from "../lib/investment-geocode";
 import { Router, type IRouter, type Request } from "express";
 import { requireDb } from "@workspace/db";
 import { getProperty, initialiseRealEstateStorage } from "../lib/realestatex-storage";
@@ -80,10 +81,12 @@ async function parseDeal(
     "monthlyRent",
   );
   const now = new Date().toISOString();
-  const deal: DealRecord = {
-    investmentAssumptions: body.investmentAssumptions === undefined
+  const investmentAssumptions = body.investmentAssumptions === undefined
       ? existing?.investmentAssumptions
-      : CreateDealBody.shape.investmentAssumptions.parse(body.investmentAssumptions),
+      : CreateDealBody.shape.investmentAssumptions.parse(body.investmentAssumptions);
+  const deal: DealRecord = {
+    investmentAssumptions,
+    ...await checkLocation(property, Boolean(investmentAssumptions)),
     dealId: existing?.dealId ?? createId(),
     propertyId,
     title: stringField(body.title ?? existing?.title ?? property.adres, "title"),

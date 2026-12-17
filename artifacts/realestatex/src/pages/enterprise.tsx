@@ -1,3 +1,4 @@
+import { propertyAddress } from "@workspace/investment-policy";
 import { useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -210,8 +211,8 @@ function DealForm({ onCreated }: { onCreated: (dealId: string) => void }) {
             <input value={form.title} onChange={(event) => update("title")(event.target.value)} placeholder="Transformatiecase centrum" className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" />
           </label>
           <label className="text-xs font-semibold">
-            Regio
-            <input required value={form.region} onChange={(event) => update("region")(event.target.value)} placeholder="Amsterdam" className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" />
+            Marktlabel (optioneel, geen regiotoets)
+            <input value={form.region} onChange={(event) => update("region")(event.target.value)} placeholder="Amsterdam" className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" />
           </label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -239,7 +240,7 @@ function DealForm({ onCreated }: { onCreated: (dealId: string) => void }) {
           </label>
         </div>
       </div>
-      <InvestmentFields value={assumptions} onChange={setAssumptions} />
+      <InvestmentFields address={propertyAddress(selectedProperty)} value={assumptions} onChange={setAssumptions} />
       {create.isError && <p className="mt-4 text-xs font-semibold text-[#a4443b]">Deal kon niet worden opgeslagen. Controleer objecttoegang en bedragen.</p>}
       <div className="mt-5">
         <SubmitButton pending={create.isPending}>Deal opslaan</SubmitButton>
