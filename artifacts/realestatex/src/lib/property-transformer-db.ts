@@ -324,6 +324,43 @@ function validateProject(project: unknown): asserts project is PropertyProject {
   }
 }
 
+/**
+ * Older project-export formats the app still restores. Version 0 archives were written before
+ * export dates were recorded, so they may lack `exportedAt`. Migration is pure: it returns a new
+ * current-format (version 1) archive and never touches storage. Unknown versions are left
+ * untouched so validation rejects them.
+ */
+const SUPPORTED_LEGACY_ARCHIVE_VERSIONS = [0] as const;
+
+function migrateProjectArchive(value: unknown): unknown {
+  if (!isRecord(value) || value.format !== 'realestatex-property-project') return value;
+  if (!(SUPPORTED_LEGACY_ARCHIVE_VERSIONS as readonly unknown[]).includes(value.version)) return value;
+  const project = isRecord(value.project) ? value.project : undefined;
+  return {
+    ...value,
+    version: 1,
+    exportedAt: typeof value.exportedAt === 'string'
+      ? value.exportedAt
+      : typeof project?.updatedAt === 'string' ? project.updatedAt : value.exportedAt,
+  };
+}
+
+function migratePortfolioArchive(value: unknown): unknown {
+  if (!isRecord(value) || value.format !== 'realestatex-property-portfolio') return value;
+  const legacy = (SUPPORTED_LEGACY_ARCHIVE_VERSIONS as readonly unknown[]).includes(value.version);
+  if (!legacy && value.version !== 1) return value;
+  const projects = Array.isArray(value.projects) ? value.projects.map(migrateProjectArchive) : value.projects;
+  const projectDates = Array.isArray(projects)
+    ? projects.map((entry) => (isRecord(entry) ? entry.exportedAt : undefined)).filter((date): date is string => typeof date === 'string').sort()
+    : [];
+  return {
+    ...value,
+    version: 1,
+    projects,
+    exportedAt: typeof value.exportedAt === 'string' ? value.exportedAt : projectDates[projectDates.length - 1] ?? value.exportedAt,
+  };
+}
+
 function validateArchive(value: unknown): asserts value is PropertyProjectArchive {
   if (!isRecord(value) || value.format !== 'realestatex-property-project') {
     importError('dit is geen RealEstateX-projectexport.');
@@ -882,7 +919,8 @@ function duplicateProjectFingerprint(project: PropertyProject, imageFingerprints
   });
 }
 
-export async function findMatchingSavedPropertyProject(archiveInput: unknown, scope: StorageScope = null): Promise<PropertyProject | undefined> {
+export async function findMatchingSavedPropertyProject(rawArchive: unknown, scope: StorageScope = null): Promise<PropertyProject | undefined> {
+  const archiveInput = migrateProjectArchive(rawArchive);
   validateArchive(archiveInput);
   const archive = archiveInput;
   const archivedDetails = duplicateProjectDetails(archive.project);
@@ -1439,15 +1477,17 @@ async function writeImportedProjectsAtomically(preparedProjects: PreparedPropert
   }
 }
 
-export async function importPropertyProject(archiveInput: unknown, scope: StorageScope = null): Promise<PropertyProject> {
+export async function importPropertyProject(rawArchive: unknown, scope: StorageScope = null): Promise<PropertyProject> {
+  const archiveInput = migrateProjectArchive(rawArchive);
   validateArchive(archiveInput);
   return withPropertyProjectImportLock(scope, () => importPropertyProjectUnlocked(archiveInput, scope));
 }
 
 export async function importPropertyProjectUnlessDuplicate(
-  archiveInput: unknown,
+  rawArchive: unknown,
   scope: StorageScope = null,
 ): Promise<{ status: 'imported'; project: PropertyProject } | { status: 'duplicate'; existing: PropertyProject }> {
+  const archiveInput = migrateProjectArchive(rawArchive);
   validateArchive(archiveInput);
   return withPropertyProjectImportLock(scope, async () => {
     const existing = await findMatchingSavedPropertyProject(archiveInput, scope);
@@ -1489,7 +1529,8 @@ async function importPropertyProjectUnlocked(archiveInput: unknown, scope: Stora
   return prepared.project;
 }
 
-export async function importPropertyPortfolio(portfolioInput: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+export async function importPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+  const portfolioInput = migratePortfolioArchive(rawPortfolio);
   validatePortfolioArchive(portfolioInput);
   const preparedProjects: PreparedPropertyProject[] = [];
   for (const archive of portfolioInput.projects) {

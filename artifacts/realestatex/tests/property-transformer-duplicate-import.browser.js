@@ -168,6 +168,9 @@ async function prepareFixture() {
     createdAt: '2026-10-06T12:00:00.000Z',
   });
   const rejectedArchive = await exportPropertyProject(rejectedImportProject);
+  // Version 0 is the supported legacy format: same payload, but no export date was recorded.
+  const legacyArchive = { ...structuredClone(archive), version: 0 };
+  delete legacyArchive.exportedAt;
   const incompleteArchive = structuredClone(rejectedArchive);
   incompleteArchive.images = incompleteArchive.images.filter(
     (image) => image.key !== rejectedImportProject.originalKey,
@@ -272,6 +275,14 @@ async function prepareFixture() {
     'versie van het RealEstateX-projectbestand wordt niet ondersteund',
     'unsupported-version',
   );
+  await assertRejectedBackup({ ...archive, version: 2 }, 'versie van het RealEstateX-projectbestand wordt niet ondersteund', 'future-version');
+  await assertRejectedBackup({ ...archive, version: '0' }, 'versie van het RealEstateX-projectbestand wordt niet ondersteund', 'string-version');
+  await assertRejectedBackup({ ...archive, version: -1 }, 'versie van het RealEstateX-projectbestand wordt niet ondersteund', 'negative-version');
+  await assertRejectedBackup(
+    { ...structuredClone(damagedArchive), version: 0 },
+    'beschadigd',
+    'legacy-checksum-damaged',
+  );
   await assertRejectedBackup(incompleteArchive, 'bronfoto ontbreekt', 'incomplete');
   await assertRejectedBackup(damagedArchive, 'beschadigd', 'checksum-damaged');
 
@@ -309,7 +320,7 @@ async function prepareFixture() {
   flushSync(() => document.querySelector('[data-testid="button-close-projects"]').click());
 
   await openProjectManager();
-  await importMatchingBackup(archive);
+  await importMatchingBackup(legacyArchive);
   flushSync(() => document.querySelector('[data-testid="button-import-another-copy"]').click());
   await waitFor(
     async () => (await loadPropertyProjects()).length === 3
