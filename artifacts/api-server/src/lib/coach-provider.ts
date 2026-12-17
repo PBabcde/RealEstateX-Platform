@@ -6,6 +6,7 @@ import {
 import {
   DEFAULT_OPENAI_BASE_URL,
   readAIProviderConfig,
+  type AIProviderConfigurationError,
 } from "./ai-provider-config";
 import type { RagPassage } from "./rag-storage";
 
@@ -16,6 +17,7 @@ export const DEFAULT_COACH_BASE_URL = DEFAULT_OPENAI_BASE_URL;
 export type CoachErrorCategory =
   | "not_configured"
   | "invalid_configuration"
+  | "invalid_api_key"
   | "key_rejected"
   | "model_not_found"
   | "rate_limited"
@@ -28,7 +30,7 @@ export type CoachSettings = {
   apiKey?: string;
   baseURL?: string;
   model: string;
-  configurationError?: "missing_credentials" | "invalid_base_url";
+  configurationError?: AIProviderConfigurationError;
 };
 
 export type CoachSource = {
@@ -62,6 +64,8 @@ const DUTCH_ERRORS: Record<CoachErrorCategory, string> = {
     "De modelcoach is nog niet geconfigureerd. Gebruik intussen de rekentools voor controleerbare berekeningen.",
   invalid_configuration:
     "De modelprovider heeft een ongeldige basis-URL. Controleer de provider-URL in de serverinstellingen.",
+  invalid_api_key:
+    "De provider-sleutel heeft een ongeldig formaat. Controleer de serverinstellingen.",
   key_rejected:
     "De modelprovider heeft de ingestelde sleutel geweigerd. Laat de beheerder de providerinstellingen controleren.",
   model_not_found:
@@ -80,6 +84,14 @@ export function coachErrorMessage(category: CoachErrorCategory): string {
   return DUTCH_ERRORS[category];
 }
 
+export function coachConfigurationErrorCategory(
+  error: AIProviderConfigurationError | undefined,
+): CoachErrorCategory {
+  if (error === "invalid_base_url") return "invalid_configuration";
+  if (error === "invalid_api_key") return "invalid_api_key";
+  return "not_configured";
+}
+
 export function readCoachSettings(
   env: NodeJS.ProcessEnv = process.env,
 ): CoachSettings {
@@ -91,11 +103,6 @@ export function readCoachSettings(
     model: config.model,
     ...(config.error ? { configurationError: config.error } : {}),
   };
-}
-
-function safeErrorType(value: unknown): string | undefined {
-  if (typeof value !== "string" || !/^[A-Za-z0-9_.-]{1,80}$/u.test(value)) return undefined;
-  return value;
 }
 
 export const COACH_NETWORK_ERROR_CODES = [
@@ -137,6 +144,9 @@ const SAFE_CAUSE_CLASS_NAMES: ReadonlySet<string> = new Set([
   "URIError",
   "EvalError",
   "AggregateError",
+  "AbortError",
+  "DOMException",
+  "TimeoutError",
   "APIConnectionError",
   "APIConnectionTimeoutError",
   "APIError",
@@ -146,6 +156,21 @@ const SAFE_CAUSE_CLASS_NAMES: ReadonlySet<string> = new Set([
   "ClientRequest",
   "IncomingMessage",
 ]);
+const SAFE_PROVIDER_ERROR_TYPES: ReadonlySet<string> = new Set([
+  "api_error",
+  "invalid_request_error",
+  "authentication_error",
+  "permission_error",
+  "rate_limit_error",
+  "server_error",
+]);
+
+function safeErrorType(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_.-]{1,80}$/u.test(value)) return undefined;
+  return SAFE_CAUSE_CLASS_NAMES.has(value) || SAFE_PROVIDER_ERROR_TYPES.has(value)
+    ? value
+    : undefined;
+}
 
 type ErrorLike = {
   cause?: unknown;
@@ -212,19 +237,24 @@ export function coachProviderLogFields(error: unknown): {
       ...(error.diagnostics?.upstreamStatus !== undefined
         ? { upstream_status: error.diagnostics.upstreamStatus }
         : {}),
-      ...(error.diagnostics?.errorType ? { error_type: error.diagnostics.errorType } : {}),
+      error_type: error.diagnostics?.errorType ?? "CoachProviderError",
       ...(error.diagnostics?.causeCode ? { cause_code: error.diagnostics.causeCode } : {}),
       ...(error.diagnostics?.causeName ? { cause_name: error.diagnostics.causeName } : {}),
     };
   }
-  if (!error || typeof error !== "object") return { category, ...coachCauseLogFields(error) };
+  if (!error || typeof error !== "object") {
+    return { category, error_type: "UnknownError", ...coachCauseLogFields(error) };
+  }
   const value = error as ErrorLike;
   const fields: ReturnType<typeof coachProviderLogFields> = { category };
   if (typeof value.status === "number" && Number.isInteger(value.status) && value.status >= 100 && value.status <= 599) {
     fields.upstream_status = value.status;
   }
-  const errorType = safeErrorType(value.type) ?? safeErrorType(value.name);
-  if (errorType) fields.error_type = errorType;
+  fields.error_type =
+    safeErrorType(value.type) ??
+    safeErrorType(value.name) ??
+    safeConstructorName(error) ??
+    "UnknownError";
   return { ...fields, ...coachCauseLogFields(error) };
 }
 
@@ -412,7 +442,7 @@ export async function generateCoachReply(
 ): Promise<CoachReply> {
   if (!settings.configured || !settings.apiKey || !settings.baseURL) {
     throw new CoachProviderError(
-      settings.configurationError === "invalid_base_url" ? "invalid_configuration" : "not_configured",
+      coachConfigurationErrorCategory(settings.configurationError),
     );
   }
 

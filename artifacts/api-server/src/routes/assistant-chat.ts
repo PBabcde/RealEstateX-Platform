@@ -43,6 +43,7 @@ import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { createRateLimiter } from "../lib/rate-limiter";
 import {
   coachProviderLogFields,
+  coachConfigurationErrorCategory,
   coachErrorMessage,
   CoachProviderError,
   DEFAULT_COACH_MESSAGE_LIMIT,
@@ -135,7 +136,11 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
   }
   const settings = readCoachSettings();
   if (!settings.configured) {
-    const category = settings.configurationError === "invalid_base_url" ? "invalid_configuration" : "not_configured";
+    const category = coachConfigurationErrorCategory(settings.configurationError);
+    req.log?.warn(
+      { category, error_type: "CoachConfigurationError" },
+      "Model coach request failed",
+    );
     res.status(503).json({ error: coachErrorMessage(category), code: category.toUpperCase() });
     return;
   }
@@ -150,10 +155,13 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
   } catch (error) {
     const fields = error instanceof CoachProviderError
       ? coachProviderLogFields(error)
-      : { category: "provider_unavailable" as const };
+      : { ...coachProviderLogFields(error), category: "provider_unavailable" as const };
     const category = fields.category;
     req.log?.warn(fields, "Model coach request failed");
-    const status = category === "not_configured" || category === "invalid_configuration"
+    const status =
+      category === "not_configured" ||
+      category === "invalid_configuration" ||
+      category === "invalid_api_key"
       ? 503
       : category === "rate_limited" ? 429 : 502;
     res.status(status).json({
