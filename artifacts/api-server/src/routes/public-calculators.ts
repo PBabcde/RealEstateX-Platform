@@ -1,5 +1,7 @@
+import { geocode } from "../lib/investment-geocode";
 import { Router, type IRouter } from "express";
 import {
+  LookupInvestmentAddressBody, LookupInvestmentAddressResponse,
   CalculateMortgageBody,
   CalculateMortgageResponse,
   CalculateRentalOverviewBody,
@@ -16,6 +18,15 @@ import {
 const router: IRouter = Router();
 
 // Public calculator responses are intentionally not persisted to an account.
+router.post("/investment/geocode", async (req, res): Promise<void> => {
+  const parsed = LookupInvestmentAddressBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({error: 'Ongeldig adres.'});
+    return;
+  }
+  res.set('Cache-Control', 'no-store').json(LookupInvestmentAddressResponse.parse(await geocode(parsed.data.address)));
+});
+
 router.post("/valuations/calculate", (req, res): void => {
   const body = CalculateValuationBody.safeParse(req.body);
   if (!body.success) {

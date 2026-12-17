@@ -12,7 +12,8 @@ test('includes acquisition, renovation and both kit costs exactly once', () => {
   assert.equal(r.vacancyLoss, 1140);
   assert.equal(r.netAnnualRent, 19260);
   assert.equal(r.pvKwp, 4.5);
-  assert.equal(r.eligible, true);
+  assert.equal(r.eligible, false); // No address evidence in the example.
+  assert.equal(r.yieldEligible, true);
   assert.ok(Math.abs(r.netYieldPercent - 7.5234375) < 1e-10);
 });
 
@@ -24,24 +25,23 @@ test('7.5% is inclusive; just below the threshold fails without display rounding
   assert.equal(calculateCircleOne({ ...base, monthlyRent: 1249.99 }).yieldEligible, false);
 });
 
-test('radius is inclusive and adjustable from 50 to 60; closer properties qualify', () => {
-  for (const radiusKm of [50, 55, 60]) {
-    assert.equal(calculateCircleOne({ ...circleOneExample, radiusKm, distanceKm: radiusKm }).regionEligible, true);
-    assert.equal(calculateCircleOne({ ...circleOneExample, radiusKm, distanceKm: radiusKm + 0.01 }).regionEligible, false);
-  }
-  assert.equal(calculateCircleOne({ ...circleOneExample, distanceKm: 0 }).regionEligible, true);
-});
-
-test('Het Gooi qualifies separately, while outside-region properties fail', () => {
-  assert.equal(calculateCircleOne({ ...circleOneExample, region: 'gooi', distanceKm: 100 }).regionEligible, true);
-  assert.equal(calculateCircleOne({ ...circleOneExample, region: 'outside' }).eligible, false);
+test('radius uses coordinates, not supplied distances or regions; address changes invalidate results', () => {
+  const address = 'Voorbeeld 1, 1234 AB Test';
+  const evidence = {address, source:'PDOK', status:'matched', checkedAt:'2026-12-17', reference:'1234',
+    municipality:'Test', latitude:52.32, longitude:4.9751045};
+  const input = {...circleOneExample, address, evidence};
+  assert.equal(calculateCircleOne(input).eligible, true);
+  assert.equal(calculateCircleOne({...input, radiusKm:50, distanceKm:1}).eligible, false);
+  assert.equal(calculateCircleOne({...input, address:'Anders', region:'gooi'}).eligible, false);
+  assert.equal(calculateCircleOne({...input, evidence:{...evidence, municipality:'Hilversum'}}).circle, 2);
 });
 
 test('vacancy affects net yield, never the gross BAR gate or gross required rent', () => {
   const r = calculateCircleOne({ ...circleOneExample, vacancyPercent: 100 });
   assert.equal(r.valid, true);
   assert.equal(r.requiredMonthlyRent, 1600);
-  assert.equal(r.eligible, true);
+  assert.equal(r.eligible, false); // No address evidence in the example.
+  assert.equal(r.yieldEligible, true);
   assert.equal(r.netAnnualRent, -2400);
 });
 
@@ -50,7 +50,7 @@ test('rejects invalid numeric input and incomplete mandatory kits', () => {
     { purchasePrice: 0 }, { purchasePrice: NaN }, { monthlyRent: Infinity },
     { acquisitionCosts: -1 }, { vacancyPercent: 101 }, { radiusKm: 49 },
     { radiusKm: 61 }, { heatPumpCosts: 0 }, { pvCosts: 0 },
-    { panelCount: 0 }, { panelCount: 1.5 }, { panelWp: 0 }, { region: 'unknown' },
+    { panelCount: 0 }, { panelCount: 1.5 }, { panelWp: 0 },
     { purchasePrice: Number.MAX_VALUE, renovationCosts: Number.MAX_VALUE },
   ]) {
     assert.equal(calculateCircleOne({ ...circleOneExample, ...patch }).valid, false, JSON.stringify(patch));

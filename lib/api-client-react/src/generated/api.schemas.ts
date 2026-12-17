@@ -452,15 +452,43 @@ export interface PaymentHoldResponse {
   error: string;
 }
 
-export type InvestmentAssumptionsRegion = typeof InvestmentAssumptionsRegion[keyof typeof InvestmentAssumptionsRegion];
+export interface InvestmentAddress {
+  /**
+     * @minLength 1
+     * @maxLength 240
+     */
+  address: string;
+}
+
+export type AddressEvidenceStatus = typeof AddressEvidenceStatus[keyof typeof AddressEvidenceStatus];
 
 
-export const InvestmentAssumptionsRegion = {
-  gorinchem: 'gorinchem',
-  gooi: 'gooi',
-  vlaanderen: 'vlaanderen',
-  outside: 'outside',
+export const AddressEvidenceStatus = {
+  matched: 'matched',
+  unknown: 'unknown',
+  unavailable: 'unavailable',
+  changed: 'changed',
 } as const;
+
+export type AddressEvidenceSource = typeof AddressEvidenceSource[keyof typeof AddressEvidenceSource];
+
+
+export const AddressEvidenceSource = {
+  PDOK: 'PDOK',
+  Vlaanderen: 'Vlaanderen',
+  none: 'none',
+} as const;
+
+export interface AddressEvidence {
+  address: string;
+  status: AddressEvidenceStatus;
+  source: AddressEvidenceSource;
+  checkedAt: string;
+  municipality?: string;
+  reference?: string;
+  latitude?: number;
+  longitude?: number;
+}
 
 export interface InvestmentAssumptions {
   /** @minimum 0 */
@@ -479,14 +507,11 @@ export interface InvestmentAssumptions {
   vacancyPercent: number;
   /** @minimum 0 */
   annualOperatingCosts: number;
-  region: InvestmentAssumptionsRegion;
   /**
      * @minimum 50
      * @maximum 60
      */
   radiusKm: number;
-  /** @minimum 0 */
-  distanceKm: number;
 }
 
 export interface InvestmentAssessment {

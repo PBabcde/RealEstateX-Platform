@@ -27,7 +27,7 @@ export function createInvestorReadySheet(input: {
   const lines = [
     "RealEstateX Investor Ready Sheet",
     `Deal: ${input.deal.title}`,
-    `Regio: ${input.deal.region}`,
+    `Marktlabel (geen adrescontrole): ${input.deal.region}`,
     `Vraagprijs: EUR ${input.deal.askingPrice.toLocaleString("nl-NL")}`,
     `Verwachte waarde: EUR ${input.deal.expectedValue.toLocaleString("nl-NL")}`,
     `Investeringsgrondslag: aankoop + aankoopkosten + renovatie excl. kit + kit`,
@@ -35,7 +35,8 @@ export function createInvestorReadySheet(input: {
     `Bruto BAR: ${pct(assessment.grossYieldPercent)}; ondergrens 7,5% (onafgerond getoetst)`,
     `Netto huurrendement: ${pct(assessment.netYieldPercent)} (na leegstand en exploitatie)`,
     `Baseline: 5 kW-warmtepomp + glas-op-glas-PV; kosten elk eenmaal`,
-    `Regio: ${assessment.circle ? `Cirkel ${assessment.circle}` : "geen geldige cirkel"}; handmatig opgegeven, niet geverifieerd`,
+    `Regio: ${assessment.circle ? `Cirkel ${assessment.circle}` : "geen geldige cirkel"}`,
+    assessment.regionVerification,
     `Investeringstoets: ${assessment.eligible ? "GEHAALD" : "NIET GEHAALD"}`,
     ...assessment.reasons,
     `Subsidies en energiebesparing verlagen de BAR-grondslag niet.`,
@@ -54,7 +55,7 @@ export function createInvestorReadySheet(input: {
     ...lines.flatMap(line => line.match(/.{1,95}(?:\s|$)|.{1,95}/g) ?? [line]).map((line, index) =>
       index === 0
         ? `(${escapePdfText(line)}) Tj`
-        : `0 -16 Td (${escapePdfText(line)}) Tj`,
+        : `0 -14 Td (${escapePdfText(line)}) Tj`,
     ),
     "ET",
   ].join("\n");

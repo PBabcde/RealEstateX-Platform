@@ -5,7 +5,6 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
-import type { InvestmentAssumptionsRegion } from './investmentAssumptionsRegion';
 
 export interface InvestmentAssumptions {
   /** @minimum 0 */
@@ -24,12 +23,9 @@ export interface InvestmentAssumptions {
   vacancyPercent: number;
   /** @minimum 0 */
   annualOperatingCosts: number;
-  region: InvestmentAssumptionsRegion;
   /**
      * @minimum 50
      * @maximum 60
      */
   radiusKm: number;
-  /** @minimum 0 */
-  distanceKm: number;
 }

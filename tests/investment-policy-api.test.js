@@ -19,10 +19,19 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
   const ownerId = randomUUID();
   const propertyId = randomUUID();
   let server;
+  const originalFetch = global.fetch;
+  let offline = false;
+  global.fetch = async (url, options) => {
+    if (new URL(url).hostname !== 'api.pdok.nl') return originalFetch(url, options);
+    if (offline) throw new Error('offline');
+    return Response.json({response: {numFound: 1, docs: [{bron:'BAG',type:'adres',
+      weergavenaam:'Dudokpark 1, 1217JE Hilversum', gemeentenaam:'Hilversum',
+      nummeraanduiding_id:'0402200001578484', centroide_ll:'POINT(5.16920455 52.2294016)'}]}});
+  };
   try {
     await pool.query("INSERT INTO tenants(id,name,is_personal) VALUES($1,'Policy test',true)", [tenantId]);
     await pool.query(`INSERT INTO properties(property_id,owner_id,adres,type,bouwjaar,woonoppervlak,energielabel,kenmerken)
-      VALUES($1,$2,'Test Gorinchem','Appartement',2000,80,'A','{}'::jsonb)`, [propertyId, ownerId]);
+      VALUES($1,$2,'Dudokpark 1, 1217 JE Hilversum','Appartement',2000,80,'A','{}'::jsonb)`, [propertyId, ownerId]);
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {
@@ -62,6 +71,7 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     assert.equal(change.status, 200);
     assert.equal((await change.json()).qualityGatePassed, false);
     assert.equal((await call(`/training/scenarios/${id}/promote`, "POST", {})).status, 403);
+    offline = true;
     await call(`/training/scenarios/${id}`, "PATCH", {monthlyRent: 1000, investmentAssumptions: {...assumptions, region: "outside"}});
     await pool.query(`UPDATE module_data SET data = jsonb_set(jsonb_set(data,
       '{qualityGatePassed}', 'true'), '{score,totalScore}', '100')
@@ -69,7 +79,8 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     assert.equal((await call(`/training/scenarios/${id}/promote`, "POST", {})).status, 403);
     const listed = await (await call("/training/scenarios")).json();
     assert.equal(listed.find(item => item.scenarioId === id).qualityGatePassed, false);
-    await call(`/training/scenarios/${id}`, "PATCH", {investmentAssumptions: {...assumptions, region: "gooi"}});
+    offline = false;
+    await call(`/training/scenarios/${id}`, "PATCH", {investmentAssumptions: {...assumptions, region: "vlaanderen"}});
     const promotedResponse = await call(`/training/scenarios/${id}/promote`, "POST", {});
     assert.equal(promotedResponse.status, 200);
     const promoted = await promotedResponse.json();
@@ -84,7 +95,19 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     assert.ok(text.includes("Totale investering: EUR 135000.00"));
     assert.ok(text.includes("Cirkel 2"));
     assert.ok(text.includes(`Bruto BAR: ${detail.deal.score.assessment.grossYieldPercent.toFixed(2)}%`));
+    assert.match(text, /PDOK\/BAG/);
+    assert.match(text, /Hemelsbreed/);
+    await pool.query("UPDATE properties SET adres='Onbekend' WHERE property_id=$1", [propertyId]);
+    const stale = await (await call(`/deals/${promoted.deal.dealId}`)).json();
+    assert.equal(stale.deal.score.assessment.eligible, false);
+    assert.equal(stale.deal.score.assessment.circle, null);
+    assert.match(stale.deal.score.assessment.regionVerification, /gewijzigd/);
+    assert.equal((await call(`/training/scenarios/${id}/promote`, 'POST', {})).status, 403);
+    const staleReport = await (await call(`/deals/${promoted.deal.dealId}/investor-ready-sheet`)).text();
+    assert.match(staleReport, /NIET GEHAALD/);
+    assert.doesNotMatch(staleReport, /Cirkel 2/);
   } finally {
+    global.fetch = originalFetch;
     if (server) await new Promise(resolve => server.close(resolve));
     await pool.end();
   }

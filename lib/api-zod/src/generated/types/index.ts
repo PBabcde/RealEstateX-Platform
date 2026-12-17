@@ -6,6 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './addressEvidence';
+export * from './addressEvidenceSource';
+export * from './addressEvidenceStatus';
 export * from './adminSessionInput';
 export * from './adminSessionStatus';
 export * from './analysisLimitResponse';
@@ -117,9 +120,9 @@ export * from './innovationIntakeInput';
 export * from './innovationIntakeResponse';
 export * from './innovationIntakeRole';
 export * from './innovationRecommendation';
+export * from './investmentAddress';
 export * from './investmentAssessment';
 export * from './investmentAssumptions';
-export * from './investmentAssumptionsRegion';
 export * from './investorInput';
 export * from './investorInputRiskProfile';
 export * from './investorMatch';

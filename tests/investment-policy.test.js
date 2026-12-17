@@ -1,6 +1,7 @@
+import { geocode } from "../artifacts/api-server/src/lib/investment-geocode.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assessInvestment, calculateReturns, classifyRegion } from "../lib/investment-policy/src/index.ts";
+import { assessInvestment, calculateReturns, classifyRegion, verifyRegion, propertyAddress } from "../lib/investment-policy/src/index.ts";
 import { calculateDealScore } from "../artifacts/api-server/src/lib/deal-score.ts";
 import { calculateNetRoi } from "../artifacts/api-server/src/lib/subsidy-engine.ts";
 import { createInvestorReadySheet } from "../artifacts/api-server/src/lib/investor-ready-sheet.ts";
@@ -10,7 +11,10 @@ import { calculateRental } from "../artifacts/api-server/src/lib/realestatex-mod
 const assumptions = { acquisitionCosts: 10000, heatPumpCosts: 9000, pvCosts: 6000,
   heatPumpKw: 5, glassGlassPv: true, vacancyPercent: 10, annualOperatingCosts: 3000,
   region: "gorinchem", radiusKm: 60, distanceKm: 60 };
-const base = { askingPrice: 150000, renovationCost: 25000, monthlyRent: 1250 };
+const address = 'Grote Markt 1, 4201 EA Gorinchem';
+const evidence = {address, status: 'matched', source:'PDOK', checkedAt:'2026-12-17', municipality:'Gorinchem',
+  reference:'0512200000024649', latitude:51.82988629, longitude:4.9751045};
+const base = { address, evidence, askingPrice: 150000, renovationCost: 25000, monthlyRent: 1250 };
 test("exactly 7.5% gross passes even when net yield is lower; a cent below fails", () => {
   const result = assessInvestment(base, assumptions);
   assert.equal(result.totalInvestment, 200000);
@@ -20,14 +24,36 @@ test("exactly 7.5% gross passes even when net yield is lower; a cent below fails
   assert.equal(assessInvestment({...base, monthlyRent: 1249.99}, assumptions).eligible, false);
   assert.equal(assessInvestment(base, {...assumptions, vacancyPercent: 100}).eligible, true);
 });
-test("three circles are distinct, including exact distance and radius boundaries", () => {
-  assert.equal(classifyRegion(assumptions), 1);
-  assert.equal(classifyRegion({...assumptions, distanceKm: 60.001}), null);
-  assert.equal(classifyRegion({...assumptions, radiusKm: 70}), null);
-  assert.equal(classifyRegion({...assumptions, radiusKm: 50, distanceKm: 50}), 1);
-  assert.equal(classifyRegion({...assumptions, region: "gooi", distanceKm: 200}), 2);
-  assert.equal(classifyRegion({...assumptions, region: "vlaanderen"}), 3);
-  assert.equal(classifyRegion({...assumptions, region: "outside"}), null);
+test('only source evidence for the current address counts; named areas override radius', () => {
+  const input = {...base, radiusKm: 60};
+  assert.equal(classifyRegion(assumptions), null);
+  assert.equal(classifyRegion(input), 1);
+  assert.equal(verifyRegion(input).distanceKm, 0);
+  assert.equal(classifyRegion({...input, address:'changed'}), null);
+  assert.equal(classifyRegion({...input, radiusKm:70}), null);
+  for (const municipality of ['Hilversum','Woerden']) {
+    assert.equal(classifyRegion({...input, evidence:{...evidence, municipality}}), 2);
+  }
+  const far = {...input, evidence:{...evidence, latitude:52.7}};
+  assert.equal(classifyRegion(far), null);
+  assert.equal(classifyRegion({...far, evidence:{...far.evidence, latitude:NaN}}), null);
+  const point = {...input, evidence:{...evidence, latitude:52.32}};
+  const radiusKm = verifyRegion(point).distanceKm;
+  assert.ok(radiusKm > 54 && radiusKm < 55);
+  assert.equal(classifyRegion({...point, radiusKm}), 1);
+  assert.equal(classifyRegion({...point, radiusKm:radiusKm-0.00001}), null);
+});
+test('Flemish house number only; no fuzzy, ambiguous, malformed or failed results', async () => {
+  const address = 'Grote Markt 1, 2000 Antwerpen';
+  const hit = {LocationType:'basisregisters_huisnummer_afgeleidVanObject', FormattedAddress:address,
+    ID:3738064, Municipality:'Antwerpen', Location:{Lat_WGS84:51.221305, Lon_WGS84:4.399159}};
+  const lookup = (hits) => geocode(address, async () => Response.json({LocationResult:hits}));
+  const region = evidence => classifyRegion({address, evidence, radiusKm:60});
+  assert.equal(region(await lookup([hit])), 3);
+  for (const hits of [[],[hit,hit],[{}],[{...hit,FormattedAddress:'Anders'}],[{...hit,LocationType:'straat'}],[{...hit,Location:undefined}]]) {
+    assert.equal(region(await lookup(hits)), null);
+  }
+  assert.equal((await geocode(address, async () => {throw Error('timeout')})).status, 'unavailable');
 });
 test("missing costs, wrong capacity and non-glass-glass PV never approve", () => {
   assert.equal(assessInvestment(base).eligible, false);
@@ -68,4 +94,12 @@ test("report, deal score and quick calculator use the identical investment denom
 test("overflow and non-finite values fail rather than producing passing ratios", () => {
   assert.throws(() => calculateReturns({purchasePrice: Number.MAX_VALUE, acquisitionCosts: Number.MAX_VALUE,
     renovationCosts: 0, heatPumpCosts: 1, pvCosts: 1, monthlyRent: 1000, vacancyPercent: 0, annualOperatingCosts: 0}));
+});
+
+test('combined and split dossier fields agree or fail closed', () => {
+  const property = {adres:'Grote Markt 1', postcode:'4201 EA', plaats:'Gorinchem'};
+  assert.equal(propertyAddress(property), 'Grote Markt 1, 4201EA Gorinchem');
+  assert.equal(propertyAddress({...property, adres:address}), address);
+  assert.equal(propertyAddress({...property, adres:address, postcode:'4201EB'}), '');
+  assert.equal(propertyAddress({...property, adres:address, plaats:'Utrecht'}), '');
 });

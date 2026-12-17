@@ -1,6 +1,6 @@
-import { assessInvestment, type InvestmentAssumptions } from "@workspace/investment-policy";
+import { assessInvestment, type RegionInput, type InvestmentAssumptions } from "@workspace/investment-policy";
 
-export type DealScoreInput = {
+export type DealScoreInput = Omit<RegionInput, "radiusKm"> & {
   investmentAssumptions?: InvestmentAssumptions;
   askingPrice: number;
   renovationCost: number;

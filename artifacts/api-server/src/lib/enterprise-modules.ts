@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { InvestmentAssumptions } from "@workspace/investment-policy";
-import { and, eq, like } from "drizzle-orm";
+import type { InvestmentAssumptions, AddressEvidence } from "@workspace/investment-policy";
+import { propertyRevision } from "./investment-geocode";
+import { and, eq, like, inArray } from "drizzle-orm";
 import { db } from "@workspace/db";
-import { moduleDataTable } from "@workspace/db/schema";
+import { moduleDataTable, propertiesTable } from "@workspace/db/schema";
 import {
   registerTrustMetadata,
   recordAuditEvent,
@@ -17,7 +18,13 @@ import {
   type SubsidyTrigger,
 } from "./subsidy-engine";
 
-export type DealRecord = {
+type PropertyLocation = {
+  address?: string;
+  evidence?: AddressEvidence;
+  propertyRevision?: string;
+};
+
+export type DealRecord = PropertyLocation & {
   investmentAssumptions?: InvestmentAssumptions;
   dealId: string;
   propertyId: string;
@@ -47,7 +54,7 @@ export type DealRecord = {
   updatedAt: string;
 };
 
-export type TrainingScenarioRecord = {
+export type TrainingScenarioRecord = PropertyLocation & {
   investmentAssumptions?: InvestmentAssumptions;
   scenarioId: string;
   propertyId: string;
@@ -199,12 +206,38 @@ async function writeJsonCollection<T>(
   await writeModuleData(`${kind}.json`, values, tenantId);
 }
 
+// No saved decision is authoritative after the linked object is changed or removed.
+async function currentLocations<T extends EnterpriseEntity>(kind: EntityKind, values: T[]): Promise<T[]> {
+  if (kind !== 'deal' && kind !== 'training-scenario') return values;
+  const records = values as (DealRecord | TrainingScenarioRecord)[];
+  const ids = [...new Set(records.filter(r => r.evidence).map(r => r.propertyId))];
+  const revisions = new Map<string, string>();
+  if (ids.length && db) {
+    const {propertyId, adres, postcode, plaats, updatedAt} = propertiesTable;
+    const rows = await db.select({propertyId, adres, postcode, plaats, updatedAt}).from(propertiesTable)
+      .where(inArray(propertyId, ids));
+    for (const row of rows) revisions.set(row.propertyId, propertyRevision({...row, updatedAt: row.updatedAt.toISOString()}));
+  } else if (ids.length) {
+    const {loadProperties} = await import('./realestatex-storage');
+    const properties = await loadProperties();
+    for (const id of ids) if (properties[id]) revisions.set(id, propertyRevision(properties[id]));
+  }
+  return records.map(record => {
+    if (record.evidence && (!record.propertyRevision || revisions.get(record.propertyId) !== record.propertyRevision)) {
+      record.address = undefined;
+      record.propertyRevision = undefined;
+      record.evidence = {address: '', source: 'none', status: 'changed', checkedAt: ''};
+    }
+    return (kind === 'deal' ? enrichDeal(record as DealRecord).deal : record) as T;
+  });
+}
+
 export async function listEntities<T extends EnterpriseEntity>(
   kind: EntityKind,
   tenantId: string,
 ): Promise<T[]> {
   const database = db;
-  if (!database) return listFromJson<T>(kind, tenantId);
+  if (!database) return currentLocations(kind, await listFromJson<T>(kind, tenantId));
   const rows = await database
     .select({ data: moduleDataTable.data })
     .from(moduleDataTable)
@@ -215,7 +248,7 @@ export async function listEntities<T extends EnterpriseEntity>(
         like(moduleDataTable.dataKey, `${kind}:%`),
       ),
     );
-  return rows.map((row) => row.data as T);
+  return currentLocations(kind, rows.map(row => row.data as T));
 }
 
 export async function getEntity<T extends EnterpriseEntity>(
@@ -226,7 +259,8 @@ export async function getEntity<T extends EnterpriseEntity>(
   const database = db;
   if (!database) {
     const values = await listFromJson<T>(kind, tenantId);
-    return values.find((value) => entityId(kind, value) === id);
+    const item = values.find((value) => entityId(kind, value) === id);
+    return item && (await currentLocations(kind, [item]))[0];
   }
   const [row] = await database
     .select({ data: moduleDataTable.data })
@@ -239,7 +273,7 @@ export async function getEntity<T extends EnterpriseEntity>(
       ),
     )
     .limit(1);
-  return row?.data as T | undefined;
+  return row ? (await currentLocations(kind, [row.data as T]))[0] : undefined;
 }
 
 export async function saveEntity<T extends EnterpriseEntity>(
@@ -367,6 +401,7 @@ export function enrichDeal(deal: DealRecord): {
     subsidyAmount: subsidies.totalEstimatedAmount,
   });
   const score = calculateDealScore({
+    address: deal.address, evidence: deal.evidence,
     investmentAssumptions: deal.investmentAssumptions,
     askingPrice: deal.askingPrice,
     renovationCost: deal.renovationCost,

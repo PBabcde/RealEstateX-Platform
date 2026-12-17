@@ -1,3 +1,4 @@
+import { propertyAddress } from "@workspace/investment-policy";
 import { useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -104,7 +105,7 @@ export function TrainingRoom() {
       ...current,
       propertyId,
       title: current.title || property?.adres || "",
-      region: current.region || property?.adres || "",
+      region: current.region,
       expectedValue: current.expectedValue || "",
     }));
   };
@@ -114,7 +115,7 @@ export function TrainingRoom() {
     investmentAssumptions: form.investmentAssumptions,
     propertyId: form.propertyId,
     title: form.title.trim(),
-    region: form.region.trim(),
+    region: form.region.trim() || selectedProperty?.adres.slice(0, 120) || "Onbekend",
     askingPrice: Number(form.askingPrice),
     renovationCost: Number(form.renovationCost),
     expectedValue: Number(form.expectedValue),
@@ -204,16 +205,16 @@ export function TrainingRoom() {
           <form onSubmit={save} className={cardClass}>
             <div className="flex items-start justify-between gap-4"><div><p className="mono text-[10px] uppercase tracking-[0.18em] text-[#c17b21]">{selectedId ? "Scenario bewerken" : "Nieuwe oefencase"}</p><h3 className="display mt-2 text-2xl font-bold">{activeScenario?.title ?? "Renovatiecase opzetten"}</h3></div>{selectedId && <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-bold">{activeScenario?.status ?? "LADEN"}</span>}</div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold sm:col-span-2">Toegankelijk object<select required value={form.propertyId} onChange={(event) => selectProperty(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="select-training-property"><option value="">Kies een object</option>{(properties.data ?? []).map((property) => <option key={property.propertyId} value={property.propertyId}>{property.adres} · {property.type} · {property.energielabel}</option>)}</select></label>
+              <label className="text-xs font-semibold sm:col-span-2">Toegankelijk object<select disabled={Boolean(selectedId)} required value={form.propertyId} onChange={(event) => selectProperty(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="select-training-property"><option value="">Kies een object</option>{(properties.data ?? []).map((property) => <option key={property.propertyId} value={property.propertyId}>{property.adres} · {property.type} · {property.energielabel}</option>)}</select></label>
               <label className="text-xs font-semibold">Titel<input required maxLength={160} value={form.title} onChange={(event) => updateField("title")(event.target.value)} placeholder="Energietransitie bovenwoning" className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-title" /></label>
-              <label className="text-xs font-semibold">Regio<input required maxLength={120} value={form.region} onChange={(event) => updateField("region")(event.target.value)} placeholder="Utrecht Oost" className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-region" /></label>
+              <label className="text-xs font-semibold">Marktlabel (optioneel, geen regiotoets)<input maxLength={120} value={form.region} onChange={(event) => updateField("region")(event.target.value)} placeholder="Utrecht Oost" className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-region" /></label>
               <label className="text-xs font-semibold">Vraagprijs<input required type="number" min="1" value={form.askingPrice} onChange={(event) => updateField("askingPrice")(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-asking-price" /></label>
               <label className="text-xs font-semibold">Verwachte waarde<input required type="number" min="1" value={form.expectedValue} onChange={(event) => updateField("expectedValue")(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-expected-value" /></label>
               <label className="text-xs font-semibold">Renovatie<input type="number" min="0" value={form.renovationCost} onChange={(event) => updateField("renovationCost")(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-renovation-cost" /></label>
               <label className="text-xs font-semibold">Huur per maand<input type="number" min="0" value={form.monthlyRent} onChange={(event) => updateField("monthlyRent")(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-monthly-rent" /></label>
               <label className="text-xs font-semibold sm:col-span-2">Gemeente<input value={form.municipality} onChange={(event) => updateField("municipality")(event.target.value)} placeholder={selectedProperty?.adres ?? "Optioneel"} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" data-testid="input-training-municipality" /></label>
             </div>
-            <InvestmentFields value={form.investmentAssumptions} onChange={value => setForm(current => ({ ...current, investmentAssumptions: value }))} />
+            <InvestmentFields address={propertyAddress(selectedProperty)} value={form.investmentAssumptions} onChange={value => setForm(current => ({ ...current, investmentAssumptions: value }))} />
             <InvestmentResult assessment={activeScenario?.score.assessment} />
             <p className="text-xs text-muted-foreground">De toets toont het laatst opgeslagen scenario. Sla gewijzigde invoer eerst op.</p>
              <RenovationStylePanel style={renovationStyle} onStyleChange={setRenovationStyle} floorArea={floorArea} estimate={renovationEstimate} onApply={() => renovationEstimate !== null && updateField("renovationCost")(String(renovationEstimate))} />
