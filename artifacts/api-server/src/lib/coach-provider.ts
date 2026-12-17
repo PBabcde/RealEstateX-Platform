@@ -298,10 +298,117 @@ export function buildCoachMessages(
   ];
 }
 
+export type CoachFetchOptions = {
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+};
+
+type CoachCompletionPayload = {
+  choices?: Array<{
+    message?: {
+      content?: unknown;
+    };
+  }>;
+};
+
+function safeFetchDiagnostics(
+  error: unknown,
+  fallbackErrorType: string,
+): {
+  errorType: string;
+  causeCode?: CoachNetworkErrorCode;
+  causeName?: string;
+} {
+  const fields = coachProviderLogFields(error);
+  return {
+    errorType: fields.error_type ?? fallbackErrorType,
+    ...(fields.cause_code ? { causeCode: fields.cause_code } : {}),
+    ...(fields.cause_name ? { causeName: fields.cause_name } : {}),
+  };
+}
+
+async function fetchCoachCompletion(
+  settings: CoachSettings,
+  messages: Array<{ role: "system" | "user"; content: string }>,
+  options: CoachFetchOptions = {},
+): Promise<CoachCompletionPayload> {
+  const controller = new AbortController();
+  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? COACH_TIMEOUT_MS,
+  );
+
+  try {
+    let response: Response;
+    try {
+      response = await fetchImpl(
+        `${settings.baseURL!.replace(/\/+$/u, "")}/chat/completions`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${settings.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: settings.model,
+            max_completion_tokens: 1_200,
+            messages,
+          }),
+          signal: controller.signal,
+        },
+      );
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new CoachProviderError("timeout", { errorType: "AbortError" });
+      }
+      const category = classifyCoachProviderError(error) === "timeout"
+        ? "timeout"
+        : "provider_unavailable";
+      const diagnostics = safeFetchDiagnostics(error, "TypeError");
+      throw new CoachProviderError(category, diagnostics);
+    }
+
+    if (!response.ok) {
+      const category = response.status === 408
+        ? "timeout"
+        : classifyCoachProviderError({ status: response.status });
+      throw new CoachProviderError(category, {
+        upstreamStatus: response.status,
+        errorType: "HTTPError",
+      });
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new CoachProviderError("timeout", { errorType: "AbortError" });
+      }
+      const isInvalidJson =
+        error instanceof SyntaxError || safeConstructorName(error) === "SyntaxError";
+      const diagnostics = safeFetchDiagnostics(error, isInvalidJson ? "SyntaxError" : "TypeError");
+      throw new CoachProviderError(
+        isInvalidJson ? "invalid_response" : "provider_unavailable",
+        diagnostics,
+      );
+    }
+
+    if (!payload || typeof payload !== "object") {
+      throw new CoachProviderError("invalid_response");
+    }
+    return payload as CoachCompletionPayload;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function generateCoachReply(
   question: string,
   passages: RagPassage[],
   settings: CoachSettings = readCoachSettings(),
+  fetchOptions: CoachFetchOptions = {},
 ): Promise<CoachReply> {
   if (!settings.configured || !settings.apiKey || !settings.baseURL) {
     throw new CoachProviderError(
@@ -310,16 +417,12 @@ export async function generateCoachReply(
   }
 
   try {
-    const client = createOpenAIClient(settings.apiKey, settings.baseURL).withOptions({
-      timeout: COACH_TIMEOUT_MS,
-      maxRetries: 0,
-    });
-    const completion = await client.chat.completions.create({
-      model: settings.model,
-      max_completion_tokens: 1_200,
-      messages: buildCoachMessages(question, passages),
-    });
-    const answer = completion.choices[0]?.message?.content;
+    const completion = await fetchCoachCompletion(
+      settings,
+      buildCoachMessages(question, passages),
+      fetchOptions,
+    );
+    const answer = completion.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) {
       throw new CoachProviderError("invalid_response");
     }
