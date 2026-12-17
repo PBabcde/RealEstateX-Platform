@@ -7,6 +7,7 @@ export const TRAFFIC_EVENT_NAMES = [
   "coach_opened",
   "coach_message",
   "contribution_click",
+  "scenario_action",
 ] as const;
 
 export function parseConsentTrafficEvent(input: unknown) {

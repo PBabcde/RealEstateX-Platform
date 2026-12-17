@@ -118,7 +118,7 @@ export const recordPublicTrafficEventBodyReferrerMax = 300;
 export const RecordPublicTrafficEventBody = zod.object({
   "consent": zod.literal(true),
   "sessionId": zod.string().min(recordPublicTrafficEventBodySessionIdMin).max(recordPublicTrafficEventBodySessionIdMax),
-  "eventType": zod.enum(['page_view', 'tool_open', 'calculator_completed', 'coach_opened', 'coach_message', 'contribution_click']),
+  "eventType": zod.enum(['page_view', 'tool_open', 'calculator_completed', 'coach_opened', 'coach_message', 'contribution_click', 'scenario_action']),
   "pageUrl": zod.string().max(recordPublicTrafficEventBodyPageUrlMax),
   "referrer": zod.string().max(recordPublicTrafficEventBodyReferrerMax).optional(),
   "platform": zod.enum(['realestatex']).optional()

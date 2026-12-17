@@ -23,6 +23,7 @@ import apiDocsRouter from "./routes/api-docs";
 import { isIndependentAccessRequest } from "./lib/admin-access";
 import { createRateLimiter } from "./lib/rate-limiter";
 import { frontendShellFallback } from "./lib/frontend-routes";
+import scenarioPagesRouter from "./routes/scenario-pages";
 
 const app: Express = express();
 const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
@@ -108,6 +109,7 @@ app.use((req, res, next) => {
 app.use("/api/core", attachEnterpriseContext, enterpriseRecoveryGuard);
 
 app.use("/api", router);
+app.use(scenarioPagesRouter);
 
 const frontendDirectory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

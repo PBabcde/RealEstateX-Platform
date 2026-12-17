@@ -113,6 +113,11 @@ export function isIndependentAccessRequest(req: Request): boolean {
     "/api/community/posts",
     "/api/public/manual-invoice-details",
   ].includes(path)) return true;
+  if (req.method === "GET" && [
+    "/scenarios/huis-splitsen-kosten-vergunning",
+    "/scenarios/wws-punten-berekenen",
+    "/scenarios/overwaarde-benutten",
+  ].includes(path)) return true;
   return isAdminAccessSession(req) && (
     path === "/api/account" ||
     path === "/api/admin/control-room" ||

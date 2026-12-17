@@ -18,6 +18,7 @@
     "test:homepage-api": "tsx --test ../artifacts/api-server/tests/homepage-api.test.mjs",
     "test:startup-tables": "tsx --test ../artifacts/api-server/tests/startup-tables.test.mjs",
     "test:innovation-promotion": "tsx --test ../artifacts/api-server/tests/innovation-promotion.test.mjs",
+    "test:keyword-engine": "tsx --test ../artifacts/api-server/tests/keyword-engine.test.mjs",
     "test:legacy-session-cleanup:postgres": "tsx ./src/legacy-session-cleanup-integration.ts",
     "test:sales-crm": "tsx ../tests/sales_crm.test.js",
     "test:energyx": "tsx ../tests/energyx.test.js",

@@ -4046,7 +4046,7 @@ components:
           maxLength: 64
         eventType:
           type: string
-          enum: [page_view, tool_open, calculator_completed, coach_opened, coach_message, contribution_click]
+          enum: [page_view, tool_open, calculator_completed, coach_opened, coach_message, contribution_click, scenario_action]
         pageUrl:
           type: string
           maxLength: 300
