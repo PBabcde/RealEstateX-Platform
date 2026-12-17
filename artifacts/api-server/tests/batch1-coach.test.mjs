@@ -168,6 +168,7 @@ test("coach provider logs include only safe category and upstream diagnostics", 
   const fields = coachProviderLogFields(error);
   assert.deepEqual(fields, {
     category: "provider_unavailable",
+    reason_code: "upstream_http_error",
     upstream_status: 502,
     error_type: "api_error",
   });

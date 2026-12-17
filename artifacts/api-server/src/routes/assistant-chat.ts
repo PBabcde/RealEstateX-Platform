@@ -42,7 +42,7 @@ import { attachEnterpriseContext } from "../lib/enterprise-core-access";
 import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { createRateLimiter } from "../lib/rate-limiter";
 import {
-  coachProviderLogFields,
+  coachRequestFailureLogFields,
   coachConfigurationErrorCategory,
   coachErrorMessage,
   CoachProviderError,
@@ -138,7 +138,9 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
   if (!settings.configured) {
     const category = coachConfigurationErrorCategory(settings.configurationError);
     req.log?.warn(
-      { category, error_type: "CoachConfigurationError" },
+      coachRequestFailureLogFields(
+        new CoachProviderError(category, { errorType: "CoachConfigurationError" }),
+      ),
       "Model coach request failed",
     );
     res.status(503).json({ error: coachErrorMessage(category), code: category.toUpperCase() });
@@ -154,8 +156,12 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
     res.json(PostAssistantCoachMessageResponse.parse(await generateCoachReply(message, passages, settings)));
   } catch (error) {
     const fields = error instanceof CoachProviderError
-      ? coachProviderLogFields(error)
-      : { ...coachProviderLogFields(error), category: "provider_unavailable" as const };
+      ? coachRequestFailureLogFields(error)
+      : {
+          ...coachRequestFailureLogFields(error),
+          category: "provider_unavailable" as const,
+          reason_code: "provider_error" as const,
+        };
     const category = fields.category;
     req.log?.warn(fields, "Model coach request failed");
     const status =
