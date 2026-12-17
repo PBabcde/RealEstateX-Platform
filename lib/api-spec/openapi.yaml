@@ -2952,6 +2952,23 @@ components:
         vacancyPercent: { type: number, minimum: 0, maximum: 100 }
         annualOperatingCosts: { type: number, minimum: 0 }
         radiusKm: { type: number, minimum: 50, maximum: 60 }
+        rentStart: { type: string, maxLength: 10 }
+        rentCertificate: { type: string, maxLength: 4096 }
+    RentReview:
+      type: object
+      required: [status, source, date, missing, regime, maximum, assessedRent, grossBar, barPassed, reference, points]
+      properties:
+        status: { type: string }
+        source: { type: string }
+        date: { type: string }
+        missing: { type: array, items: { type: string } }
+        regime: { type: string }
+        reference: { type: string }
+        points: { type: ["number", "null"] }
+        maximum: { type: ["number", "null"] }
+        assessedRent: { type: ["number", "null"] }
+        grossBar: { type: ["number", "null"] }
+        barPassed: { type: ["boolean", "null"] }
     InvestmentAssessment:
       type: object
       required: [version, eligible, reasons, circle, totalInvestment, grossYieldPercent, netYieldPercent, baselineHeatPumpKw, regionVerification]
@@ -2965,6 +2982,7 @@ components:
         netYieldPercent: { type: ["number", "null"] }
         baselineHeatPumpKw: { type: number }
         regionVerification: { type: string }
+        rentReview: { $ref: "#/components/schemas/RentReview" }
     DealInput:
       type: object
       required: [propertyId, title, region, askingPrice, expectedValue]

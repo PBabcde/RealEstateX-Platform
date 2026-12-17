@@ -28,4 +28,8 @@ export interface InvestmentAssumptions {
      * @maximum 60
      */
   radiusKm: number;
+  /** @maxLength 10 */
+  rentStart?: string;
+  /** @maxLength 4096 */
+  rentCertificate?: string;
 }

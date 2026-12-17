@@ -512,6 +512,29 @@ export interface InvestmentAssumptions {
      * @maximum 60
      */
   radiusKm: number;
+  /** @maxLength 10 */
+  rentStart?: string;
+  /** @maxLength 4096 */
+  rentCertificate?: string;
+}
+
+export interface RentReview {
+  status: string;
+  source: string;
+  date: string;
+  missing: string[];
+  regime: string;
+  reference: string;
+  /** @nullable */
+  points: number | null;
+  /** @nullable */
+  maximum: number | null;
+  /** @nullable */
+  assessedRent: number | null;
+  /** @nullable */
+  grossBar: number | null;
+  /** @nullable */
+  barPassed: boolean | null;
 }
 
 export interface InvestmentAssessment {
@@ -528,6 +551,7 @@ export interface InvestmentAssessment {
   netYieldPercent: number | null;
   baselineHeatPumpKw: number;
   regionVerification: string;
+  rentReview?: RentReview;
 }
 
 export interface DealInput {

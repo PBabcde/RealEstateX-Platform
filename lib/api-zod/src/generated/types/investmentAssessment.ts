@@ -5,6 +5,7 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { RentReview } from './rentReview';
 
 export interface InvestmentAssessment {
   version: string;
@@ -20,4 +21,5 @@ export interface InvestmentAssessment {
   netYieldPercent: number | null;
   baselineHeatPumpKw: number;
   regionVerification: string;
+  rentReview?: RentReview;
 }

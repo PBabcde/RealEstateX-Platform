@@ -170,6 +170,7 @@ export * from './publicTrafficEventInputPlatform';
 export * from './recommendedDeal';
 export * from './rentalInput';
 export * from './rentalResult';
+export * from './rentReview';
 export * from './retrievalInput';
 export * from './retrievalResponse';
 export * from './saasEntitlements';

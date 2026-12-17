@@ -13,3 +13,7 @@ The user approved aligning these four principles in the existing logic, calculat
 **Why:** The user explicitly asked to align exactly these four points before adding screens after the comparison revealed conflicting definitions.
 
 **How to apply:** Preserve these definitions across features. Treat incomplete legacy inputs as needing reassessment, not as approved. The user requested verifiable geographic data rather than self-declaration. Randstad transition zones are a working policy definition, not an official geography or a user-confirmed municipal list; investment eligibility must not be presented as official WWS, legal or installation approval.
+
+Treat the Huurcommissie calculation and independent validation as separate steps. The public Huurprijscheck is not the issuer of a RealEstateX validation code.
+
+**Why:** The user requires validated rent evidence, not a manually entered score; a table lookup alone cannot establish the dwelling's actual points. When changing annual tables use the Staatscourant PDF, not the online summary: the 2027 Huurcommissie HTML used ambiguous comma separators at 227 and 245 points.

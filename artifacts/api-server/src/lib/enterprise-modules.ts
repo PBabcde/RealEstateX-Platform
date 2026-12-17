@@ -402,6 +402,7 @@ export function enrichDeal(deal: DealRecord): {
   });
   const score = calculateDealScore({
     address: deal.address, evidence: deal.evidence,
+    woonoppervlak: deal.woonoppervlak, energyLabel: deal.energyLabel,
     investmentAssumptions: deal.investmentAssumptions,
     askingPrice: deal.askingPrice,
     renovationCost: deal.renovationCost,
