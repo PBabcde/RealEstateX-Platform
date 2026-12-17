@@ -75,6 +75,16 @@ export function Landing() {
             <Link href="/cirkel-1/preview" className="rounded-xl border border-border px-5 py-3 text-xs font-bold hover:bg-secondary" data-testid="link-home-circle-one-preview">Cirkel 1 proberen zonder account</Link>
           </div>
         </section>
+        <section className="mb-8 rounded-2xl border border-border bg-card p-5 sm:p-7" aria-labelledby="scenario-guides-title" data-testid="section-scenario-guides">
+          <p className="mono text-[10px] uppercase tracking-[0.16em] text-[#58745f]">Scenario’s met bronnen</p>
+          <h2 id="scenario-guides-title" className="display mt-2 text-xl font-bold">Verken drie vastgoedvragen</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Praktische uitleg met officiële verwijzingen en controledatum. Indicatief; geen vergunningsoordeel, WWS-berekening, taxatie of financieel advies.</p>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-3">
+            <li><a className="block rounded-xl border border-border bg-background p-3 text-sm font-semibold hover:bg-secondary" href="/scenarios/huis-splitsen-kosten-vergunning" data-testid="link-scenario-splitting">Huis splitsen: kosten en vergunning</a></li>
+            <li><a className="block rounded-xl border border-border bg-background p-3 text-sm font-semibold hover:bg-secondary" href="/scenarios/wws-punten-berekenen" data-testid="link-scenario-wws">WWS-punten controleren</a></li>
+            <li><a className="block rounded-xl border border-border bg-background p-3 text-sm font-semibold hover:bg-secondary" href="/scenarios/overwaarde-benutten" data-testid="link-scenario-equity">Overwaarde verkennen</a></li>
+          </ul>
+        </section>
         <InnovationIntake />
         <section className="grid gap-4 sm:grid-cols-3" aria-label="Mogelijkheden">
           {features.map(({ icon: Icon, title, text }) => (

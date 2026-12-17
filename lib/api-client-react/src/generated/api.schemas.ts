@@ -1796,6 +1796,7 @@ export const PublicTrafficEventInputEventType = {
   coach_opened: 'coach_opened',
   coach_message: 'coach_message',
   contribution_click: 'contribution_click',
+  scenario_action: 'scenario_action',
 } as const;
 
 export type PublicTrafficEventInputPlatform = typeof PublicTrafficEventInputPlatform[keyof typeof PublicTrafficEventInputPlatform];

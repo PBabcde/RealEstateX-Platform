@@ -40,6 +40,7 @@ const eventLabels: Record<string, string> = {
   coach_opened: 'Coach geopend',
   coach_message: 'Coachvragen',
   contribution_click: 'Bijdrageklikken · RealEstateX',
+  scenario_action: 'Scenario-acties',
 };
 
 function StatCard({ label, value, detail, icon: Icon }: { label: string; value: string | number; detail: string; icon: LucideIcon }) {
