@@ -20,7 +20,9 @@ function firstNonEmpty(...values: Array<string | undefined>): string | undefined
 }
 
 function cleanApiKey(value: string): string {
-  let cleaned = value.replace(/\s/gu, "");
+  let cleaned = value
+    .replace(/[\u0000-\u001f\u007f-\u009f]/gu, "")
+    .replace(/\s/gu, "");
   while (
     cleaned.length >= 2 &&
     ((cleaned[0] === "'" && cleaned[cleaned.length - 1] === "'") ||

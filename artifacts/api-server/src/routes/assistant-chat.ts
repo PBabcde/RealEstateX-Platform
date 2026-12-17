@@ -135,11 +135,14 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
     return;
   }
   const settings = readCoachSettings();
+  const sensitiveValues = [message];
   if (!settings.configured) {
     const category = coachConfigurationErrorCategory(settings.configurationError);
     req.log?.warn(
       coachRequestFailureLogFields(
         new CoachProviderError(category, { errorType: "CoachConfigurationError" }),
+        process.env,
+        sensitiveValues,
       ),
       "Model coach request failed",
     );
@@ -153,12 +156,15 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
       req.enterpriseContext.tenantId,
       4,
     );
+    sensitiveValues.push(
+      ...passages.flatMap(({ filename, text }) => [filename, text]),
+    );
     res.json(PostAssistantCoachMessageResponse.parse(await generateCoachReply(message, passages, settings)));
   } catch (error) {
     const fields = error instanceof CoachProviderError
-      ? coachRequestFailureLogFields(error)
+      ? coachRequestFailureLogFields(error, process.env, sensitiveValues)
       : {
-          ...coachRequestFailureLogFields(error),
+          ...coachRequestFailureLogFields(error, process.env, sensitiveValues),
           category: "provider_unavailable" as const,
           reason_code: "provider_error" as const,
         };

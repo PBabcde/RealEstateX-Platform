@@ -41,6 +41,10 @@ export const COACH_DIAGNOSTIC_REASON_CODES = [
   "upstream_response_read_error",
   "upstream_invalid_payload",
   "upstream_invalid_response",
+  "request_invalid_url",
+  "request_invalid_header",
+  "request_body_construction_error",
+  "provider_setup_error",
   "provider_error",
 ] as const;
 
@@ -91,6 +95,7 @@ export class CoachProviderError extends Error {
     errorType?: string;
     causeCode?: CoachNetworkErrorCode;
     causeName?: string;
+    safeMessage?: string;
     reasonCode: CoachDiagnosticReasonCode;
   };
 
@@ -101,6 +106,7 @@ export class CoachProviderError extends Error {
       errorType?: string;
       causeCode?: CoachNetworkErrorCode;
       causeName?: string;
+      safeMessage?: string;
       reasonCode?: CoachDiagnosticReasonCode;
     },
   ) {
@@ -226,9 +232,35 @@ function safeErrorType(value: unknown): string | undefined {
     : undefined;
 }
 
+function safeCoachErrorMessage(
+  value: unknown,
+  sensitiveValues: string[] = [],
+): string | undefined {
+  if (typeof value !== "string") return undefined;
+  let message = value;
+  for (const sensitiveValue of [...new Set(sensitiveValues.filter((entry) => entry.length > 0))]
+    .sort((left, right) => right.length - left.length)) {
+    message = message.split(sensitiveValue).join("[redacted]");
+  }
+  message = message
+    .replace(/\bBearer\s+[^\s,"'<>]+/giu, "Bearer [redacted]")
+    .replace(/\bsk-[A-Za-z0-9_-]{4,}\b/giu, "[redacted]")
+    .replace(/https?:\/\/[^\s"'<>]+/giu, "[url]")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 180);
+  if (!/^(?:(?:TypeError|Error):\s*)?(?:fetch failed|failed to fetch|network error|network request failed|headers?\b|invalid (?:url|header|character)|only absolute urls|connect(?:ion)? (?:refused|reset|timed out)|getaddrinfo|eai_again|econn(?:refused|reset)|etimedout|socket|tls|ssl|certificate|operation was aborted|request timed out)\b/iu.test(message) &&
+      !/\bByteString\b/iu.test(message)) {
+    return undefined;
+  }
+  return message || undefined;
+}
+
 type ErrorLike = {
   cause?: unknown;
   code?: unknown;
+  message?: unknown;
   name?: unknown;
   status?: unknown;
   type?: unknown;
@@ -383,12 +415,27 @@ export function coachProviderLogFields(error: unknown): {
 export function coachRequestFailureLogFields(
   error: unknown,
   env: NodeJS.ProcessEnv = process.env,
+  sensitiveValues: string[] = [],
 ): ReturnType<typeof coachProviderLogFields> & {
   config_shape: AIProviderConfigShape;
+  safe_message?: string;
 } {
+  const config = readAIProviderConfig(env);
+  const diagnostics =
+    error instanceof CoachProviderError ? error.diagnostics : undefined;
+  const sourceMessage = diagnostics?.safeMessage ??
+    (error instanceof Error ? error.message : undefined);
+  const safeMessage = safeCoachErrorMessage(sourceMessage, [
+    env.COACH_API_KEY ?? "",
+    env.AI_INTEGRATIONS_OPENAI_API_KEY ?? "",
+    env.OPENAI_API_KEY ?? "",
+    config.apiKey ?? "",
+    ...sensitiveValues,
+  ]);
   return {
     ...coachProviderLogFields(error),
     config_shape: readAIProviderConfigShape(env),
+    ...(safeMessage ? { safe_message: safeMessage } : {}),
   };
 }
 
@@ -478,17 +525,24 @@ type CoachCompletionPayload = {
 function safeFetchDiagnostics(
   error: unknown,
   fallbackErrorType: string,
+  sensitiveValues: string[] = [],
+  includeMessage = false,
 ): {
   errorType: string;
   causeCode?: CoachNetworkErrorCode;
   causeName?: string;
+  safeMessage?: string;
   reasonCode: CoachDiagnosticReasonCode;
 } {
   const fields = coachProviderLogFields(error);
+  const message = includeMessage
+    ? safeCoachErrorMessage((error as ErrorLike | null)?.message, sensitiveValues)
+    : undefined;
   return {
     errorType: fields.error_type ?? fallbackErrorType,
     ...(fields.cause_code ? { causeCode: fields.cause_code } : {}),
     ...(fields.cause_name ? { causeName: fields.cause_name } : {}),
+    ...(message ? { safeMessage: message } : {}),
     reasonCode: fields.reason_code,
   };
 }
@@ -498,8 +552,45 @@ async function fetchCoachCompletion(
   messages: Array<{ role: "system" | "user"; content: string }>,
   options: CoachFetchOptions = {},
 ): Promise<CoachCompletionPayload> {
-  const controller = new AbortController();
-  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const sensitiveValues = [settings.apiKey ?? "", ...messages.map(({ content }) => content)];
+  let controller: AbortController;
+  let fetchImpl: typeof fetch;
+  let requestURL: string;
+  let headers: Record<string, string>;
+  let body: string;
+  let setupReason: CoachDiagnosticReasonCode = "provider_setup_error";
+  try {
+    controller = new AbortController();
+    fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+    setupReason = "request_invalid_url";
+    requestURL = new URL(
+      `${settings.baseURL!.replace(/\/+$/u, "")}/chat/completions`,
+    ).toString();
+    setupReason = "request_invalid_header";
+    headers = {
+      Authorization: `Bearer ${settings.apiKey}`,
+      "Content-Type": "application/json",
+    };
+    new Headers(headers);
+    setupReason = "request_body_construction_error";
+    body = JSON.stringify({
+      model: settings.model,
+      max_completion_tokens: 1_200,
+      messages,
+    });
+  } catch (error) {
+    const category = setupReason === "request_invalid_url"
+      ? "invalid_configuration"
+      : setupReason === "request_invalid_header"
+        ? "invalid_api_key"
+        : setupReason === "request_body_construction_error"
+          ? "invalid_response"
+          : "provider_unavailable";
+    throw new CoachProviderError(category, {
+      ...safeFetchDiagnostics(error, "TypeError", sensitiveValues, true),
+      reasonCode: setupReason,
+    });
+  }
   const timeout = setTimeout(
     () => controller.abort(),
     options.timeoutMs ?? COACH_TIMEOUT_MS,
@@ -508,22 +599,12 @@ async function fetchCoachCompletion(
   try {
     let response: Response;
     try {
-      response = await fetchImpl(
-        `${settings.baseURL!.replace(/\/+$/u, "")}/chat/completions`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${settings.apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: settings.model,
-            max_completion_tokens: 1_200,
-            messages,
-          }),
-          signal: controller.signal,
-        },
-      );
+      response = await fetchImpl(requestURL, {
+        method: "POST",
+        headers,
+        body,
+        signal: controller.signal,
+      });
     } catch (error) {
       if (controller.signal.aborted) {
         throw new CoachProviderError("timeout", {
@@ -534,7 +615,12 @@ async function fetchCoachCompletion(
       const category = classifyCoachProviderError(error) === "timeout"
         ? "timeout"
         : "provider_unavailable";
-      const diagnostics = safeFetchDiagnostics(error, "TypeError");
+      const diagnostics = safeFetchDiagnostics(
+        error,
+        "TypeError",
+        sensitiveValues,
+        true,
+      );
       throw new CoachProviderError(category, {
         ...diagnostics,
         reasonCode: category === "timeout"
