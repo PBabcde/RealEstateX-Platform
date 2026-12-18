@@ -357,49 +357,69 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
   }
 });
 
-publicSalesRouter.post("/public/traffic", async (req, res): Promise<void> => {
-  try {
-    const body = parseConsentTrafficEvent(req.body);
-    if (!body) {
-      res.status(400).json({ error: "De meetgebeurtenis is ongeldig of mist toestemming." });
-      return;
-    }
-    // The client only sends events after the visitor gave measurement consent.
-    const address = clientAddress(req);
-    const ipHash = hashAddress(address);
-    if (!allowTraffic(ipHash)) {
-      res.status(429).json({ error: "Too many events." });
-      return;
-    }
-    const sessionId = text(body.sessionId, 64);
-    const pageUrl = pathOnly(body.pageUrl);
-    const eventType = body.eventType;
-    if (!sessionId || !/^[A-Za-z0-9_-]{8,64}$/u.test(sessionId) || !pageUrl || !eventType || !TRAFFIC_EVENT_TYPES.has(eventType)) {
-      res.status(400).json({ error: "Invalid traffic event." });
-      return;
-    }
+type PublicTrafficRecord = {
+  tenantId: string;
+  sessionId: string;
+  pageUrl: string;
+  referrer: string | null;
+  eventType: (typeof TRAFFIC_EVENT_NAMES)[number];
+  platform: string | null;
+};
+
+type PublicTrafficHandlerDependencies = {
+  persist?: (event: PublicTrafficRecord) => Promise<void>;
+  allow?: (sessionId: string) => boolean;
+};
+
+export function createPublicTrafficHandler(
+  dependencies: PublicTrafficHandlerDependencies = {},
+) {
+  const allow = dependencies.allow ?? allowTraffic;
+  const persist = dependencies.persist ?? (async (event: PublicTrafficRecord) => {
     const { db } = requireDb();
     await db.transaction(async (tx) => {
       await tx.delete(trafficEventsTable).where(
         lt(trafficEventsTable.timestamp, trafficRetentionCutoff()),
       );
-      await tx.insert(trafficEventsTable).values({
+      await tx.insert(trafficEventsTable).values(event);
+    });
+  });
+
+  return async (req: Request, res: Response): Promise<void> => {
+    try {
+      const body = parseConsentTrafficEvent(req.body);
+      if (!body) {
+        res.status(400).json({ error: "De meetgebeurtenis is ongeldig of mist toestemming." });
+        return;
+      }
+      const sessionId = text(body.sessionId, 64);
+      const pageUrl = pathOnly(body.pageUrl);
+      const eventType = body.eventType;
+      if (!sessionId || !/^[A-Za-z0-9_-]{8,64}$/u.test(sessionId) || !pageUrl || !TRAFFIC_EVENT_TYPES.has(eventType)) {
+        res.status(400).json({ error: "Invalid traffic event." });
+        return;
+      }
+      if (!allow(sessionId)) {
+        res.status(429).json({ error: "Too many events." });
+        return;
+      }
+      await persist({
         tenantId: DEFAULT_TENANT_ID,
         sessionId,
         pageUrl,
-        referrer: referrerHost(body.referrer),
-        userAgent: text(req.headers["user-agent"], 300),
-        ipHash,
+        referrer: referrerHost(body.referrer) ?? null,
         eventType,
         platform: body.platform ?? null,
       });
-    });
-    res.status(204).end();
-  } catch (error) {
-    req.log?.error({ err: error }, "Could not save the traffic event");
-    res.status(503).json({ error: "Traffic event could not be saved." });
-  }
-});
+      res.status(204).end();
+    } catch (error) {
+      req.log?.error({ err: error }, "Could not save the traffic event");
+      res.status(503).json({ error: "Traffic event could not be saved." });
+    }
+  };
+}
+
+publicSalesRouter.post("/public/traffic", createPublicTrafficHandler());
 
 export const salesRouter: IRouter = Router();
 

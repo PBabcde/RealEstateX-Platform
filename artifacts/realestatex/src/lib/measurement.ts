@@ -56,6 +56,22 @@ export function trackPageView(path: string): void {
   trackEvent('page_view', undefined, path);
 }
 
+export function createPageViewReporter(
+  sendPageView: (path: string) => void = trackPageView,
+): (path: string, consent: MeasurementConsent) => void {
+  let lastReportedPath: string | undefined;
+  return (path, consent) => {
+    if (consent !== 'granted') {
+      lastReportedPath = undefined;
+      return;
+    }
+    if (path === lastReportedPath) return;
+    lastReportedPath = path;
+    if (path.startsWith('/sign-')) return;
+    sendPageView(path);
+  };
+}
+
 export type MeasuredEvent =
   | 'page_view'
   | 'calculator_completed'
@@ -83,5 +99,17 @@ export function trackEvent(
       ...(eventType === 'page_view' && document.referrer ? { referrer: document.referrer } : {}),
     }),
     responseType: 'text',
-  }).catch(() => undefined);
+  }).catch((error: unknown) => {
+    const status =
+      error !== null &&
+      typeof error === 'object' &&
+      'status' in error &&
+      typeof error.status === 'number'
+        ? error.status
+        : undefined;
+    console.warn('Consent-based measurement event was not delivered.', {
+      eventType,
+      ...(status === undefined ? {} : { status }),
+    });
+  });
 }

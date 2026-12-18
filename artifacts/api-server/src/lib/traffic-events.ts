@@ -22,3 +22,36 @@ export function parseConsentTrafficEvent(input: unknown) {
   }
   return parsed.data;
 }
+
+export type TrafficEventCount = {
+  eventType: string;
+  platform: string | null;
+  count: number;
+};
+
+export function aggregateTrafficInsights(
+  eventCounts: readonly TrafficEventCount[],
+): {
+  pageViews: number;
+  calculatorCompletions: number;
+  coachOpened: number;
+  coachMessages: number;
+  contributionClicks: number;
+} {
+  const count = (eventType: string) =>
+    eventCounts
+      .filter((row) => row.eventType === eventType)
+      .reduce((total, row) => total + row.count, 0);
+
+  return {
+    pageViews: count("page_view"),
+    calculatorCompletions: count("calculator_completed"),
+    coachOpened: count("coach_opened"),
+    coachMessages: count("coach_message"),
+    contributionClicks: eventCounts
+      .filter((row) =>
+        row.eventType === "contribution_click" && row.platform === "realestatex",
+      )
+      .reduce((total, row) => total + row.count, 0),
+  };
+}
