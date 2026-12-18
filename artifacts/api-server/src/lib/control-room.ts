@@ -17,7 +17,11 @@ import {
   type DealRecord,
 } from "./enterprise-modules";
 import { isAIProviderConfigured } from "./ai-provider-config";
-import { aggregateTrafficInsights } from "./traffic-events";
+import {
+  aggregateControlRoomInsights,
+  countValue,
+  type ControlRoomInsights,
+} from "./control-room-insights";
 
 type ControlRoomStatus =
   | "active"
@@ -116,10 +120,6 @@ export function recordControlRoomError(): void {
   recentEvents.length = Math.min(recentEvents.length, MAX_EVENTS);
 }
 
-function countValue(rows: Array<{ count: number }>): number | null {
-  return Number.isFinite(rows[0]?.count) ? rows[0].count : null;
-}
-
 async function safely<T>(
   fallback: T,
   action: () => Promise<T>,
@@ -129,6 +129,75 @@ async function safely<T>(
   } catch {
     return fallback;
   }
+}
+
+async function safelyNullable<T>(action: () => Promise<T>): Promise<T | null> {
+  try {
+    return await action();
+  } catch {
+    return null;
+  }
+}
+
+export async function loadControlRoomInsights(
+  database: NonNullable<typeof db>,
+  tenantId: string,
+): Promise<ControlRoomInsights> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const [eventCounts, newAccountRows, newsRows, promotionCounts] = await Promise.all([
+    safelyNullable(() =>
+      database
+        .select({
+          eventType: trafficEventsTable.eventType,
+          platform: trafficEventsTable.platform,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(trafficEventsTable)
+        .where(
+          and(
+            eq(trafficEventsTable.tenantId, tenantId),
+            gt(trafficEventsTable.timestamp, since),
+          ),
+        )
+        .groupBy(trafficEventsTable.eventType, trafficEventsTable.platform),
+    ),
+    safelyNullable(() =>
+      database
+        .select({ count: sql<number>`count(*)::int` })
+        .from(usersTable)
+        .where(
+          and(
+            eq(usersTable.tenantId, tenantId),
+            gt(usersTable.createdAt, since),
+          ),
+        ),
+    ),
+    safelyNullable(() =>
+      database
+        .select({
+          published: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = true)::int`,
+          drafts: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = false)::int`,
+        })
+        .from(newsfeedPostsTable),
+    ),
+    safelyNullable(() =>
+      database
+        .select({
+          status: campaignDraftsTable.status,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(campaignDraftsTable)
+        .where(eq(campaignDraftsTable.tenantId, tenantId))
+        .groupBy(campaignDraftsTable.status),
+    ),
+  ]);
+
+  return aggregateControlRoomInsights({
+    eventCounts,
+    newAccounts: countValue(newAccountRows),
+    newsCounts: newsRows?.[0] ?? null,
+    promotionCounts,
+  });
 }
 
 export async function getControlRoomSnapshot(tenantId: string) {
@@ -230,86 +299,7 @@ export async function getControlRoomSnapshot(tenantId: string) {
               .where(eq(usersTable.tenantId, tenantId));
             return countValue(rows);
           }),
-          safely<{
-            pageViews: number | null;
-            calculatorCompletions: number | null;
-            coachOpened: number | null;
-            coachMessages: number | null;
-            contributionClicks: number | null;
-            newAccounts: number | null;
-            publishedNews: number | null;
-            draftNews: number | null;
-            promotionDrafts: number | null;
-            approvedPromotions: number | null;
-            archivedPromotions: number | null;
-          }>(
-            {
-              pageViews: null,
-              calculatorCompletions: null,
-              coachOpened: null,
-              coachMessages: null,
-              contributionClicks: null,
-              newAccounts: null,
-              publishedNews: null,
-              draftNews: null,
-              promotionDrafts: null,
-              approvedPromotions: null,
-              archivedPromotions: null,
-            },
-            async () => {
-              const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-              const [eventCounts, [newAccounts], [news], promotionCounts] = await Promise.all([
-                database
-                  .select({
-                    eventType: trafficEventsTable.eventType,
-                    platform: trafficEventsTable.platform,
-                    count: sql<number>`count(*)::int`,
-                  })
-                  .from(trafficEventsTable)
-                  .where(
-                    and(
-                      eq(trafficEventsTable.tenantId, tenantId),
-                      gt(trafficEventsTable.timestamp, since),
-                    ),
-                  )
-                  .groupBy(trafficEventsTable.eventType, trafficEventsTable.platform),
-                database
-                  .select({ count: sql<number>`count(*)::int` })
-                  .from(usersTable)
-                  .where(
-                    and(
-                      eq(usersTable.tenantId, tenantId),
-                      gt(usersTable.createdAt, since),
-                    ),
-                  ),
-                database
-                  .select({
-                    published: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = true)::int`,
-                    drafts: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = false)::int`,
-                  })
-                  .from(newsfeedPostsTable),
-                database
-                  .select({
-                    status: campaignDraftsTable.status,
-                    count: sql<number>`count(*)::int`,
-                  })
-                  .from(campaignDraftsTable)
-                  .where(eq(campaignDraftsTable.tenantId, tenantId))
-                  .groupBy(campaignDraftsTable.status),
-              ]);
-              const promotionCount = (status: string) =>
-                promotionCounts.find((row) => row.status === status)?.count ?? 0;
-              return {
-                ...aggregateTrafficInsights(eventCounts),
-                newAccounts: newAccounts?.count ?? 0,
-                publishedNews: news?.published ?? 0,
-                draftNews: news?.drafts ?? 0,
-                promotionDrafts: promotionCount("draft"),
-                approvedPromotions: promotionCount("approved"),
-                archivedPromotions: promotionCount("archived"),
-              };
-            },
-          ),
+          loadControlRoomInsights(database, tenantId),
         ])
       : [null, null, null, null, [], null, null];
 

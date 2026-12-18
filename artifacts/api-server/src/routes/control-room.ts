@@ -16,14 +16,17 @@ import {
 
 type ControlRoomRouteDependencies = {
   checkNetworkHealth: () => Promise<CoachNetworkHealth>;
+  getSnapshot?: typeof getControlRoomSnapshot;
 };
 
 export function createControlRoomRouter(
   dependencies: ControlRoomRouteDependencies = {
     checkNetworkHealth: checkCoachNetworkHealth,
+    getSnapshot: getControlRoomSnapshot,
   },
 ): IRouter {
   const router: IRouter = Router();
+  const getSnapshot = dependencies.getSnapshot ?? getControlRoomSnapshot;
 
   router.get(
     "/admin/control-room",
@@ -39,7 +42,7 @@ export function createControlRoomRouter(
       }
 
       const tenantId = sessionAdmin ? adminAccessIdentity().tenantId : req.dbUser!.tenantId;
-      const response = await getControlRoomSnapshot(tenantId);
+      const response = await getSnapshot(tenantId);
       res.json(GetControlRoomResponse.parse(response));
     },
   );
