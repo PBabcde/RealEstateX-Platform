@@ -25,6 +25,7 @@ import {
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import { AppShell } from '@/components/app-shell';
+import { formatControlRoomCount } from '@/lib/control-room-count';
 
 type StatusValue = string | null | undefined;
 
@@ -72,8 +73,7 @@ function StatusPill({ status, testId }: { status: StatusValue; testId?: string }
 }
 
 function displayCount(value: number | null | undefined) {
-  if (value === null || value === undefined || !Number.isFinite(value)) return 'Niet gemeten';
-  return new Intl.NumberFormat('nl-NL').format(value);
+  return formatControlRoomCount(value);
 }
 
 function displayDate(value: string | null | undefined) {
@@ -286,6 +286,17 @@ export function ControlRoom() {
     sales?.contacts,
     sales?.pageViews24h,
     sales?.sessions24h,
+    insights?.pageViews,
+    insights?.calculatorCompletions,
+    insights?.coachOpened,
+    insights?.coachMessages,
+    insights?.contributionClicks,
+    insights?.newAccounts,
+    insights?.publishedNews,
+    insights?.draftNews,
+    insights?.promotionDrafts,
+    insights?.approvedPromotions,
+    insights?.archivedPromotions,
     energy?.syncedProperties,
     realEstate?.properties,
   ].some((value) => value === null || value === undefined);
