@@ -26,3 +26,4 @@
 - [Investment policy](investment-policy.md) — align gross BAR, total investment, 5 kW heat pump/PV and three regional circles before adding screens.
 - [Backend blueprint interpretation](backend-blueprints.md) — extend the existing backend rather than introducing Python solely to match an external blueprint.
 - [X Innovation intake privacy](x-innovation-intake-privacy.md) — preserve the approved contactless, explicit-consent model; do not request contact details.
+- [Coolify Literal variable refresh](realestatex-coolify-literal-variable.md) — toggling Literal off and back on restored the coach after a provider-key rejection.

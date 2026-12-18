@@ -1,9 +1,11 @@
-import { verifyRegion, type RegionInput } from "./geography.ts";
+import { reviewRent, type RentInput, type VerifyProof } from './rent-review.ts';
+export type { VerifyProof } from './rent-review.ts';
+import { verifyRegion } from "./geography.ts";
 export * from "./geography.ts";
 export const MIN_GROSS_BAR = 7.5;
 export const BASELINE_HEAT_PUMP_KW = 5;
 export const BASELINE_HEAT_PUMP_COST = 9000; // Indicative installed cost, not a supplier quote.
-export const POLICY_VERSION = "gross-bar-5kw-three-circles-geo-v1";
+export const POLICY_VERSION = "gross-bar-5kw-three-circles-geo-wws-v2";
 
 /** Costs exclude one another. Subsidies, future value and savings never reduce the BAR denominator. */
 export interface InvestmentAssumptions {
@@ -15,6 +17,8 @@ export interface InvestmentAssumptions {
   vacancyPercent: number;
   annualOperatingCosts: number;
   radiusKm: number;
+  rentStart?: string;
+  rentCertificate?: string;
 }
 
 export function calculateReturns(input: {
@@ -41,8 +45,8 @@ export function calculateReturns(input: {
   return { ...result, yieldEligible: grossAnnualRent >= totalInvestment * MIN_GROSS_BAR / 100 };
 }
 
-export function assessInvestment(base: Omit<RegionInput, "radiusKm"> & { askingPrice: number; renovationCost: number; monthlyRent: number },
-  assumptions?: InvestmentAssumptions) {
+export function assessInvestment(base: RentInput & { askingPrice: number; renovationCost: number; monthlyRent: number },
+  assumptions?: InvestmentAssumptions, verify?: VerifyProof) {
   const reasons: string[] = [];
   let returns: ReturnType<typeof calculateReturns> | null = null;
   const { circle, detail } = verifyRegion({address: base.address, evidence: base.evidence, radiusKm: assumptions?.radiusKm});
@@ -61,7 +65,14 @@ export function assessInvestment(base: Omit<RegionInput, "radiusKm"> & { askingP
     if (circle === null) reasons.push("Geen geldige cirkel: Gorinchem 50–60 km, Gooi/Randstad-transitiezone of Vlaanderen.");
     if (returns && !returns.yieldEligible) reasons.push("Bruto BAR ligt onder 7,5%.");
   }
-  return { version: POLICY_VERSION, eligible: reasons.length === 0, reasons, circle,
+  const review = reviewRent(base, circle, assumptions?.rentStart, assumptions?.rentCertificate, verify);
+  const annual = review.assessedRent === null ? null : review.assessedRent * 12;
+  const grossBar = returns && annual !== null ? annual / returns.totalInvestment * 100 : null;
+  const barPassed = returns && annual !== null ? annual >= returns.totalInvestment * MIN_GROSS_BAR / 100 : null;
+  if (circle !== 3 && annual === null) reasons.push("WWS en huurregime niet vastgesteld.");
+  if (review.status === 'Boven maximum') reasons.push('Ingevoerde kale huur overschrijdt het WWS-maximum. Pas de huur aan.');
+  if (barPassed === false) reasons.push('Bruto BAR na huurtoets ligt onder 7,5%.');
+  return { rentReview: { ...review, grossBar, barPassed }, version: POLICY_VERSION, eligible: reasons.length === 0, reasons, circle,
     totalInvestment: returns?.totalInvestment ?? null,
     grossYieldPercent: returns?.grossYieldPercent ?? null,
     netYieldPercent: returns?.netYieldPercent ?? null,

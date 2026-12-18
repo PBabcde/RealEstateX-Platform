@@ -141,6 +141,39 @@ export const auditEventsTable = pgTable(
   }),
 );
 
+export const sessionCleanupAttemptsTable = pgTable(
+  "session_cleanup_attempts",
+  {
+    attemptId: uuid("attempt_id").primaryKey().defaultRandom(),
+    targetEnvironment: text("target_environment").notNull(),
+    targetDatabase: text("target_database").notNull(),
+    approvalReference: text("approval_reference").notNull(),
+    reviewedCount: integer("reviewed_count").notNull(),
+    observedCount: integer("observed_count"),
+    outcome: text("outcome").notNull(),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    sessionCleanupAttemptsTargetIndex: index(
+      "session_cleanup_attempts_target_idx",
+    ).on(table.targetEnvironment, table.targetDatabase, table.attemptedAt),
+    sessionCleanupAttemptsReviewedCountCheck: check(
+      "session_cleanup_attempts_reviewed_count_check",
+      sql`${table.reviewedCount} >= 0`,
+    ),
+    sessionCleanupAttemptsObservedCountCheck: check(
+      "session_cleanup_attempts_observed_count_check",
+      sql`${table.observedCount} is null or ${table.observedCount} >= 0`,
+    ),
+    sessionCleanupAttemptsOutcomeCheck: check(
+      "session_cleanup_attempts_outcome_check",
+      sql`${table.outcome} in ('succeeded', 'rejected')`,
+    ),
+  }),
+);
+
 export const trustMetadataTable = pgTable(
   "trust_metadata",
   {

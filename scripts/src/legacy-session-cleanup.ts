@@ -1,6 +1,12 @@
 import { pool } from "@workspace/db";
 
 const retentionDays = 30;
+// Applies only while acquiring the sessions table lock. Override with
+// REALESTATEX_SESSION_CLEANUP_LOCK_TIMEOUT_MS (1–600000 ms); default: 5000 ms.
+const defaultLockTimeoutMs = 5_000;
+const maximumLockTimeoutMs = 600_000;
+const lockTimeoutEnvironmentVariable =
+  "REALESTATEX_SESSION_CLEANUP_LOCK_TIMEOUT_MS";
 const supportedEnvironments = new Set(["development", "staging", "production"]);
 const tokenKeys = [
   "access_token",
@@ -40,9 +46,29 @@ type TargetIdentity = {
 type DatabaseConnection = {
   query<Row = Record<string, unknown>>(
     text: string,
+    values?: unknown[],
   ): Promise<{ rows: Row[]; rowCount: number | null }>;
   release(): void;
 };
+
+function configuredLockTimeoutMs(): number {
+  const configuredValue = process.env[lockTimeoutEnvironmentVariable];
+  if (configuredValue === undefined) {
+    return defaultLockTimeoutMs;
+  }
+  if (!/^[1-9]\d*$/u.test(configuredValue)) {
+    throw new Error(
+      `${lockTimeoutEnvironmentVariable} must be a whole number from 1 to ${maximumLockTimeoutMs} milliseconds.`,
+    );
+  }
+  const timeoutMs = Number(configuredValue);
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs > maximumLockTimeoutMs) {
+    throw new Error(
+      `${lockTimeoutEnvironmentVariable} must be a whole number from 1 to ${maximumLockTimeoutMs} milliseconds.`,
+    );
+  }
+  return timeoutMs;
+}
 
 export function parseOptions(args: string[]): CleanupOptions {
   const [mode, ...rest] = args;
@@ -319,18 +345,43 @@ async function apply(
   options: CleanupOptions,
   identity: TargetIdentity,
 ): Promise<void> {
-  if (options.mode !== "apply" || options.expectedRows === undefined) {
+  if (
+    options.mode !== "apply" ||
+    options.expectedRows === undefined ||
+    options.approvalReference === undefined
+  ) {
     throw new Error("Invalid apply options.");
   }
-  await connection.query("BEGIN");
+  let transactionOpen = false;
+  let observedCount: number | null = null;
   try {
+    const lockTimeoutMs = configuredLockTimeoutMs();
+    await connection.query("BEGIN");
+    transactionOpen = true;
     await connection.query("SET LOCAL TIME ZONE 'UTC'");
-    await connection.query(
-      "LOCK TABLE public.sessions IN SHARE ROW EXCLUSIVE MODE",
-    );
+    await connection.query(`SET LOCAL lock_timeout = '${lockTimeoutMs}ms'`);
+    try {
+      await connection.query(
+        "LOCK TABLE public.sessions IN SHARE ROW EXCLUSIVE MODE",
+      );
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "55P03"
+      ) {
+        throw new Error(
+          `Timed out waiting ${lockTimeoutMs} ms for the public.sessions table lock. The transaction was rolled back; no sessions were deleted. Retry the approved cleanup when the table is available.`,
+        );
+      }
+      throw error;
+    }
+    await connection.query("SET LOCAL lock_timeout = DEFAULT");
     await verifySessionsSchema(connection);
     await verifyNoSessionDeleteSideEffects(connection);
     const summary = await readSummary(connection);
+    observedCount = summary.eligible;
     if (summary.eligible !== options.expectedRows) {
       throw new Error(
         `Preview changed: expected ${options.expectedRows} eligible row(s), found ${summary.eligible}. Nothing was deleted; run preview again.`,
@@ -350,18 +401,74 @@ async function apply(
         `Delete count mismatch: expected ${options.expectedRows}, deleted ${deletedCount}. Transaction rolled back.`,
       );
     }
+    await recordCleanupAttempt(
+      connection,
+      options,
+      identity,
+      "succeeded",
+      observedCount,
+    );
     await connection.query("COMMIT");
+    transactionOpen = false;
     printTarget(options, identity);
     console.log(
       `Deleted ${deletedCount} expired legacy session row(s) from public.sessions under approval reference ${options.approvalReference}.`,
     );
     console.log(
-      "The sessions table/schema, users table, foreign keys, application tables, and audit data were not modified.",
+      "The sessions table/schema, users table, foreign keys, application tables, and application audit chain were not modified. The cleanup attempt was saved to the operational audit table.",
     );
   } catch (error) {
-    await connection.query("ROLLBACK");
+    if (transactionOpen) {
+      await connection.query("ROLLBACK");
+      transactionOpen = false;
+    }
+    try {
+      await recordCleanupAttempt(
+        connection,
+        options,
+        identity,
+        "rejected",
+        observedCount,
+      );
+    } catch (auditError) {
+      throw new AggregateError(
+        [error, auditError],
+        `Cleanup failed and its operational audit record could not be saved: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
     throw error;
   }
+}
+
+async function recordCleanupAttempt(
+  connection: DatabaseConnection,
+  options: CleanupOptions,
+  identity: TargetIdentity,
+  outcome: "succeeded" | "rejected",
+  observedCount: number | null,
+): Promise<void> {
+  if (
+    options.expectedRows === undefined ||
+    options.approvalReference === undefined
+  ) {
+    throw new Error("Cannot record a cleanup attempt without its approval.");
+  }
+  await connection.query(
+    `INSERT INTO public.session_cleanup_attempts
+       (target_environment, target_database, approval_reference,
+        reviewed_count, observed_count, outcome)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      options.environment,
+      identity.database,
+      options.approvalReference,
+      options.expectedRows,
+      observedCount,
+      outcome,
+    ],
+  );
 }
 
 async function main(): Promise<void> {

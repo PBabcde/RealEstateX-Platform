@@ -1,3 +1,4 @@
+import { verifyRentCertificate } from "./rent-certificate";
 import type { DealRecord } from "./enterprise-modules";
 import type { EnergyAnalysis } from "./energy-analysis";
 import type { SubsidyTrigger } from "./subsidy-engine";
@@ -12,8 +13,9 @@ export function createInvestorReadySheet(input: {
   energy: EnergyAnalysis;
   subsidies: SubsidyTrigger[];
 }): Buffer {
-  const assessment = assessInvestment(input.deal, input.deal.investmentAssumptions);
+  const assessment = assessInvestment(input.deal, input.deal.investmentAssumptions, verifyRentCertificate);
   const pct = (value: number | null) => value === null ? "onbekend" : `${value.toFixed(2)}%`;
+  const rent = assessment.rentReview;
   const gutFeelingLines = input.deal.gutFeeling
     ? [
         `Gut Feeling: ${input.deal.score.gutFeelingScore ?? "—"}/100`,
@@ -39,6 +41,14 @@ export function createInvestorReadySheet(input: {
     assessment.regionVerification,
     `Investeringstoets: ${assessment.eligible ? "GEHAALD" : "NIET GEHAALD"}`,
     ...assessment.reasons,
+    `Kale invoerhuur: EUR ${input.deal.monthlyRent.toFixed(2)}; huurtoets: ${rent.status}`,
+    `Peildatum: ${rent.date || 'ontbreekt'}; regime: ${rent.regime}`,
+    `Bron: ${rent.source}`,
+    ...rent.missing.map(item => `Ontbreekt: ${item}`),
+    ...(rent.assessedRent === null ? [] : [
+      `WWS-rapport ${rent.reference}: ${rent.points} punten; maximum: ${rent.maximum === null ? 'vrij' : `EUR ${rent.maximum.toFixed(2)}`}`,
+      `Rekenhuur: EUR ${rent.assessedRent.toFixed(2)}; bruto BAR na huurtoets: ${pct(rent.grossBar)}; 7,5%: ${rent.barPassed === null ? 'onbekend' : rent.barPassed ? 'ja' : 'nee'}`,
+    ]),
     `Subsidies en energiebesparing verlagen de BAR-grondslag niet.`,
     `Deal score: ${input.deal.score.totalScore}/100 (${input.deal.score.decision})`,
     ...gutFeelingLines,
@@ -55,7 +65,7 @@ export function createInvestorReadySheet(input: {
     ...lines.flatMap(line => line.match(/.{1,95}(?:\s|$)|.{1,95}/g) ?? [line]).map((line, index) =>
       index === 0
         ? `(${escapePdfText(line)}) Tj`
-        : `0 -14 Td (${escapePdfText(line)}) Tj`,
+        : `0 -12 Td (${escapePdfText(line)}) Tj`,
     ),
     "ET",
   ].join("\n");

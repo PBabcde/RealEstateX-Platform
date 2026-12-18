@@ -1,4 +1,6 @@
 import type { Property } from "@workspace/api-zod";
+import { MIN_GROSS_BAR } from "@workspace/investment-policy";
+import type { DealRecord } from "./enterprise-modules";
 import { calculateEnergyBrain } from "./energy-brain";
 
 type RealEstateReportProperty = Pick<
@@ -15,7 +17,79 @@ type RealEstateReportProperty = Pick<
   | "marktwaarde"
 >;
 
-export function generateRealEstateReport(property: RealEstateReportProperty) {
+const policyBasis =
+  "Bruto BAR = jaarhuur / totale investering (aankoopprijs + aankoopkosten + renovatie excl. kit + warmtepomp + PV).";
+
+export function selectCurrentPropertyDeal(
+  deals: readonly DealRecord[],
+  property: Pick<RealEstateReportProperty, "propertyId"> & { ownerId: string },
+): DealRecord | undefined {
+  return deals
+    .filter((deal) =>
+      deal.propertyId === property.propertyId && deal.ownerId === property.ownerId
+    )
+    .slice()
+    .sort((left, right) => {
+      const leftUpdatedAt = Date.parse(left.updatedAt);
+      const rightUpdatedAt = Date.parse(right.updatedAt);
+      return (Number.isFinite(rightUpdatedAt) ? rightUpdatedAt : 0) -
+        (Number.isFinite(leftUpdatedAt) ? leftUpdatedAt : 0) ||
+        left.dealId.localeCompare(right.dealId);
+    })[0];
+}
+
+function investmentPolicy(deal?: DealRecord) {
+  const assessment = deal?.score.assessment;
+  if (!assessment) {
+    return {
+      status: "HERBEOORDELING NODIG" as const,
+      eligible: false,
+      gross_bar_percent: null,
+      post_rent_review_gross_bar_percent: null,
+      minimum_gross_bar_percent: MIN_GROSS_BAR,
+      total_investment_eur: null,
+      basis: policyBasis,
+      reasons: [
+        "Geen actuele deal met aankoop-, renovatie-, installatie- en regioaannames gevonden; herbeoordeling nodig.",
+      ],
+      circle: null,
+      region_verification: null,
+      policy_version: null,
+      source_deal_id: null,
+    };
+  }
+
+  const needsReassessment =
+    assessment.totalInvestment === null ||
+    assessment.circle === null ||
+    assessment.rentReview.missing.length > 0 ||
+    assessment.reasons.some((reason) =>
+      /ontbreken|opnieuw toetsen|Neem een 5 kW/i.test(reason),
+    );
+  return {
+    status: assessment.eligible
+      ? "GO" as const
+      : needsReassessment
+        ? "HERBEOORDELING NODIG" as const
+        : "NO-GO" as const,
+    eligible: assessment.eligible,
+    gross_bar_percent: assessment.grossYieldPercent,
+    post_rent_review_gross_bar_percent: assessment.rentReview.grossBar,
+    minimum_gross_bar_percent: MIN_GROSS_BAR,
+    total_investment_eur: assessment.totalInvestment,
+    basis: policyBasis,
+    reasons: assessment.reasons,
+    circle: assessment.circle,
+    region_verification: assessment.regionVerification,
+    policy_version: assessment.version,
+    source_deal_id: deal.dealId,
+  };
+}
+
+export function generateRealEstateReport(
+  property: RealEstateReportProperty,
+  deal?: DealRecord,
+) {
   const energy = calculateEnergyBrain(
     property.energielabel,
     property.bouwjaar,
@@ -80,8 +154,9 @@ export function generateRealEstateReport(property: RealEstateReportProperty) {
         ? "Vul een geldige huurprijs en marktwaarde in om dit percentage te berekenen."
         : "Dit is rendement op marktwaarde. Het is niet de BAR op totale investering uit de RealEstateX-beleidscontrole.",
     },
+    investment_policy: investmentPolicy(deal),
     recommendation,
-    disclaimer: "Dit rapport is een indicatieve momentopname op basis van de opgeslagen dossiergegevens en de Energy Brain-baseline. Het is geen taxatie, energieprestatieberekening, installatieadvies of formele investeringsgoedkeuring. Voor GO/NO-GO geldt de afzonderlijke RealEstateX-investeringstoets.",
+    disclaimer: "Dit rapport is een indicatieve momentopname en geen taxatie, energieprestatieberekening, installatieadvies of formele investeringsgoedkeuring. Het marktrendement en de afzonderlijke RealEstateX-beleidstoets gebruiken verschillende grondslagen.",
     generated_at: new Date().toISOString(),
   };
 }

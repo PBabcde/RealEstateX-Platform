@@ -14,6 +14,7 @@ const {
   exportPropertyProject,
   findMatchingSavedPropertyProject,
   importPropertyPortfolio,
+  previewPropertyPortfolio,
   importPropertyProject,
   loadPropertyImage,
   loadPropertyProject,
@@ -267,6 +268,36 @@ const restoreBrowserProfiles = {
   firefox: { userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/134.0', guidance: 'Firefox:' },
 };
 
+function detectNativeBrowserEngine() {
+  const userAgent = navigator.userAgent;
+  if (/AppleWebKit/i.test(userAgent) && !/(Chrome|Chromium|Edg|OPR)\//i.test(userAgent)) {
+    return 'webkit';
+  }
+  if (/Firefox\//i.test(userAgent)) {
+    return 'firefox';
+  }
+  return 'chromium';
+}
+
+function normalizeExpectedEngine(value) {
+  if (!value) return null;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'safari' || normalized === 'webkit') return 'webkit';
+  if (normalized === 'firefox' || normalized === 'gecko') return 'firefox';
+  if (normalized === 'chromium' || normalized === 'chrome') return 'chromium';
+  throw new Error(`Unsupported expectedEngine query parameter: ${value}`);
+}
+
+async function clearTestAccountStorage() {
+  const databaseName = `realestatex-property-transformer:account:${encodeURIComponent(PROPERTY_STORAGE_TEST_ACCOUNT_ID)}`;
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(databaseName);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Could not reset the test IndexedDB database because another tab kept it open.'));
+  });
+}
+
 async function simulatePortfolioWriteFailure(portfolioArchive, errorName, browser = 'chromium', mode = 'sync') {
   const projectsBeforeFailure = await loadPropertyProjects();
   const snapshotBeforeFailure = await portfolioStorageSnapshot();
@@ -279,9 +310,14 @@ async function simulatePortfolioWriteFailure(portfolioArchive, errorName, browse
   let restoreError = '';
   let successfulWrites = 0;
   let rollbackCompleted = false;
-  const profile = restoreBrowserProfiles[browser];
-  const originalUserAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
-  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: profile.userAgent });
+  const isNative = browser === 'native';
+  const engineKey = isNative ? detectNativeBrowserEngine() : browser;
+  const profile = restoreBrowserProfiles[engineKey];
+  assert(profile, `Unknown restore browser profile: ${browser}`);
+  const originalUserAgent = isNative ? null : Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  if (!isNative) {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: profile.userAgent });
+  }
   let storageNotifications = 0;
   const unsubscribe = subscribePropertyStorageChanges(() => { storageNotifications++; });
 
@@ -311,7 +347,7 @@ async function simulatePortfolioWriteFailure(portfolioArchive, errorName, browse
         const request = originalAdd.call(this, { ...value, key: expectedProjects.beta.originalKey });
         if (errorName !== 'ConstraintError') request.addEventListener('error', () => {
           Object.defineProperty(request, 'error', { configurable: true,
-            value: new DOMException(`Simulated ${browser} request ${errorName}`, errorName) });
+            value: new DOMException(`Simulated ${engineKey} request ${errorName}`, errorName) });
         });
         return request;
       }
@@ -327,18 +363,20 @@ async function simulatePortfolioWriteFailure(portfolioArchive, errorName, browse
     restoreError = error instanceof Error ? error.message : String(error);
   } finally {
     imageStorePrototype.add = originalAdd;
-    if (originalUserAgent) Object.defineProperty(navigator, 'userAgent', originalUserAgent);
-    else delete navigator.userAgent;
+    if (!isNative) {
+      if (originalUserAgent) Object.defineProperty(navigator, 'userAgent', originalUserAgent);
+      else delete navigator.userAgent;
+    }
     unsubscribe();
   }
 
   assert(failureInjected, `The simulated ${errorName} failure was not reached.`);
-  assert(rollbackCompleted, `${browser}/${mode}/${errorName} rejected before transaction rollback completed: ${restoreError}`);
-  if (mode === 'request') assert(successfulWrites >= 5, `${browser}/${errorName} failed before staged writes actually succeeded.`);
-  assert(storageNotifications === 0, `${browser}/${errorName} announced a successful storage change after rollback.`);
-  assert(await portfolioStorageSnapshot() === snapshotBeforeFailure, `${browser}/${mode}/${errorName} changed projects, unit splits, image bytes, or existing records.`);
+  assert(rollbackCompleted, `${engineKey}/${mode}/${errorName} rejected before transaction rollback completed: ${restoreError}`);
+  if (mode === 'request') assert(successfulWrites >= 5, `${engineKey}/${errorName} failed before staged writes actually succeeded.`);
+  assert(storageNotifications === 0, `${engineKey}/${errorName} announced a successful storage change after rollback.`);
+  assert(await portfolioStorageSnapshot() === snapshotBeforeFailure, `${engineKey}/${mode}/${errorName} changed projects, unit splits, image bytes, or existing records.`);
   if (errorName !== 'ConstraintError') {
-    assert(restoreError.includes(profile.guidance), `${browser}/${errorName} omitted browser-specific guidance: ${restoreError}`);
+    assert(restoreError.includes(profile.guidance), `${engineKey}/${errorName} omitted browser-specific guidance: ${restoreError}`);
   }
   assert(
     JSON.stringify(writeSequence) === JSON.stringify(['projects', 'images', 'images', 'projects', 'images', 'images']),
@@ -354,6 +392,73 @@ async function simulatePortfolioWriteFailure(portfolioArchive, errorName, browse
   for (const key of attemptedImageKeys) {
     assert(!(await loadPropertyImage(key)), `${errorName} failure left imported image ${key} behind.`);
   }
+  return restoreError;
+}
+
+async function simulatePortfolioOpenFailure(portfolioArchive, errorName, browser = 'native', mode = 'sync') {
+  const projectsBeforeFailure = await loadPropertyProjects();
+  const snapshotBeforeFailure = await portfolioStorageSnapshot();
+  const targetDatabaseName = `realestatex-property-transformer:account:${encodeURIComponent(PROPERTY_STORAGE_TEST_ACCOUNT_ID)}`;
+  const idbFactoryPrototype = IDBFactory.prototype;
+  const originalOpen = idbFactoryPrototype.open;
+  let failureInjected = false;
+  let restoreError = '';
+  const isNative = browser === 'native';
+  const engineKey = isNative ? detectNativeBrowserEngine() : browser;
+  const profile = restoreBrowserProfiles[engineKey];
+  assert(profile, `Unknown restore browser profile: ${browser}`);
+  const originalUserAgent = isNative ? null : Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  if (!isNative) {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: profile.userAgent });
+  }
+  let storageNotifications = 0;
+  const unsubscribe = subscribePropertyStorageChanges(() => { storageNotifications++; });
+
+  idbFactoryPrototype.open = function (name, version) {
+    if (name === targetDatabaseName && !failureInjected) {
+      failureInjected = true;
+      if (mode === 'sync') {
+        throw new DOMException(`Simulated ${engineKey} open ${errorName}`, errorName);
+      }
+      const fakeRequest = {
+        error: mode === 'blocked' ? null : new DOMException(`Simulated ${engineKey} open request ${errorName}`, errorName),
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+      };
+      queueMicrotask(() => {
+        if (mode === 'blocked') fakeRequest.onblocked?.(new Event('blocked'));
+        else fakeRequest.onerror?.(new Event('error'));
+      });
+      return fakeRequest;
+    }
+    return originalOpen.call(this, name, version);
+  };
+
+  try {
+    await importPropertyPortfolio(portfolioArchive);
+  } catch (error) {
+    restoreError = error instanceof Error ? error.message : String(error);
+  } finally {
+    idbFactoryPrototype.open = originalOpen;
+    if (!isNative) {
+      if (originalUserAgent) Object.defineProperty(navigator, 'userAgent', originalUserAgent);
+      else delete navigator.userAgent;
+    }
+    unsubscribe();
+  }
+
+  assert(failureInjected, `The simulated indexedDB.open ${mode}/${errorName} failure was not reached.`);
+  assert(storageNotifications === 0, `${engineKey}/open/${mode}/${errorName} announced a storage change after failure.`);
+  assert(await portfolioStorageSnapshot() === snapshotBeforeFailure, `${engineKey}/open/${mode}/${errorName} modified existing projects or images.`);
+  assert(/er is niets toegevoegd/i.test(restoreError), `${engineKey}/open/${mode}/${errorName} did not explain that nothing was added: ${restoreError}`);
+  if (mode === 'blocked') {
+    assert(restoreError.includes('Lokale projectopslag wordt nog gebruikt'), `${engineKey}/open/blocked omitted blocked-tab guidance: ${restoreError}`);
+  } else {
+    assert(restoreError.includes(profile.guidance), `${engineKey}/open/${mode}/${errorName} omitted browser-specific guidance: ${restoreError}`);
+  }
+  await assertProjectList(projectsBeforeFailure.map((project) => project.id));
   return restoreError;
 }
 
@@ -1210,6 +1315,103 @@ async function runCrossTabPhotoHealthChecks() {
       setInputValue(findEditorNameInput(conflictingLocalName), updatedProjectName);
       await waitForEditor(async () => (await loadPropertyProject(project.id))?.projectName === updatedProjectName, 'the resolved name to remain saved');
     }
+    {
+      const setOpenListSearchQuery = (query) => {
+        const input = editorRootElement.querySelector('[data-testid="input-search-projects"]');
+        assert(input instanceof HTMLInputElement, 'The open project list did not render its search field.');
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, query);
+        flushSync(() => input.dispatchEvent(new Event('input', { bubbles: true })));
+        return input;
+      };
+      const visibleOpenListRowIds = () => [...editorRootElement.querySelectorAll('[data-testid^="project-row-"]')]
+        .map((row) => row.getAttribute('data-testid'));
+
+      const renamedProjectName = 'Hernoemd grachtenpand';
+      const searchByNameInput = setOpenListSearchQuery(updatedProjectName);
+      assert(
+        JSON.stringify(visibleOpenListRowIds()) === JSON.stringify([`project-row-${project.id}`]),
+        'Searching by project name in the open list did not isolate the matching project.',
+      );
+      await runWriterCommand('edit-project-details', {
+        id: project.id,
+        projectName: renamedProjectName,
+        address: updatedProjectAddress,
+      });
+      await waitForEditor(
+        () => !otherTabProjectRow()
+          && visibleOpenListRowIds().length === 0
+          && editorRootElement.querySelector('[data-testid="empty-project-search"]'),
+        'the open project list to remove the renamed project and show the no-results message',
+      );
+      const noResultsAfterRename = editorRootElement.querySelector('[data-testid="empty-project-search"]');
+      const searchAfterRename = editorRootElement.querySelector('[data-testid="input-search-projects"]');
+      assert(searchAfterRename === searchByNameInput, 'A cross-tab project rename unmounted the search field.');
+      assert(document.activeElement === searchAfterRename, 'A cross-tab project rename moved focus out of the search field.');
+      assert(searchAfterRename.value === updatedProjectName, 'The open list did not retain its search query after the cross-tab rename.');
+      assert(noResultsAfterRename?.getAttribute('role') === 'status', 'The no-results explanation after rename was not announced as a status.');
+      assert(noResultsAfterRename.textContent.includes('Geen opgeslagen projecten gevonden'), 'The cross-tab rename did not show the no-results explanation.');
+      assert(noResultsAfterRename.textContent.includes(updatedProjectName), 'The no-results explanation did not include the retained project-name query.');
+      assert(noResultsAfterRename.textContent.includes('wis deze om alle projecten te zien'), 'The no-results explanation after rename did not explain how to clear the search.');
+      assert(!editorRootElement.querySelector('[data-testid="empty-project-list"]'), 'The cross-tab rename replaced the search explanation with the empty-portfolio state.');
+      const clearAfterRename = editorRootElement.querySelector('[data-testid="button-clear-project-search"]');
+      assert(clearAfterRename instanceof HTMLButtonElement, 'The open list did not offer a clear-search button after the cross-tab rename.');
+      flushSync(() => clearAfterRename.click());
+      await waitForEditor(
+        () => !editorRootElement.querySelector('[data-testid="empty-project-search"]')
+          && otherTabProjectRow()?.textContent.includes(renamedProjectName)
+          && otherTabProjectRow()?.textContent.includes(updatedProjectAddress),
+        'clearing the search after a cross-tab rename to show the updated project',
+      );
+
+      const relocatedProjectAddress = 'Keizersgracht 108';
+      const searchByAddressInput = setOpenListSearchQuery(updatedProjectAddress);
+      assert(
+        JSON.stringify(visibleOpenListRowIds()) === JSON.stringify([`project-row-${project.id}`]),
+        'Searching by address in the open list did not isolate the matching project.',
+      );
+      await runWriterCommand('edit-project-details', {
+        id: project.id,
+        projectName: renamedProjectName,
+        address: relocatedProjectAddress,
+      });
+      await waitForEditor(
+        () => !otherTabProjectRow()
+          && visibleOpenListRowIds().length === 0
+          && editorRootElement.querySelector('[data-testid="empty-project-search"]'),
+        'the open project list to remove the project after an address change and show the no-results message',
+      );
+      const noResultsAfterAddressChange = editorRootElement.querySelector('[data-testid="empty-project-search"]');
+      const searchAfterAddressChange = editorRootElement.querySelector('[data-testid="input-search-projects"]');
+      assert(searchAfterAddressChange === searchByAddressInput, 'A cross-tab address change unmounted the search field.');
+      assert(document.activeElement === searchAfterAddressChange, 'A cross-tab address change moved focus out of the search field.');
+      assert(searchAfterAddressChange.value === updatedProjectAddress, 'The open list did not retain its address query after the cross-tab address change.');
+      assert(noResultsAfterAddressChange?.getAttribute('role') === 'status', 'The no-results explanation after an address change was not announced as a status.');
+      assert(noResultsAfterAddressChange.textContent.includes('Geen opgeslagen projecten gevonden'), 'The cross-tab address change did not show the no-results explanation.');
+      assert(noResultsAfterAddressChange.textContent.includes(updatedProjectAddress), 'The no-results explanation did not include the retained address query.');
+      assert(noResultsAfterAddressChange.textContent.includes('wis deze om alle projecten te zien'), 'The no-results explanation after an address change did not explain how to clear the search.');
+      assert(!editorRootElement.querySelector('[data-testid="empty-project-list"]'), 'The cross-tab address change replaced the search explanation with the empty-portfolio state.');
+      const clearAfterAddressChange = editorRootElement.querySelector('[data-testid="button-clear-project-search"]');
+      assert(clearAfterAddressChange instanceof HTMLButtonElement, 'The open list did not offer a clear-search button after the cross-tab address change.');
+      flushSync(() => clearAfterAddressChange.click());
+      await waitForEditor(
+        () => !editorRootElement.querySelector('[data-testid="empty-project-search"]')
+          && otherTabProjectRow()?.textContent.includes(renamedProjectName)
+          && otherTabProjectRow()?.textContent.includes(relocatedProjectAddress),
+        'clearing the search after a cross-tab address change to show the updated project',
+      );
+
+      await runWriterCommand('edit-project-details', {
+        id: project.id,
+        projectName: updatedProjectName,
+        address: updatedProjectAddress,
+      });
+      await waitForEditor(
+        () => otherTabProjectRow()?.textContent.includes(updatedProjectName)
+          && otherTabProjectRow()?.textContent.includes(updatedProjectAddress),
+        'the open project list to restore the fixture details before the deletion check',
+      );
+    }
     const survivorProject = expectedProjects.beta;
     await waitForEditor(
       () => editorRootElement.querySelector(`[data-testid="project-row-${survivorProject.id}"]`)
@@ -1610,7 +1812,321 @@ async function runCrossTabPhotoHealthChecks() {
   }
 }
 
+async function runPortfolioRestoreSuite() {
+  const params = new URLSearchParams(location.search);
+  const expectedEngine = normalizeExpectedEngine(params.get('expectedEngine'));
+  const nativeEngine = detectNativeBrowserEngine();
+  if (expectedEngine) {
+    assert(
+      nativeEngine === expectedEngine,
+      `Expected portfolio restore suite to run in ${expectedEngine}, but navigator.userAgent resolved to ${nativeEngine} (${navigator.userAgent}).`,
+    );
+  }
+  const engineGuidance = restoreBrowserProfiles[nativeEngine].guidance;
+  result.textContent = `Running native ${nativeEngine} portfolio restore checks…`;
+
+  await clearTestAccountStorage();
+  for (const key of ['alpha-original', 'alpha-stage', 'beta-original', 'beta-dusk']) {
+    await saveImage(key);
+  }
+  await savePropertyProject(expectedProjects.alpha);
+  await savePropertyProject(expectedProjects.beta);
+
+  const portfolioArchive = await exportPropertyPortfolio(await loadPropertyProjects());
+  assert(portfolioArchive.format === 'realestatex-property-portfolio', 'The portfolio export used an unexpected format.');
+  assert(portfolioArchive.projects.length === 2, 'The portfolio export did not include every saved project.');
+
+  await deletePropertyProject(expectedProjects.alpha);
+  await assertProjectList([expectedProjects.beta.id]);
+  await assertProjectAndPhotos('beta');
+
+  const nativeErrors = {};
+  for (const mode of ['sync', 'request']) {
+    for (const name of ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED', 'NotAllowedError', 'SecurityError', 'UnknownError', 'InvalidStateError']) {
+      const message = await simulatePortfolioWriteFailure(portfolioArchive, name, 'native', mode);
+      const expectedPrefix = name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED'
+        ? 'Onvoldoende opslagruimte beschikbaar in je browser'
+        : name === 'UnknownError' || name === 'InvalidStateError'
+          ? 'Toegang tot lokale opslag is geblokkeerd of tijdelijk niet beschikbaar'
+          : 'Toegang tot lokale opslag is geblokkeerd';
+      assert(message.startsWith(expectedPrefix), `${nativeEngine}/${mode}/${name} did not retain the original error cause: ${message}`);
+      assert(message.includes(engineGuidance), `${nativeEngine}/${mode}/${name} did not include ${nativeEngine} guidance (${engineGuidance}): ${message}`);
+      if (mode === 'request') nativeErrors[name] = message;
+    }
+  }
+  nativeErrors.ConstraintError = await simulatePortfolioWriteFailure(portfolioArchive, 'ConstraintError', 'native', 'request');
+
+  assert(
+    nativeErrors.QuotaExceededError.includes('Verwijder alleen ongebruikte projecten waarvan je een back-up hebt'),
+    `${nativeEngine} quota failure did not include practical space-saving guidance: ${nativeErrors.QuotaExceededError}`,
+  );
+  assert(
+    nativeErrors.SecurityError.includes('Sta siteopslag toe in je browserinstellingen')
+      && nativeErrors.NotAllowedError.includes('Sta siteopslag toe in je browserinstellingen'),
+    `${nativeEngine} storage-access failure did not explain how to re-enable browser storage.`,
+  );
+  assert(
+    nativeErrors.UnknownError.includes('tijdelijk niet beschikbaar')
+      && !nativeErrors.UnknownError.includes('Onvoldoende opslagruimte')
+      && !nativeErrors.UnknownError.includes('Toegang tot lokale opslag is geblokkeerd. Sta'),
+    `${nativeEngine} ambiguous storage error was misclassified: ${nativeErrors.UnknownError}`,
+  );
+  assert(
+    nativeErrors.ConstraintError.includes('fout bij het opslaan in browseropslag')
+      && !nativeErrors.ConstraintError.includes('Onvoldoende opslagruimte')
+      && !nativeErrors.ConstraintError.includes('Toegang tot lokale opslag is geblokkeerd'),
+    `${nativeEngine} unrelated IndexedDB error was misclassified: ${nativeErrors.ConstraintError}`,
+  );
+
+  for (const mode of ['sync', 'request']) {
+    for (const name of ['SecurityError', 'NotAllowedError', 'UnknownError', 'InvalidStateError']) {
+      const message = await simulatePortfolioOpenFailure(portfolioArchive, name, 'native', mode);
+      const expectedPrefix = name === 'UnknownError' || name === 'InvalidStateError'
+        ? 'Toegang tot lokale opslag is geblokkeerd of tijdelijk niet beschikbaar'
+        : 'Toegang tot lokale opslag is geblokkeerd';
+      assert(message.startsWith(expectedPrefix), `${nativeEngine}/open/${mode}/${name} did not retain the open error cause: ${message}`);
+    }
+  }
+  await simulatePortfolioOpenFailure(portfolioArchive, 'blocked', 'native', 'blocked');
+
+  // Verify the native engine renders the error alert and retry control clearly.
+  for (const errorMessage of [nativeErrors.QuotaExceededError, nativeErrors.SecurityError, nativeErrors.NotAllowedError]) {
+    runSavedProjectSearchUiChecks(errorMessage);
+  }
+
+  // Confirm that after every failed restore rolled back cleanly, a real restore succeeds.
+  const restoredProjects = await importPropertyPortfolio(portfolioArchive);
+  assert(restoredProjects.length === 2, `${nativeEngine} portfolio restore did not add both saved projects after rollback checks.`);
+  await assertProjectList([expectedProjects.beta.id, ...restoredProjects.map((project) => project.id)]);
+  for (const [keyName, original] of Object.entries(expectedProjects)) {
+    const restored = restoredProjects.find((project) => project.projectName === original.projectName);
+    assert(restored, `${nativeEngine} portfolio restore omitted ${original.projectName}.`);
+    const images = await loadPropertyProjectImages(restored);
+    assert(images.original && (await images.original.blob.text()) === imagePayloads[`${keyName}-original`].text, `${nativeEngine} portfolio restore altered ${original.projectName}'s source photo.`);
+    const resultAction = Object.keys(original.resultKeys)[0];
+    assert(images.results[resultAction] && (await images.results[resultAction].blob.text()) === imagePayloads[original.resultKeys[resultAction]].text, `${nativeEngine} portfolio restore altered ${original.projectName}'s concept.`);
+  }
+  await assertProjectAndPhotos('beta');
+
+  result.dataset.status = 'passed';
+  result.textContent = `Passed (${nativeEngine}): native portfolio restore rollback and guidance checks passed for quota, storage-access, blocked-open, and constraint errors with zero leaked projects or images (${engineGuidance}).`;
+}
+
+async function runCrossTabProjectUpdateSuite() {
+  const params = new URLSearchParams(location.search);
+  const disableBroadcastChannel = params.get('disableBroadcastChannel') === '1';
+  if (disableBroadcastChannel) {
+    try { delete window.BroadcastChannel; } catch { /* ignore */ }
+    try {
+      Object.defineProperty(window, 'BroadcastChannel', {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      });
+    } catch { /* ignore */ }
+  }
+  const expectedEngine = normalizeExpectedEngine(params.get('expectedEngine'));
+  const nativeEngine = detectNativeBrowserEngine();
+  if (expectedEngine) {
+    assert(
+      nativeEngine === expectedEngine,
+      `Expected cross-tab project update suite to run in ${expectedEngine}, but navigator.userAgent resolved to ${nativeEngine} (${navigator.userAgent}).`,
+    );
+  }
+  const transportLabel = disableBroadcastChannel ? 'storage-event fallback' : 'native cross-tab notifications';
+  result.textContent = `Preparing ${nativeEngine} cross-tab project update fixture (${transportLabel})…`;
+
+  await clearTestAccountStorage();
+  const project = makeProject({
+    id: 'project-cross-tab-details',
+    name: 'Grachtenpand Oorspronkelijk',
+    originalKey: 'cross-tab-details-original',
+    resultAction: 'stage',
+    resultKey: 'cross-tab-details-stage',
+    style: 'modern',
+    splitRatio: 45,
+    flipHorizontal: false,
+    purchasePrice: 430000,
+    renovationCost: 42000,
+    acquisitionCost: 11500,
+    estimatedValue: 545000,
+    monthlyRent: 2650,
+    unitFlip: true,
+    checklist: [
+      ['ct-survey', 'Inspect foundation', true],
+      ['ct-permit', 'Confirm permit', false],
+    ],
+  });
+  project.address = 'Herengracht 10';
+  project.updatedAt = '2026-10-01T10:00:00.000Z';
+
+  await savePropertyProjectWithImage(project, {
+    key: project.originalKey,
+    blob: new Blob(['cross-tab details source photo'], { type: 'image/png' }),
+    label: 'Originele foto',
+    mimeType: 'image/png',
+    isConcept: false,
+    disclaimer: 'Source photo stored locally.',
+    createdAt: '2026-10-01T10:00:00.000Z',
+  });
+  await savePropertyImage({
+    key: project.resultKeys.stage,
+    blob: new Blob(['cross-tab details concept photo'], { type: 'image/jpeg' }),
+    label: 'Virtual stage',
+    mimeType: 'image/jpeg',
+    isConcept: true,
+    disclaimer: 'AI concept, not a factual representation.',
+    createdAt: '2026-10-01T10:00:00.000Z',
+  });
+  await saveImage('beta-original');
+  await saveImage('beta-dusk');
+  await savePropertyProject(expectedProjects.beta);
+
+  const projectBefore = await loadPropertyProject(project.id);
+  assert(projectBefore, 'The cross-tab details project was not saved.');
+  const photosBefore = await loadPropertyProjectImages(projectBefore);
+  const sourceContentBefore = await photosBefore.original?.blob.text();
+  const conceptContentBefore = await photosBefore.results.stage?.blob.text();
+  assert(sourceContentBefore === 'cross-tab details source photo', 'The initial source photo did not match.');
+  assert(conceptContentBefore === 'cross-tab details concept photo', 'The initial concept photo did not match.');
+  const healthBefore = await loadPropertyProjectsWithPhotoHealth();
+  const projectHealthBefore = healthBefore.photoHealthById[project.id];
+  assert(
+    projectHealthBefore?.sourcePhoto === 'available' && projectHealthBefore.missingConcepts.length === 0,
+    `The initial project photo-health status was not healthy: ${JSON.stringify(projectHealthBefore)}.`,
+  );
+  const betaSnapshotBefore = JSON.stringify({
+    project: await loadPropertyProject(expectedProjects.beta.id),
+    health: healthBefore.photoHealthById[expectedProjects.beta.id],
+  });
+
+  const editorRootElement = document.querySelector('#editor-cross-tab-photo-test-root');
+  assert(editorRootElement instanceof HTMLElement, 'Missing #editor-cross-tab-photo-test-root container.');
+  const editorRoot = createRoot(editorRootElement);
+  const editorQueryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  editorRoot.render(
+    React.createElement(QueryClientProvider, { client: editorQueryClient },
+      React.createElement(Router, null,
+        React.createElement(PropertyTransformer, {
+          accountId: PROPERTY_STORAGE_TEST_ACCOUNT_ID,
+          userEmail: '',
+        }),
+      ),
+    ),
+  );
+
+  const waitUntil = async (predicate, description) => {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      if (await predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`Timed out waiting for ${description}.`);
+  };
+
+  await waitUntil(
+    () => editorRootElement.querySelector('[data-testid="button-open-projects"]'),
+    'the project-list button in the first tab',
+  );
+  flushSync(() => {
+    editorRootElement.querySelector('[data-testid="button-open-projects"]').click();
+  });
+  const readRow = () => {
+    const row = editorRootElement.querySelector(`[data-testid="project-row-${project.id}"]`);
+    const health = editorRootElement.querySelector(`[data-testid="status-project-photo-health-${project.id}"]`);
+    return row
+      ? { text: row.textContent ?? '', photoHealth: health?.textContent ?? '' }
+      : null;
+  };
+  await waitUntil(() => {
+    const row = readRow();
+    return Boolean(
+      row
+      && row.text.includes(project.projectName)
+      && row.text.includes(project.address)
+      && row.photoHealth === 'Geen ontbrekende foto’s',
+    );
+  }, 'the first tab saved-project list to display the initial project and healthy photo status');
+
+  const loadNonce = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  window.__crossTabProjectUpdateTest = {
+    projectId: project.id,
+    nativeEngine,
+    transportLabel,
+    loadNonce,
+    broadcastChannelDisabled: typeof BroadcastChannel === 'undefined',
+    readProjectRow() {
+      return readRow();
+    },
+    async verifyUpdatedProject({ expectedName, expectedAddress, expectedWriterPhotoHealth }) {
+      const row = readRow();
+      assert(row, 'The updated project row disappeared from the first tab.');
+      assert(
+        row.text.includes(expectedName) && row.text.includes(expectedAddress),
+        `The first tab open project list did not show "${expectedName}" and "${expectedAddress}". Row text: "${row.text}".`,
+      );
+      assert(
+        row.photoHealth === 'Geen ontbrekende foto’s',
+        `The first tab photo-health label changed unexpectedly to "${row.photoHealth}".`,
+      );
+      if (expectedWriterPhotoHealth) {
+        assert(
+          row.photoHealth === expectedWriterPhotoHealth,
+          `The two open project lists showed different photo-health labels: "${row.photoHealth}" vs "${expectedWriterPhotoHealth}".`,
+        );
+      }
+      const projectAfter = await loadPropertyProject(project.id);
+      assert(projectAfter, 'The updated project disappeared from IndexedDB.');
+      assert(projectAfter.projectName === expectedName, `Expected saved projectName "${expectedName}", got "${projectAfter.projectName}".`);
+      assert(projectAfter.address === expectedAddress, `Expected saved address "${expectedAddress}", got "${projectAfter.address}".`);
+      assert(
+        projectAfter.originalKey === projectBefore.originalKey
+          && JSON.stringify(projectAfter.resultKeys) === JSON.stringify(projectBefore.resultKeys)
+          && projectAfter.selectedResult === projectBefore.selectedResult,
+        'Updating project name/address across tabs changed its photo references.',
+      );
+      const photosAfter = await loadPropertyProjectImages(projectAfter);
+      assert(
+        await photosAfter.original?.blob.text() === sourceContentBefore,
+        'Updating project name/address across tabs changed its source photo bytes.',
+      );
+      assert(
+        await photosAfter.results.stage?.blob.text() === conceptContentBefore,
+        'Updating project name/address across tabs changed its concept photo bytes.',
+      );
+      const healthAfter = await loadPropertyProjectsWithPhotoHealth();
+      assert(
+        JSON.stringify(healthAfter.photoHealthById[project.id]) === JSON.stringify(projectHealthBefore),
+        'Updating project name/address across tabs changed its photo-health status.',
+      );
+      const betaSnapshotAfter = JSON.stringify({
+        project: await loadPropertyProject(expectedProjects.beta.id),
+        health: healthAfter.photoHealthById[expectedProjects.beta.id],
+      });
+      assert(betaSnapshotAfter === betaSnapshotBefore, 'Updating one project across tabs altered an unrelated saved project.');
+      const summary = `Passed (${nativeEngine}, ${transportLabel}): two open saved-project lists stayed in sync without reload after updating project name and address; photo references, photo bytes, and photo-health status stayed unchanged.`;
+      result.dataset.status = 'passed';
+      result.textContent = summary;
+      return summary;
+    },
+  };
+
+  result.dataset.status = 'ready';
+  result.textContent = `Ready (${nativeEngine}, ${transportLabel}): waiting for second tab project update.`;
+}
+
 async function run() {
+  const mode = new URLSearchParams(location.search).get('mode');
+  if (mode === 'portfolio-restore') {
+    await runPortfolioRestoreSuite();
+    return;
+  }
+  if (mode === 'cross-tab-project-update') {
+    await runCrossTabProjectUpdateSuite();
+    return;
+  }
   const phase = sessionStorage.getItem(phaseKey);
 
   if (!phase) {
@@ -1666,6 +2182,18 @@ async function run() {
     const serializedPortfolio = sessionStorage.getItem('property-portfolio-archive');
     assert(serializedPortfolio, 'Portfolio export fixture was not retained for the restore test.');
     const portfolioArchive = JSON.parse(serializedPortfolio);
+    const preview = await previewPropertyPortfolio(portfolioArchive);
+    assert(preview.projects.every(({ name, photoCount, conceptCount }, index) =>
+      name === portfolioArchive.projects[index].project.projectName && photoCount === 1 && conceptCount === 1),
+    'The preview did not show the verified source photos and concepts separately.');
+    await assertProjectList([expectedProjects.beta.id]);
+    const damaged = structuredClone(portfolioArchive);
+    damaged.projects[1].images[0].sha256 = '0'.repeat(64);
+    await previewPropertyPortfolio(damaged).then(
+      () => { throw new Error('A damaged photo was accepted for confirmation.'); },
+      error => assert(error.message.includes('beschadigd'), 'Missing photo integrity error.'),
+    );
+    await assertProjectList([expectedProjects.beta.id]);
     const invalidPortfolio = structuredClone(portfolioArchive);
     invalidPortfolio.projects[1].images = invalidPortfolio.projects[1].images.filter(
       (image) => image.key !== invalidPortfolio.projects[1].project.originalKey,

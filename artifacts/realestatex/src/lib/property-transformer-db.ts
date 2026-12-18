@@ -106,17 +106,24 @@ export type LegacyProjectClaimStatus = {
 
 const propertyStorageSubscribers = new Map<string, Set<() => void>>();
 const propertyStorageChannels = new Map<string, BroadcastChannel>();
+const propertyStorageEventListeners = new Map<string, (event: StorageEvent) => void>();
+const handledStorageNotificationTokens = new Map<string, Set<string>>();
+let storageNotificationCounter = 0;
 const legacyClaimSubscribers = new Set<() => void>();
 let legacyClaimChannel: BroadcastChannel | null = null;
 
 function getLegacyClaimChannel(): BroadcastChannel | null {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
   if (!legacyClaimChannel) {
-    legacyClaimChannel = new BroadcastChannel(`${PROPERTY_STORAGE_CHANNEL_NAME}:legacy-claim`);
-    legacyClaimChannel.addEventListener('message', (event: MessageEvent) => {
-      if (event.data?.type !== 'claim-changed') return;
-      for (const subscriber of legacyClaimSubscribers) subscriber();
-    });
+    try {
+      legacyClaimChannel = new BroadcastChannel(`${PROPERTY_STORAGE_CHANNEL_NAME}:legacy-claim`);
+      legacyClaimChannel.addEventListener('message', (event: MessageEvent) => {
+        if (event.data?.type !== 'claim-changed') return;
+        for (const subscriber of [...legacyClaimSubscribers]) subscriber();
+      });
+    } catch {
+      return null;
+    }
   }
   return legacyClaimChannel;
 }
@@ -128,12 +135,34 @@ export function subscribeLegacyProjectClaimChanges(subscriber: () => void): () =
 }
 
 function notifyLegacyProjectClaimChanged(): void {
-  for (const subscriber of legacyClaimSubscribers) subscriber();
-  getLegacyClaimChannel()?.postMessage({ type: 'claim-changed' });
+  for (const subscriber of [...legacyClaimSubscribers]) subscriber();
+  try {
+    getLegacyClaimChannel()?.postMessage({ type: 'claim-changed' });
+  } catch {
+    // Ignore blocked or closed BroadcastChannel instances.
+  }
 }
 
 function storageScopeKey(scope: StorageScope): string {
   return scope === null ? 'legacy' : `account:${encodeURIComponent(scope)}`;
+}
+
+function storageNotificationKey(key: string): string {
+  return `${PROPERTY_STORAGE_CHANNEL_NAME}:${key}`;
+}
+
+function dispatchPropertyStorageChange(key: string, token?: string): void {
+  if (typeof token === 'string' && token.length > 0) {
+    const seen = handledStorageNotificationTokens.get(key) ?? new Set<string>();
+    if (seen.has(token)) return;
+    seen.add(token);
+    if (seen.size > 64) {
+      const oldest = seen.values().next().value;
+      if (oldest !== undefined) seen.delete(oldest);
+    }
+    handledStorageNotificationTokens.set(key, seen);
+  }
+  for (const subscriber of [...(propertyStorageSubscribers.get(key) ?? [])]) subscriber();
 }
 
 function getPropertyStorageChannel(scope: StorageScope): BroadcastChannel | null {
@@ -141,30 +170,68 @@ function getPropertyStorageChannel(scope: StorageScope): BroadcastChannel | null
   const key = storageScopeKey(scope);
   let channel = propertyStorageChannels.get(key);
   if (!channel) {
-    channel = new BroadcastChannel(`${PROPERTY_STORAGE_CHANNEL_NAME}:${key}`);
-    channel.addEventListener('message', (event: MessageEvent) => {
-      if (event.data?.type !== 'changed') return;
-      for (const subscriber of propertyStorageSubscribers.get(key) ?? []) subscriber();
-    });
-    propertyStorageChannels.set(key, channel);
+    try {
+      channel = new BroadcastChannel(storageNotificationKey(key));
+      channel.addEventListener('message', (event: MessageEvent) => {
+        if (event.data?.type !== 'changed') return;
+        const token = typeof event.data?.token === 'string' ? event.data.token : undefined;
+        dispatchPropertyStorageChange(key, token);
+      });
+      propertyStorageChannels.set(key, channel);
+    } catch {
+      return null;
+    }
   }
   return channel;
 }
 
+function ensurePropertyStorageEventListener(key: string): void {
+  if (typeof window === 'undefined' || propertyStorageEventListeners.has(key)) return;
+  const signalKey = storageNotificationKey(key);
+  const listener = (event: StorageEvent) => {
+    if (event.key !== signalKey || !event.newValue) return;
+    dispatchPropertyStorageChange(key, event.newValue);
+  };
+  window.addEventListener('storage', listener);
+  propertyStorageEventListeners.set(key, listener);
+}
+
 export function subscribePropertyStorageChanges(subscriber: () => void, scope: StorageScope = null): () => void {
-  if (!getPropertyStorageChannel(scope)) return () => {};
+  if (typeof window === 'undefined') return () => {};
   const key = storageScopeKey(scope);
+  getPropertyStorageChannel(scope);
+  ensurePropertyStorageEventListener(key);
   const subscribers = propertyStorageSubscribers.get(key) ?? new Set<() => void>();
   subscribers.add(subscriber);
   propertyStorageSubscribers.set(key, subscribers);
   return () => {
     subscribers.delete(subscriber);
-    if (subscribers.size === 0) propertyStorageSubscribers.delete(key);
+    if (subscribers.size === 0) {
+      propertyStorageSubscribers.delete(key);
+      const listener = propertyStorageEventListeners.get(key);
+      if (listener) {
+        window.removeEventListener('storage', listener);
+        propertyStorageEventListeners.delete(key);
+      }
+      handledStorageNotificationTokens.delete(key);
+    }
   };
 }
 
 function notifyPropertyStorageChanged(scope: StorageScope = null): void {
-  getPropertyStorageChannel(scope)?.postMessage({ type: 'changed' });
+  if (typeof window === 'undefined') return;
+  const key = storageScopeKey(scope);
+  const token = `${Date.now()}:${++storageNotificationCounter}:${Math.random().toString(36).slice(2)}`;
+  try {
+    getPropertyStorageChannel(scope)?.postMessage({ type: 'changed', token });
+  } catch {
+    // Fall back to the localStorage storage event when BroadcastChannel is blocked or closed.
+  }
+  try {
+    window.localStorage.setItem(storageNotificationKey(key), token);
+  } catch {
+    // Keep cross-tab BroadcastChannel updates working when localStorage is blocked or full.
+  }
 }
 
 function compareProjectText(leftValue: string, rightValue: string): number {
@@ -186,8 +253,8 @@ export function sortPropertyProjects(
   return [...projects].sort((left, right) => {
     if (order === 'recent') return recentFirst(left, right);
 
-    const leftName = left.projectName || 'Transformatiescan';
-    const rightName = right.projectName || 'Transformatiescan';
+    const leftName = left.projectName.trim() || 'Transformatiescan';
+    const rightName = right.projectName.trim() || 'Transformatiescan';
     const primaryOrder = order === 'name'
       ? compareProjectText(leftName, rightName)
       : compareProjectText(left.municipality, right.municipality);
@@ -1529,15 +1596,31 @@ async function importPropertyProjectUnlocked(archiveInput: unknown, scope: Stora
   return prepared.project;
 }
 
-export async function importPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+export async function previewPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null) {
   const portfolioInput = migratePortfolioArchive(rawPortfolio);
   validatePortfolioArchive(portfolioInput);
   const preparedProjects: PreparedPropertyProject[] = [];
   for (const archive of portfolioInput.projects) {
     preparedProjects.push(await prepareImportedPropertyProject(archive));
   }
-  await writeImportedProjectsAtomically(preparedProjects, scope);
-  return preparedProjects.map(({ project }) => project);
+  // Keep verified images private and bind confirmation to the original account.
+  return {
+    projects: preparedProjects.map(({ project, images }) => ({
+      name: project.projectName.trim() || 'Transformatiescan',
+      photoCount: images.filter(image => !image.isConcept).length,
+      conceptCount: images.filter(image => image.isConcept).length,
+    })),
+    async restore() {
+      await writeImportedProjectsAtomically(preparedProjects, scope);
+      return preparedProjects.map(({ project }) => project);
+    },
+  };
+}
+
+export type PortfolioPreview = Awaited<ReturnType<typeof previewPropertyPortfolio>>;
+
+export async function importPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+  return (await previewPropertyPortfolio(rawPortfolio, scope)).restore();
 }
 
 function requireAccountId(accountId: string): void {
@@ -1835,6 +1918,7 @@ export function createPropertyProjectStorage(accountId: string) {
     exportPropertyPortfolio: (projects: PropertyProject[]) => exportPropertyPortfolio(projects, accountId),
     importPropertyProject: (archive: unknown) => importPropertyProject(archive, accountId),
     importPropertyProjectUnlessDuplicate: (archive: unknown) => importPropertyProjectUnlessDuplicate(archive, accountId),
+    previewPropertyPortfolio: (portfolio: unknown) => previewPropertyPortfolio(portfolio, accountId),
     importPropertyPortfolio: (portfolio: unknown) => importPropertyPortfolio(portfolio, accountId),
     getLegacyProjectClaimStatus: () => getLegacyProjectClaimStatus(accountId),
     claimLegacyPropertyProjects: () => claimLegacyPropertyProjects(accountId),

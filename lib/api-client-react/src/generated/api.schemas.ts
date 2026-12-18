@@ -512,6 +512,29 @@ export interface InvestmentAssumptions {
      * @maximum 60
      */
   radiusKm: number;
+  /** @maxLength 10 */
+  rentStart?: string;
+  /** @maxLength 4096 */
+  rentCertificate?: string;
+}
+
+export interface RentReview {
+  status: string;
+  source: string;
+  date: string;
+  missing: string[];
+  regime: string;
+  reference: string;
+  /** @nullable */
+  points: number | null;
+  /** @nullable */
+  maximum: number | null;
+  /** @nullable */
+  assessedRent: number | null;
+  /** @nullable */
+  grossBar: number | null;
+  /** @nullable */
+  barPassed: boolean | null;
 }
 
 export interface InvestmentAssessment {
@@ -528,6 +551,7 @@ export interface InvestmentAssessment {
   netYieldPercent: number | null;
   baselineHeatPumpKw: number;
   regionVerification: string;
+  rentReview?: RentReview;
 }
 
 export interface DealInput {
@@ -1576,6 +1600,37 @@ export type PropertyReportProfitability = {
   note: string;
 };
 
+export type PropertyReportInvestmentPolicyStatus = typeof PropertyReportInvestmentPolicyStatus[keyof typeof PropertyReportInvestmentPolicyStatus];
+
+
+export const PropertyReportInvestmentPolicyStatus = {
+  GO: 'GO',
+  'NO-GO': 'NO-GO',
+  HERBEOORDELING_NODIG: 'HERBEOORDELING NODIG',
+} as const;
+
+export type PropertyReportInvestmentPolicy = {
+  status: PropertyReportInvestmentPolicyStatus;
+  eligible: boolean;
+  /** @nullable */
+  gross_bar_percent: number | null;
+  /** @nullable */
+  post_rent_review_gross_bar_percent: number | null;
+  minimum_gross_bar_percent: 7.5;
+  /** @nullable */
+  total_investment_eur: number | null;
+  basis: string;
+  reasons: string[];
+  /** @nullable */
+  circle: number | null;
+  /** @nullable */
+  region_verification: string | null;
+  /** @nullable */
+  policy_version: string | null;
+  /** @nullable */
+  source_deal_id: string | null;
+};
+
 export type PropertyReportRecommendation = typeof PropertyReportRecommendation[keyof typeof PropertyReportRecommendation];
 
 
@@ -1589,6 +1644,7 @@ export interface PropertyReport {
   property: PropertyReportProperty;
   energy_brain: PropertyReportEnergyBrain;
   profitability: PropertyReportProfitability;
+  investment_policy: PropertyReportInvestmentPolicy;
   recommendation: PropertyReportRecommendation;
   disclaimer: string;
   generated_at: string;

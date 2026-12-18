@@ -70,14 +70,21 @@ function ReportDetail({ property, onClose }: { property: Property; onClose: () =
           <button onClick={onClose} aria-label="Rapport sluiten" className="rounded-lg p-2 text-muted-foreground hover:bg-secondary" data-testid="button-close-opportunity-report"><X size={18} /></button>
         </div>
         {report.isLoading ? <div className="py-6"><LoadingBlock lines={5} /></div> : report.isError ? <div className="py-6"><ErrorBlock message="Het objectrapport kon niet worden geladen." onRetry={() => report.refetch()} /></div> : report.data ? <div className="space-y-4 py-5" data-testid="report-opportunity-content">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <ReportStat label="Bruto rendement" value={valueLabel(report.data.profitability.gross_yield_percent, "%")} detail={report.data.profitability.classification.replaceAll("_", " ")} />
+            <ReportStat label="Beleidstoets" value={report.data.investment_policy.status} detail={`${report.data.investment_policy.circle == null ? "Geen geldige cirkel" : `Cirkel ${report.data.investment_policy.circle}`} · BAR ${valueLabel(report.data.investment_policy.gross_bar_percent, "%")} / grens ${valueLabel(report.data.investment_policy.minimum_gross_bar_percent, "%")}`} />
             <ReportStat label="Energy Brain" value={`${report.data.energy_brain.score}/100`} detail={report.data.energy_brain.recommended_measure} />
             <ReportStat label="Advies in rapport" value={report.data.recommendation.replaceAll("_", " ")} detail="Bestaande rapportindicatie" />
           </div>
           <div className="rounded-xl border border-border bg-background p-4">
             <p className="text-xs font-bold">Rapportcontext</p>
             <p className="mt-2 text-xs leading-5 text-muted-foreground">{report.data.profitability.note}</p>
+            <p className="mt-3 text-xs font-semibold">Grondslag investeringsbeleid</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{report.data.investment_policy.basis}</p>
+            {report.data.investment_policy.region_verification && <p className="mt-1 text-xs leading-5 text-muted-foreground">{report.data.investment_policy.region_verification}</p>}
+            {report.data.investment_policy.reasons.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-muted-foreground">
+              {report.data.investment_policy.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}
+            </ul>}
             <p className="mt-2 text-[11px] leading-5 text-muted-foreground">{report.data.disclaimer}</p>
             <p className="mt-3 text-[10px] text-muted-foreground">Bijgewerkt {new Date(report.data.generated_at).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" })}</p>
           </div>

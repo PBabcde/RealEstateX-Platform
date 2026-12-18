@@ -6,6 +6,11 @@ import { createPropertyProjectStorage } from '../src/lib/property-transformer-db
 import { PROPERTY_STORAGE_TEST_ACCOUNT_ID } from './property-storage-test-account.ts';
 import { PropertyTransformer } from '../src/pages/property-transformer.tsx';
 
+if (new URLSearchParams(location.search).get('disableBroadcastChannel') === '1') {
+  try { delete window.BroadcastChannel; } catch { /* ignore */ }
+  try { Object.defineProperty(window, 'BroadcastChannel', { configurable: true, writable: true, value: undefined }); } catch { /* ignore */ }
+}
+
 const storage = createPropertyProjectStorage(PROPERTY_STORAGE_TEST_ACCOUNT_ID);
 const {
   deletePropertyImage,
@@ -262,7 +267,34 @@ window.addEventListener('message', async (event) => {
   }
 });
 
+window.__crossTabWriter = {
+  broadcastChannelDisabled: typeof BroadcastChannel === 'undefined',
+  async openProjectList() {
+    await openProjectList();
+  },
+  async editProjectDetails({ id, projectName, address }) {
+    const current = await loadPropertyProject(id);
+    if (!current) throw new Error(`The project ${id} no longer exists.`);
+    await updatePropertyProject({
+      ...current,
+      projectName,
+      address,
+      updatedAt: new Date().toISOString(),
+    });
+  },
+  readProjectRow(id) {
+    const row = document.querySelector(`[data-testid="project-row-${id}"]`);
+    const health = document.querySelector(`[data-testid="status-project-photo-health-${id}"]`);
+    return row
+      ? { text: row.textContent ?? '', photoHealth: health?.textContent ?? '' }
+      : null;
+  },
+};
+
 if (window.opener) {
   result.textContent = 'Project-list tab ready.';
   window.opener.postMessage({ source: 'photo-writer', type: 'ready' }, location.origin);
+} else {
+  result.dataset.status = 'ready';
+  result.textContent = 'Project-list writer tab ready.';
 }
