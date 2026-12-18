@@ -344,7 +344,7 @@ test("the honeypot field stores nothing", async () => {
   assert.equal((await pool.query("SELECT 1 FROM leads WHERE email = $1", [email])).rowCount, 0);
 });
 
-test("traffic events need consent, store only the path and a hashed address", async () => {
+test("traffic events need consent and store only the page path plus referrer host", async () => {
   const sessionId = `${marker.replaceAll("-", "")}abcdef`;
   const event = { sessionId, eventType: "page_view", pageUrl: "/suite?token=secret#x", referrer: "https://example.org/a?b=c" };
   assert.equal((await post("/public/traffic", event)).status, 400);
@@ -354,8 +354,8 @@ test("traffic events need consent, store only the path and a hashed address", as
   assert.equal(rows.length, 1);
   assert.equal(rows[0].page_url, "/suite");
   assert.equal(rows[0].referrer, "example.org");
-  assert.match(rows[0].ip_hash, /^[0-9a-f]{64}$/u);
-  assert.ok(!rows[0].ip_hash.includes("203.0.113.9"));
+  assert.equal(rows[0].ip_hash, null);
+  assert.equal(rows[0].user_agent, null);
 });
 
 test("Sales & CRM endpoints reject signed-out requests", async () => {

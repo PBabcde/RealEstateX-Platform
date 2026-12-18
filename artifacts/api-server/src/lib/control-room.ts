@@ -17,6 +17,7 @@ import {
   type DealRecord,
 } from "./enterprise-modules";
 import { isAIProviderConfigured } from "./ai-provider-config";
+import { aggregateTrafficInsights } from "./traffic-events";
 
 type ControlRoomStatus =
   | "active"
@@ -296,23 +297,10 @@ export async function getControlRoomSnapshot(tenantId: string) {
                   .where(eq(campaignDraftsTable.tenantId, tenantId))
                   .groupBy(campaignDraftsTable.status),
               ]);
-              const eventCount = (type: string) =>
-                eventCounts
-                  .filter((row) => row.eventType === type)
-                  .reduce((total, row) => total + row.count, 0);
               const promotionCount = (status: string) =>
                 promotionCounts.find((row) => row.status === status)?.count ?? 0;
               return {
-                pageViews: eventCount("page_view"),
-                calculatorCompletions: eventCount("calculator_completed"),
-                coachOpened: eventCount("coach_opened"),
-                coachMessages: eventCount("coach_message"),
-                contributionClicks: eventCounts
-                  .filter((row) =>
-                    row.eventType === "contribution_click" &&
-                    row.platform === "realestatex",
-                  )
-                  .reduce((total, row) => total + row.count, 0),
+                ...aggregateTrafficInsights(eventCounts),
                 newAccounts: newAccounts?.count ?? 0,
                 publishedNews: news?.published ?? 0,
                 draftNews: news?.drafts ?? 0,
