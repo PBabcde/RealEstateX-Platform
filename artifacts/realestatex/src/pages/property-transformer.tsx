@@ -6,6 +6,7 @@ import { EnergyXScenarioHistory } from '@/components/energyx-scenario-history';
 import { createPropertyProjectStorage, getPropertyPhotoSaveFailureKind, PropertyPhotoStorageSaveError, PropertyProjectConflictError, subscribeLegacyProjectClaimChanges, subscribePropertyProjectSortOrderPreferenceChanges, dataUrlToBlob, blobToObjectUrl, sortPropertyProjects, readPropertyProjectSortOrderPreference, savePropertyProjectSortOrderPreference, type PortfolioPreview, type LegacyProjectClaimStatus, type PropertyAction, type PropertyImageRecord, type PropertyProject, type PropertyProjectPhotoHealth, type PropertyProjectSortOrder, type PropertyStyle, type PropertyUnit } from '@/lib/property-transformer-db';
 
 type ResultMeta = { key: string; label: string; imageUrl: string; isConcept: boolean; disclaimer: string };
+type AlternativeResultMeta = ResultMeta & { action: PropertyAction };
 type ProjectForm = Pick<PropertyProject, 'address' | 'municipality' | 'projectName' | 'notes' | 'selectedStyle' | 'purchasePrice' | 'renovationCost' | 'acquisitionCost' | 'estimatedValue' | 'monthlyRent'>;
 
 const styles: { id: PropertyStyle; name: string; note: string }[] = [
@@ -266,6 +267,15 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   const [legacyClaimStatus, setLegacyClaimStatus] = useState<LegacyProjectClaimStatus>({ status: 'none', projectCount: 0 });
   const [originalUrl, setOriginalUrl] = useState('');
   const [results, setResults] = useState<Partial<Record<PropertyAction, ResultMeta>>>({});
+  const [alternativeResults, setAlternativeResults] = useState<AlternativeResultMeta[]>([]);
+  const [pendingGeneratedConcept, setPendingGeneratedConcept] = useState<{
+    projectId: string;
+    action: PropertyAction;
+    imageRecord: PropertyImageRecord;
+    imageUrl: string;
+    sourceImageUrl: string;
+    comparing: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   const [projectListLoading, setProjectListLoading] = useState(false);
@@ -335,6 +345,10 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     for (const url of objectUrls.current) URL.revokeObjectURL(url);
     objectUrls.current.clear();
   };
+  const clearPendingGeneratedConcept = () => {
+    setPendingGeneratedConcept(null);
+    setConceptConflict(null);
+  };
   const clearPortfolioRestore = () => {
     portfolioSelection.current++;
     setPortfolioPreview(null);
@@ -362,7 +376,12 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         createdUrls.push(imageUrl);
         loadedResults[action as PropertyAction] = { key: image.key, label: image.label, imageUrl, isConcept: image.isConcept, disclaimer: image.disclaimer };
       }
-      return { originalUrl: loadedOriginalUrl, results: loadedResults, missingSource: projectImages.missingOriginal, missingConcepts: projectImages.missingConcepts };
+      const alternatives = projectImages.alternatives.map(({ action, image }) => {
+        const imageUrl = createObjectUrl(image.blob);
+        createdUrls.push(imageUrl);
+        return { action, key: image.key, label: image.label, imageUrl, isConcept: image.isConcept, disclaimer: image.disclaimer };
+      });
+      return { originalUrl: loadedOriginalUrl, results: loadedResults, alternatives, missingSource: projectImages.missingOriginal, missingConcepts: projectImages.missingConcepts };
     } catch (error) {
       for (const url of createdUrls) revokeObjectUrl(url);
       throw error;
@@ -370,12 +389,24 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   };
   const loadProjectPreviews = async (target: PropertyProject) =>
     createProjectPreviewUrls(await storage.loadPropertyProjectImages(target));
+  const previewUrls = (loaded: Awaited<ReturnType<typeof createProjectPreviewUrls>>) => [
+    loaded.originalUrl,
+    ...Object.values(loaded.results).map((item) => item?.imageUrl ?? ''),
+    ...loaded.alternatives.map((item) => item.imageUrl),
+  ].filter(Boolean);
 
   useEffect(() => () => {
     projectOpenSequence.current += 1;
     for (const url of objectUrls.current) URL.revokeObjectURL(url);
     objectUrls.current.clear();
   }, []);
+
+  useEffect(() => {
+    const imageUrl = pendingGeneratedConcept?.imageUrl;
+    return () => {
+      if (imageUrl) revokeObjectUrl(imageUrl);
+    };
+  }, [pendingGeneratedConcept?.imageUrl]);
 
   useEffect(() => {
     projectRef.current = project;
@@ -424,7 +455,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         try {
           const loaded = await loadProjectPreviews(existing);
           if (!active) {
-            for (const url of [loaded.originalUrl, ...Object.values(loaded.results).map((item) => item?.imageUrl ?? '')]) {
+            for (const url of previewUrls(loaded)) {
               if (url) revokeObjectUrl(url);
             }
             return;
@@ -433,6 +464,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
           setSplitRatio(existing.splitRatio);
           setOriginalUrl(loaded.originalUrl);
           setResults(loaded.results);
+          setAlternativeResults(loaded.alternatives);
           setMissingOriginalPhoto(loaded.missingSource);
           setMissingConceptActions(loaded.missingConcepts);
         } catch (error) {
@@ -486,6 +518,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
           setProject(null);
           setOriginalUrl('');
           setResults({});
+          setAlternativeResults([]);
+          clearPendingGeneratedConcept();
           setMissingOriginalPhoto(false);
           setMissingConceptActions([]);
           setSplitRatio(50);
@@ -499,7 +533,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         loaded = await createProjectPreviewUrls(photoState);
         const currentProject = projectRef.current;
         if (!active || sequence !== activePreviewRefreshSequence.current || currentProject?.id !== projectId) {
-          for (const url of [loaded.originalUrl, ...Object.values(loaded.results).map((item) => item?.imageUrl ?? '')]) {
+          for (const url of previewUrls(loaded)) {
             if (url) revokeObjectUrl(url);
           }
           return;
@@ -509,6 +543,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
           ...currentProject,
           originalKey: latestProject.originalKey,
           resultKeys: latestProject.resultKeys,
+          alternativeResultKeys: latestProject.alternativeResultKeys,
         };
         setProject((current) => {
           if (!current || current.id !== projectId) return current;
@@ -516,18 +551,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
             ...current,
             originalKey: latestProject.originalKey,
             resultKeys: latestProject.resultKeys,
+            alternativeResultKeys: latestProject.alternativeResultKeys,
           };
           projectRef.current = refreshed;
           return refreshed;
         });
 
-        const nextUrls = new Set([
-          loaded.originalUrl,
-          ...Object.values(loaded.results).map((item) => item?.imageUrl ?? ''),
-        ]);
+        const nextUrls = new Set(previewUrls(loaded));
         for (const url of [
           originalPreviewRef.current,
           ...Object.values(resultPreviewsRef.current).map((item) => item?.imageUrl ?? ''),
+          ...alternativeResults.map((item) => item.imageUrl),
         ]) {
           if (url && !nextUrls.has(url)) revokeObjectUrl(url);
         }
@@ -536,6 +570,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         resultPreviewsRef.current = loaded.results;
         setOriginalUrl(loaded.originalUrl);
         setResults(loaded.results);
+        setAlternativeResults(loaded.alternatives);
         setMissingOriginalPhoto(loaded.missingSource);
         setMissingConceptActions(loaded.missingConcepts);
       } catch (error) {
@@ -657,19 +692,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     const latestProject = photoState.project;
     const loaded = await createProjectPreviewUrls(photoState);
     if (sequence !== activePreviewRefreshSequence.current || projectRef.current?.id !== projectId) {
-      for (const url of [loaded.originalUrl, ...Object.values(loaded.results).map((item) => item?.imageUrl ?? '')]) {
+      for (const url of previewUrls(loaded)) {
         if (url) revokeObjectUrl(url);
       }
       return;
     }
 
-    const nextUrls = new Set([
-      loaded.originalUrl,
-      ...Object.values(loaded.results).map((item) => item?.imageUrl ?? ''),
-    ]);
+    const nextUrls = new Set(previewUrls(loaded));
     for (const url of [
       originalPreviewRef.current,
       ...Object.values(resultPreviewsRef.current).map((item) => item?.imageUrl ?? ''),
+      ...alternativeResults.map((item) => item.imageUrl),
     ]) {
       if (url && !nextUrls.has(url)) revokeObjectUrl(url);
     }
@@ -680,6 +713,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     setProject(latestProject);
     setOriginalUrl(loaded.originalUrl);
     setResults(loaded.results);
+    setAlternativeResults(loaded.alternatives);
     setMissingOriginalPhoto(loaded.missingSource);
     setMissingConceptActions(loaded.missingConcepts);
   };
@@ -829,10 +863,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       if (sequence !== projectOpenSequence.current) return;
       if (!selected) throw new Error('Dit project bestaat niet meer in de browseropslag. Vernieuw de projectlijst.');
       const loaded = await loadProjectPreviews(selected);
-      const loadedUrls = [
-        loaded.originalUrl,
-        ...Object.values(loaded.results).map((item) => item?.imageUrl ?? ''),
-      ].filter(Boolean);
+      const loadedUrls = previewUrls(loaded);
       if (sequence !== projectOpenSequence.current) {
         for (const url of loadedUrls) revokeObjectUrl(url);
         return;
@@ -849,6 +880,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       setProject(selected);
       setOriginalUrl(loaded.originalUrl);
       setResults(loaded.results);
+      setAlternativeResults(loaded.alternatives);
+      clearPendingGeneratedConcept();
       setMissingOriginalPhoto(loaded.missingSource);
       setMissingConceptActions(loaded.missingConcepts);
       setSplitRatio(selected.splitRatio);
@@ -878,6 +911,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       setProject(created);
       setOriginalUrl('');
       setResults({});
+      setAlternativeResults([]);
+      clearPendingGeneratedConcept();
       setMissingOriginalPhoto(false);
       setMissingConceptActions([]);
       setSplitRatio(created.splitRatio);
@@ -907,6 +942,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         setProject(null);
         setOriginalUrl('');
         setResults({});
+        setAlternativeResults([]);
+        clearPendingGeneratedConcept();
         setMissingOriginalPhoto(false);
         setMissingConceptActions([]);
         setSplitRatio(50);
@@ -1015,6 +1052,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     setProject(restored);
     setOriginalUrl(loaded.originalUrl);
     setResults(loaded.results);
+    setAlternativeResults(loaded.alternatives);
+    clearPendingGeneratedConcept();
     setMissingOriginalPhoto(loaded.missingSource);
     setMissingConceptActions(loaded.missingConcepts);
     setSplitRatio(restored.splitRatio);
@@ -1239,7 +1278,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       `[data-testid="button-transform-${action}"]`,
     );
     setUploadError('');
-    setConceptConflict(null);
+    clearPendingGeneratedConcept();
     void (async () => {
       try {
         const sourceProject = await storage.loadPropertyProject(project.id) ?? project;
@@ -1253,11 +1292,13 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         reader.onload = () => {
           const imageDataUrl = String(reader.result);
           const onSuccess = async (response: { imageDataUrl: string; mimeType: string; isConcept: true; disclaimer: string }) => {
+            let generatedImageRecord: PropertyImageRecord | undefined;
             try {
               if (await isProjectGone(project.id)) return;
               const key = `${project.id}-${action}-${crypto.randomUUID()}`;
               const blob = await dataUrlToBlob(response.imageDataUrl);
               const imageRecord: PropertyImageRecord = { key, blob, label: actions.find((item) => item.id === action)?.label ?? action, mimeType: response.mimeType, isConcept: response.isConcept, disclaimer: response.disclaimer, createdAt: new Date().toISOString() };
+              generatedImageRecord = imageRecord;
               const saved = await storage.savePropertyConceptImage(project.id, action, imageRecord, splitRatio, sourceProject.originalKey);
               const next = saved.project;
               await refreshPhotoState(next.id);
@@ -1280,6 +1321,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
               if (await isProjectGone(project.id)) return;
               if (error instanceof Error && error.name === 'PropertyConceptSourceChangedError') {
                 setConceptConflict({ action, message: error.message });
+                if (generatedImageRecord && projectRef.current?.id === project.id) {
+                  const imageUrl = createObjectUrl(generatedImageRecord.blob);
+                  setPendingGeneratedConcept({
+                    projectId: project.id,
+                    action,
+                    imageRecord: generatedImageRecord,
+                    imageUrl,
+                    sourceImageUrl: imageDataUrl,
+                    comparing: false,
+                  });
+                }
                 await refreshPhotoState(project.id).catch(() => undefined);
                 return;
               }
@@ -1304,6 +1356,31 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         setUploadError('De bronfoto kon niet uit de lokale browseropslag worden geladen.');
       }
     })();
+  };
+
+  const savePendingConceptAsAlternative = async () => {
+    const pending = pendingGeneratedConcept;
+    if (!pending || pending.projectId !== project?.id) return;
+    setUploadError('');
+    try {
+      const actionLabel = actions.find((item) => item.id === pending.action)?.label ?? pending.action;
+      await storage.savePropertyConceptAlternative(
+        pending.projectId,
+        pending.action,
+        {
+          ...pending.imageRecord,
+          label: `Alternative · ${actionLabel} (vorige bronfoto)`,
+        },
+      );
+      await refreshPhotoState(pending.projectId);
+      await refreshProjects().catch(() => setUploadError('Het alternatief is opgeslagen, maar de projectlijst kon niet worden bijgewerkt.'));
+      setPendingGeneratedConcept(null);
+      setConceptConflict(null);
+      setNotice('Het concept is als alternatief bewaard. Het gekozen resultaat is niet gewijzigd.');
+      setTimeout(() => setNotice(''), 4500);
+    } catch {
+      setUploadError('Het gegenereerde concept kon niet als alternatief worden opgeslagen. Het blijft zichtbaar zodat je het opnieuw kunt proberen.');
+    }
   };
 
   const patchUnit = (id: string, patch: Partial<PropertyUnit>) => {
@@ -1432,7 +1509,20 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
             })}</div>}
         </div>}
      </div>}
-     {conceptConflict && <div className="mb-5 flex flex-wrap items-start gap-3 rounded-xl border border-[#e7b4a8] bg-[#fff1ee] px-4 py-3 text-xs text-[#9e4336]" role="alert" data-testid="status-concept-source-conflict"><Info size={16} className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">{conceptConflict.message}</span><button type="button" onClick={() => runAction(conceptConflict.action)} className="rounded-lg bg-[#9e4336] px-3 py-1.5 font-bold text-white" data-testid="button-regenerate-concept-conflict">Opnieuw genereren</button></div>}
+     {conceptConflict && pendingGeneratedConcept?.projectId === project.id && <section className="mb-5 rounded-xl border border-[#e7b4a8] bg-[#fff8f5] p-4 text-xs text-[#814339]" role="alert" data-testid="status-concept-source-conflict">
+       <div className="flex items-start gap-3"><Info size={16} className="mt-0.5 shrink-0" /><img src={pendingGeneratedConcept.imageUrl} alt={`${actions.find((item) => item.id === pendingGeneratedConcept.action)?.label ?? 'Gegenereerd'} alternatief concept`} className="h-20 w-28 shrink-0 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="font-bold">Het concept is klaar, maar de bronfoto is inmiddels vervangen.</p><p className="mt-1 leading-5">Het resultaat is niet weggegooid. Je kunt het met de foto vergelijken die voor de generatie is gebruikt, als alternatief bewaren zonder je gekozen concept te wijzigen, of opnieuw genereren.</p></div></div>
+       <div className="mt-3 flex flex-wrap gap-2">
+         <button type="button" onClick={() => setPendingGeneratedConcept((pending) => pending ? { ...pending, comparing: !pending.comparing } : pending)} className="rounded-lg border border-[#c88e82] bg-white px-3 py-2 font-bold hover:bg-[#fff1ee]" data-testid="button-compare-pending-concept">{pendingGeneratedConcept.comparing ? 'Vergelijking verbergen' : 'Vergelijk met gebruikte bronfoto'}</button>
+         <button type="button" onClick={() => void savePendingConceptAsAlternative()} className="rounded-lg bg-[#9e4336] px-3 py-2 font-bold text-white hover:bg-[#84372d]" data-testid="button-save-pending-concept-alternative">Als alternatief bewaren</button>
+         <button type="button" onClick={() => runAction(conceptConflict.action)} className="rounded-lg border border-[#c88e82] px-3 py-2 font-bold hover:bg-[#fff1ee]" data-testid="button-regenerate-concept-conflict">Opnieuw genereren</button>
+         <button type="button" onClick={clearPendingGeneratedConcept} className="rounded-lg px-3 py-2 font-bold text-[#814339] hover:bg-[#fff1ee]" data-testid="button-dismiss-pending-concept">Verwijderen</button>
+       </div>
+       {pendingGeneratedConcept.comparing && <div className="mt-4 rounded-lg border border-[#ead6d1] bg-white p-3">
+         <p className="mb-2 font-bold">Vergelijking met de foto die voor deze generatie is gebruikt</p>
+         <BeforeAfter originalUrl={pendingGeneratedConcept.sourceImageUrl} result={{ key: pendingGeneratedConcept.imageRecord.key, label: pendingGeneratedConcept.imageRecord.label, imageUrl: pendingGeneratedConcept.imageUrl, isConcept: true, disclaimer: pendingGeneratedConcept.imageRecord.disclaimer }} splitRatio={splitRatio} setSplitRatio={setSplitRatio} flipped={false} />
+       </div>}
+     </section>}
+     {alternativeResults.length > 0 && <section className="mb-5 rounded-xl border border-[#d9d4cb] bg-card p-4" data-testid="section-saved-concept-alternatives"><h2 className="text-xs font-bold">Bewaarde alternatieven</h2><p className="mt-1 text-[10px] leading-4 text-muted-foreground">Deze concepten zijn gemaakt met een eerdere bronfoto en veranderen het gekozen resultaat niet.</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{alternativeResults.map((alternative) => <article key={alternative.key} className="overflow-hidden rounded-lg border border-border"><img src={alternative.imageUrl} alt={alternative.label} className="aspect-[4/3] w-full object-cover" /><div className="p-3"><p className="text-[10px] font-bold">{alternative.label}</p><p className="mt-1 text-[9px] leading-4 text-muted-foreground">{actions.find((item) => item.id === alternative.action)?.label ?? alternative.action} · bewaard bij dit project</p></div></article>)}</div></section>}
      {uploadError && <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#e7b4a8] bg-[#fff1ee] px-4 py-3 text-xs text-[#9e4336]" role="alert" data-testid="status-upload-error"><Info size={16} className="mt-0.5 shrink-0" /><span>{uploadError}</span>{pendingRetryPhoto && <button type="button" onClick={() => void retryPendingPhoto()} disabled={isUploading || Boolean(activeMutation)} className="ml-3 rounded-lg bg-[#9e4336] px-3 py-1.5 font-bold text-white disabled:opacity-50" data-testid="button-retry-pending-photo">Opnieuw opslaan zonder foto te kiezen</button>}{startupStorageFailed && <button type="button" onClick={retryStartupLoad} className="ml-3 rounded-lg bg-[#9e4336] px-3 py-1.5 font-bold text-white" data-testid="button-retry-startup-load">Opnieuw proberen</button>}</div>}
      {photoCleanupKeys.length > 0 && <div className="mb-5 flex flex-col items-start gap-3 rounded-xl border border-[#e7b4a8] bg-[#fff1ee] px-4 py-3 text-xs leading-5 text-[#9e4336] sm:flex-row sm:items-center sm:justify-between" role="alert" data-testid="status-photo-cleanup-error">
        <p>{photoCleanupError || 'Een of meer oude foto’s konden niet worden verwijderd. Je nieuwe foto en project zijn opgeslagen. Probeer de veilige opruiming opnieuw.'}</p>

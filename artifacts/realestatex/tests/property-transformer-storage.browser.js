@@ -23,6 +23,7 @@ const {
   loadPropertyProjectsWithPhotoHealth,
   replacePropertySourceImage,
   savePropertyImage,
+  savePropertyConceptAlternative,
   savePropertyConceptImage,
   savePropertyProject,
   savePropertyProjectWithImage,
@@ -1172,8 +1173,19 @@ async function runCrossTabPhotoHealthChecks() {
       assert(afterStale.originalKey === staleReplacementKey, 'The replacement source was lost after a rejected stale concept.');
       assert(!afterStale.resultKeys.stage, 'A stale concept was attached to the replacement source.');
       assert(!(await loadPropertyImage(staleConceptKey)), 'A rejected stale concept image was stored.');
+      const staleAlternative = { ...staleConcept, key: 'browser-stale-source-alternative', label: 'Alternative · Virtual stage (vorige bronfoto)' };
+      await savePropertyConceptAlternative(staleProject.id, 'stage', staleAlternative);
+      const afterAlternative = await loadPropertyProject(staleProject.id);
+      assert(!afterAlternative.resultKeys.stage && afterAlternative.selectedResult === null, 'Saving a stale concept as an alternative changed the selected result.');
+      assert(afterAlternative.alternativeResultKeys.stage.includes(staleAlternative.key), 'The stale concept was not referenced as a project alternative.');
+      assert((await loadPropertyProjectImages(afterAlternative)).alternatives[0]?.image.key === staleAlternative.key, 'The saved alternative was not included in project photo loading.');
       await savePropertyConceptImage(staleProject.id, 'stage', staleConcept, 50, staleReplacementKey);
       assert((await loadPropertyProject(staleProject.id)).resultKeys.stage === staleConceptKey, 'A concept from the current source could not be saved.');
+      const staleAlternativeArchive = await exportPropertyProject(await loadPropertyProject(staleProject.id));
+      assert(staleAlternativeArchive.images.some((image) => image.key === staleAlternative.key), 'A saved alternative was omitted from the project backup.');
+      const staleAlternativeCopy = await importPropertyProject(staleAlternativeArchive);
+      assert((await loadPropertyProjectImages(staleAlternativeCopy)).alternatives.length === 1, 'A saved alternative did not survive project backup restoration.');
+      await deletePropertyProject(staleAlternativeCopy);
       await deletePropertyProject(await loadPropertyProject(staleProject.id));
     }
 
@@ -1710,6 +1722,60 @@ async function runCrossTabPhotoHealthChecks() {
       window.fetch = originalFetch;
     }
     await assertNoLateWork(generatingFixture, 'late concept response', `${generatingFixture.id}-stage-`);
+
+    const staleConceptFixture = await makeInFlightFixture('browser-stale-concept-visible');
+    await openFixtureInEditor(staleConceptFixture);
+    let releaseStaleGeneration;
+    let staleGenerationRequested = false;
+    window.fetch = function (input, init) {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (!url.includes('/api/property-transformations/virtual-staging')) return originalFetch.call(this, input, init);
+      staleGenerationRequested = true;
+      return new Promise((resolve) => {
+        releaseStaleGeneration = () => resolve(new Response(JSON.stringify({
+          imageDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+          mimeType: 'image/jpeg',
+          isConcept: true,
+          disclaimer: 'AI concept, not a factual representation.',
+        }), { status: 200, headers: { 'content-type': 'application/json' } }));
+      });
+    };
+    try {
+      flushSync(() => editorRootElement.querySelector('[data-testid="button-transform-stage"]').click());
+      await waitForEditor(() => staleGenerationRequested, 'the stale concept request to start');
+      await replacePropertySourceImage(staleConceptFixture.id, {
+        key: `${staleConceptFixture.id}-replacement`,
+        blob: new Blob(['replacement source'], { type: 'image/jpeg' }),
+        label: 'Originele foto',
+        mimeType: 'image/jpeg',
+        isConcept: false,
+        disclaimer: 'Replacement source photo stored locally.',
+        createdAt: new Date().toISOString(),
+      }, false, {});
+      releaseStaleGeneration();
+      await waitForEditor(
+        () => editorRootElement.querySelector('[data-testid="button-save-pending-concept-alternative"]')
+          && editorRootElement.querySelector('img[alt="Virtual stage alternatief concept"]'),
+        'the rejected generated concept to remain visible with a save option',
+      );
+      editorRootElement.querySelector('[data-testid="button-compare-pending-concept"]').click();
+      await waitForEditor(
+        () => editorRootElement.querySelector('[data-testid="input-before-after-split"]'),
+        'the generated concept comparison to appear',
+      );
+      editorRootElement.querySelector('[data-testid="button-save-pending-concept-alternative"]').click();
+      await waitForEditor(
+        () => editorRootElement.querySelector('[data-testid="section-saved-concept-alternatives"]'),
+        'the generated concept to be saved as an alternative',
+      );
+      const savedStaleConceptProject = await loadPropertyProject(staleConceptFixture.id);
+      assert(savedStaleConceptProject.originalKey === `${staleConceptFixture.id}-replacement`, 'Saving the alternative changed the replacement source.');
+      assert(!savedStaleConceptProject.resultKeys.stage && savedStaleConceptProject.selectedResult === null, 'Saving the alternative replaced the selected concept.');
+      assert(savedStaleConceptProject.alternativeResultKeys.stage.length === 1, 'The generated concept was not saved as a project alternative.');
+    } finally {
+      window.fetch = originalFetch;
+    }
+    await deletePropertyProject(await loadPropertyProject(staleConceptFixture.id));
 
     const uploadingFixture = await makeInFlightFixture('browser-in-flight-upload');
     await openFixtureInEditor(uploadingFixture);

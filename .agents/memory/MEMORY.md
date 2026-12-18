@@ -22,6 +22,7 @@
 - [RealEstateX modal focus](realestatex-modal-focus.md) — restore focus to a connected, enabled control after async dialogs; scripted clicks do not focus like real activation.
 - [RealEstateX cross-tab testing](realestatex-cross-tab-testing.md) — verify storage notifications between separate tabs; a tab does not receive its own BroadcastChannel messages.
 - [RealEstateX photo-reference races](realestatex-photo-reference-races.md) — mutate photo bytes and project references atomically, and guard cleanup against currently referenced keys.
+- [Stale concept alternatives](realestatex-stale-concept-alternatives.md) — keep stale generated results separate from selected concepts, and include them in cleanup and backups.
 - [RealEstateX project deletion](realestatex-project-deletion.md) — edits must update an existing project; only explicit create/restore flows may insert, so late writes cannot revive deleted records.
 - [Investment policy](investment-policy.md) — align gross BAR, total investment, 5 kW heat pump/PV and three regional circles before adding screens.
 - [Backend blueprint interpretation](backend-blueprints.md) — extend the existing backend rather than introducing Python solely to match an external blueprint.
