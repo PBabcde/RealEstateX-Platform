@@ -5,6 +5,11 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { HomepageCatchInputAvailabilityTiming } from './homepageCatchInputAvailabilityTiming';
+import type { HomepageCatchInputMonumentStatus } from './homepageCatchInputMonumentStatus';
+import type { HomepageCatchInputOfferingType } from './homepageCatchInputOfferingType';
+import type { HomepageCatchInputPermitStatus } from './homepageCatchInputPermitStatus';
+import type { HomepageCatchInputVacancyStatus } from './homepageCatchInputVacancyStatus';
 
 export interface HomepageCatchInput {
   /**
@@ -37,6 +42,42 @@ export interface HomepageCatchInput {
   grossYieldPercent?: number | null;
   /** @maxLength 10 */
   energyLabel?: string;
+  offeringType?: HomepageCatchInputOfferingType;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  floorAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  unitCount?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  ownerUseAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  monthlyRent?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  wwsPoints?: number | null;
+  permitStatus?: HomepageCatchInputPermitStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  renovationCost?: number | null;
+  monumentStatus?: HomepageCatchInputMonumentStatus;
+  vacancyStatus?: HomepageCatchInputVacancyStatus;
+  availabilityTiming?: HomepageCatchInputAvailabilityTiming;
+  /** @maxLength 120 */
+  sourceLabel?: string;
   detailUrl?: string;
-  isActive?: boolean;
 }

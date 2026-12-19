@@ -32,8 +32,21 @@ const catchResponseFields = {
   askingPrice: homepageCatchTable.askingPrice,
   grossYieldPercent: homepageCatchTable.grossYieldPercent,
   energyLabel: homepageCatchTable.energyLabel,
+  offeringType: homepageCatchTable.offeringType,
+  floorAreaSqm: homepageCatchTable.floorAreaSqm,
+  unitCount: homepageCatchTable.unitCount,
+  ownerUseAreaSqm: homepageCatchTable.ownerUseAreaSqm,
+  monthlyRent: homepageCatchTable.monthlyRent,
+  wwsPoints: homepageCatchTable.wwsPoints,
+  permitStatus: homepageCatchTable.permitStatus,
+  renovationCost: homepageCatchTable.renovationCost,
+  monumentStatus: homepageCatchTable.monumentStatus,
+  vacancyStatus: homepageCatchTable.vacancyStatus,
+  availabilityTiming: homepageCatchTable.availabilityTiming,
+  sourceLabel: homepageCatchTable.sourceLabel,
   detailUrl: homepageCatchTable.detailUrl,
   isActive: homepageCatchTable.isActive,
+  publishedAt: homepageCatchTable.publishedAt,
   createdAt: homepageCatchTable.createdAt,
   updatedAt: homepageCatchTable.updatedAt,
 };
@@ -140,7 +153,7 @@ router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
       .select(catchResponseFields)
       .from(homepageCatchTable)
       .where(eq(homepageCatchTable.isActive, true))
-      .orderBy(desc(homepageCatchTable.updatedAt))
+      .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
       .limit(1);
     res.setHeader("Cache-Control", "no-store");
     res.json(item ?? null);
@@ -242,13 +255,9 @@ router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> 
   try {
     const { db } = requireDb();
     const item = await db.transaction(async (tx) => {
-      if (parsed.data.isActive) {
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
-        await tx.update(homepageCatchTable).set({ isActive: false, updatedAt: new Date() });
-      }
       const [created] = await tx
         .insert(homepageCatchTable)
-        .values({ ...parsed.data, createdBy: actorId })
+        .values({ ...parsed.data, isActive: false, publishedAt: null, createdBy: actorId })
         .returning(catchResponseFields);
       return created;
     });
@@ -290,9 +299,10 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
         await tx.update(homepageCatchTable).set({ isActive: false, updatedAt: new Date() });
       }
+      const publishedAt = parsed.data.isActive === true ? new Date() : undefined;
       const [item] = await tx
         .update(homepageCatchTable)
-        .set({ ...parsed.data, updatedAt: new Date() })
+        .set({ ...parsed.data, ...(publishedAt ? { publishedAt } : {}), updatedAt: new Date() })
         .where(eq(homepageCatchTable.id, req.params.id))
         .returning(catchResponseFields);
       return item;

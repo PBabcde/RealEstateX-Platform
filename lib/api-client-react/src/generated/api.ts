@@ -1308,7 +1308,7 @@ export const getCreateHomepageCatchOfTheDayUrl = () => {
 }
 
 /**
- * @summary Add a featured property and optionally activate it
+ * @summary Add a featured property as a draft for administrator review
  */
 export const createHomepageCatchOfTheDay = async (homepageCatchInput: HomepageCatchInput, options?: Parameters<typeof customFetch>[1]): Promise<HomepageCatch> => {
 
@@ -1374,7 +1374,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateHomepageCatchOfTheDayMutationVariables = {data: BodyType<HomepageCatchInput>}
 
     /**
- * @summary Add a featured property and optionally activate it
+ * @summary Add a featured property as a draft for administrator review
  */
 export const useCreateHomepageCatchOfTheDay = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createHomepageCatchOfTheDay>>, TError,CreateHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
