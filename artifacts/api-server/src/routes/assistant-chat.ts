@@ -23,6 +23,7 @@ import {
   createChatSession,
   getChatSession,
   initialiseRealEstateStorage,
+  storageMode,
   type ChatMessageRecord,
 } from "../lib/realestatex-storage";
 import {
@@ -43,12 +44,13 @@ import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { createRateLimiter } from "../lib/rate-limiter";
 import {
   coachRequestFailureLogFields,
+  coachContextLogFields,
   coachConfigurationErrorCategory,
   coachErrorMessage,
   CoachProviderError,
   DEFAULT_COACH_MESSAGE_LIMIT,
   addCoachContextUnavailableNotice,
-  generateWithOptionalCoachContext,
+  retrieveCoachContext,
   generateCoachReply,
   readCoachSettings,
 } from "../lib/coach-provider";
@@ -153,43 +155,38 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
   }
   let failureStage: "provider_request" | "response_validation" = "provider_request";
   try {
-    const generated = await generateWithOptionalCoachContext(
+    const context = await retrieveCoachContext(
       () => retrieveDocuments(
         ownerId,
         message,
         req.enterpriseContext!.tenantId,
         4,
       ),
-      (passages, availability) =>
-        generateCoachReply(message, passages, settings, {}, availability),
     );
-    const { passages } = generated;
-    if (generated.availability === "unavailable") {
-      const contextFields = coachRequestFailureLogFields(
-        generated.contextError,
-        process.env,
-        sensitiveValues,
-      );
-      req.log?.warn(
-        {
-          ...contextFields,
-          category: "context_unavailable",
-          reason_code: "context_retrieval_failed",
-          failure_stage: "document_retrieval",
-        },
-        "Model coach context retrieval failed",
-      );
+    const contextFields = coachContextLogFields(context, storageMode);
+    if (context.availability === "unavailable") {
+      req.log?.warn(contextFields, "Model coach context retrieval failed");
+    } else {
+      req.log?.info(contextFields, "Model coach context retrieval completed");
     }
+    const { passages } = context;
     sensitiveValues.push(
       ...passages.flatMap(({ filename, text }) => [filename, text]),
     );
+    const result = await generateCoachReply(
+      message,
+      passages,
+      settings,
+      {},
+      context.availability,
+    );
     failureStage = "response_validation";
-    const response = PostAssistantCoachMessageResponse.parse(generated.result);
+    const response = PostAssistantCoachMessageResponse.parse(result);
     res.json({
       ...response,
       answer: addCoachContextUnavailableNotice(
         response.answer,
-        generated.availability,
+        context.availability,
       ),
     });
   } catch (error) {

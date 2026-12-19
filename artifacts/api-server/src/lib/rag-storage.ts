@@ -44,6 +44,27 @@ type RagIndex = {
   documents: Record<string, RagDocument>;
 };
 
+export type RagStorageFailureStage =
+  | "index_read"
+  | "index_validate"
+  | "index_search";
+
+export type RagStorageFailureCategory =
+  | "storage_read_failed"
+  | "tenant_mismatch"
+  | "index_invalid";
+
+export class RagStorageError extends Error {
+  constructor(
+    readonly stage: RagStorageFailureStage,
+    readonly category: RagStorageFailureCategory,
+    cause?: unknown,
+  ) {
+    super("RAG document storage operation failed", { cause });
+    this.name = "RagStorageError";
+  }
+}
+
 const MAX_DOCUMENT_CHARS = 250_000;
 const MAX_FILENAME_CHARS = 180;
 const CHUNK_SIZE = 900;
@@ -162,17 +183,31 @@ function validateDocumentType(documentType: string | undefined): void {
 }
 
 async function loadIndex(ownerId: string, tenantId: string): Promise<RagIndex> {
-  const stored = await readModuleData<RagIndex>(
-    tenantKey(ownerId),
-    {
-      version: 1,
+  let stored: RagIndex;
+  try {
+    stored = await readModuleData<RagIndex>(
+      tenantKey(ownerId),
+      {
+        version: 1,
+        tenantId,
+        documents: {},
+      },
       tenantId,
-      documents: {},
-    },
-    tenantId,
-  );
+    );
+  } catch (cause) {
+    throw new RagStorageError("index_read", "storage_read_failed", cause);
+  }
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
+    throw new RagStorageError("index_validate", "index_invalid");
+  }
   if (stored.tenantId && stored.tenantId !== tenantId) {
-    throw new Error("RAG index tenant does not match the requested tenant");
+    throw new RagStorageError("index_validate", "tenant_mismatch");
+  }
+  if (
+    stored.documents !== undefined &&
+    (!stored.documents || typeof stored.documents !== "object" || Array.isArray(stored.documents))
+  ) {
+    throw new RagStorageError("index_validate", "index_invalid");
   }
   return {
     version: 1,
@@ -299,37 +334,40 @@ export async function retrieveDocuments(
   topK = 5,
 ): Promise<RagPassage[]> {
   if (!query.trim()) return [];
-  await purgeExpiredDocuments(ownerId, tenantId);
   const boundedTopK = Math.max(1, Math.min(Math.floor(topK), 20));
   const queryTokens = new Set(tokens(query));
   const queryEmbedding = embedding(query);
   const index = await loadIndex(ownerId, tenantId);
   const ranked: Array<{ score: number; passage: RagPassage }> = [];
-  for (const document of Object.values(index.documents)) {
-    if (Date.parse(document.expiresAt) <= Date.now()) continue;
-    for (const chunk of document.chunks) {
-      const chunkTokens = new Set(tokens(chunk.text));
-      const overlap = queryTokens.size
-        ? [...queryTokens].filter((token) => chunkTokens.has(token)).length /
-          queryTokens.size
-        : 0;
-      const score =
-        0.55 * cosine(queryEmbedding, chunk.embedding) + 0.45 * overlap;
-      if (overlap === 0 && score < 0.16) continue;
-      ranked.push({
-        score,
-        passage: {
-          citationId: "",
-          documentId: document.documentId,
-          chunkId: chunk.chunkId,
-          filename: document.filename,
-          documentType: document.documentType,
-          text: chunk.text,
-          quote: chunk.text.slice(0, 280),
-          score: Math.max(0, Math.min(1, Number(score.toFixed(4)))),
-        },
-      });
+  try {
+    for (const document of Object.values(index.documents)) {
+      if (Date.parse(document.expiresAt) <= Date.now()) continue;
+      for (const chunk of document.chunks) {
+        const chunkTokens = new Set(tokens(chunk.text));
+        const overlap = queryTokens.size
+          ? [...queryTokens].filter((token) => chunkTokens.has(token)).length /
+            queryTokens.size
+          : 0;
+        const score =
+          0.55 * cosine(queryEmbedding, chunk.embedding) + 0.45 * overlap;
+        if (overlap === 0 && score < 0.16) continue;
+        ranked.push({
+          score,
+          passage: {
+            citationId: "",
+            documentId: document.documentId,
+            chunkId: chunk.chunkId,
+            filename: document.filename,
+            documentType: document.documentType,
+            text: chunk.text,
+            quote: chunk.text.slice(0, 280),
+            score: Math.max(0, Math.min(1, Number(score.toFixed(4)))),
+          },
+        });
+      }
     }
+  } catch (cause) {
+    throw new RagStorageError("index_search", "index_invalid", cause);
   }
   ranked.sort((left, right) => right.score - left.score);
   return ranked.slice(0, boundedTopK).map(({ passage }, index) => ({
