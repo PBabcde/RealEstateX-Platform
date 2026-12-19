@@ -12,6 +12,7 @@
     "realestatex:restore-check": "tsx ./src/realestatex-ops.ts restore-check",
     "realestatex:restore-test": "tsx ./src/realestatex-ops.ts restore-test",
     "realestatex:release-restore-test": "tsx ./src/realestatex-ops.ts release-restore-test",
+    "check:investment-address-sources": "tsx ./check-investment-geocode-live.ts",
     "realestatex:retire-legacy-sessions": "tsx ./src/legacy-session-cleanup.ts",
     "test:restore-check": "tsx --test ../tests/offsite_backup_restore_check.test.js",
     "test:legacy-session-cleanup": "tsx ../tests/legacy_session_cleanup.test.js",
