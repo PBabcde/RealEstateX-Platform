@@ -52,6 +52,40 @@ test("restore-check reports not_configured safely when REALESTATEX_OFFSITE_BACKU
   assert.match(parsed.message, /niet geconfigureerd/iu);
 });
 
+test("restore-check ignores the legacy directory when the dedicated variable is absent or empty", async () => {
+  const legacyDirectory = path.join(
+    os.tmpdir(),
+    `rex-legacy-offsite-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  const envCases = [
+    { REALESTATEX_BACKUP_REMOTE_DIR: legacyDirectory },
+    {
+      REALESTATEX_BACKUP_REMOTE_DIR: legacyDirectory,
+      REALESTATEX_OFFSITE_BACKUP_DIR: "",
+    },
+  ];
+
+  for (const env of envCases) {
+    const result = await checkOffsiteBackupDirectory(env, {
+      workspaceRoot,
+      backupDirectory,
+    });
+    assert.equal(result.configured, false);
+    assert.equal(result.accessible, false);
+    assert.equal(result.status, "not_configured");
+    assert.ok(!result.message.includes(legacyDirectory));
+
+    const cli = await runRestoreCheckCli(env);
+    assert.equal(cli.exitCode, 1);
+    assert.ok(!cli.stdout.includes(legacyDirectory));
+    assert.ok(!cli.stderr.includes(legacyDirectory));
+    const parsed = JSON.parse(cli.stdout.trim());
+    assert.equal(parsed.configured, false);
+    assert.equal(parsed.accessible, false);
+    assert.equal(parsed.status, "not_configured");
+  }
+});
+
 test("restore-check reports path_unavailable safely without leaking the configured path", async () => {
   const missingPath = path.join(os.tmpdir(), `rex-missing-offsite-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const result = await checkOffsiteBackupDirectory(

@@ -33,11 +33,7 @@ export async function checkOffsiteBackupDirectory(
   env: NodeJS.ProcessEnv = process.env,
   options: OffsiteBackupCheckOptions,
 ): Promise<OffsiteBackupCheckResult> {
-  const rawValue = (
-    env.REALESTATEX_OFFSITE_BACKUP_DIR ??
-    env.REALESTATEX_BACKUP_REMOTE_DIR ??
-    ""
-  ).trim();
+  const rawValue = (env.REALESTATEX_OFFSITE_BACKUP_DIR ?? "").trim();
 
   if (!rawValue) {
     return {

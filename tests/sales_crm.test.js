@@ -184,9 +184,10 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
   const previousAdminPin = process.env.ADMIN_PIN;
   const previousOpenAiUrl = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
   const previousOpenAiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  const testOpenAiKey = randomBytes(32).toString("hex");
   process.env.ADMIN_PIN = testAdminPin;
   process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "https://openai.mock/v1";
-  process.env.AI_INTEGRATIONS_OPENAI_API_KEY = randomBytes(32).toString("hex");
+  process.env.AI_INTEGRATIONS_OPENAI_API_KEY = testOpenAiKey;
   const login = await post("/admin/pin-login", { pin: testAdminPin });
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const leadEmail = `${marker}-content@example.com`;
@@ -245,7 +246,7 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
     });
     assert.equal(unconfigured.status, 503);
     process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "https://openai.mock/v1";
-    process.env.AI_INTEGRATIONS_OPENAI_API_KEY = "test-openai-key";
+    process.env.AI_INTEGRATIONS_OPENAI_API_KEY = testOpenAiKey;
     let capturedAiRequest;
     globalThis.fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
