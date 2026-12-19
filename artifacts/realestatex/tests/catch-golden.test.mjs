@@ -52,6 +52,7 @@ test("known mismatch scores zero for that configured criterion", () => {
   });
   assert.equal(result.criteria.find((item) => item.key === "location")?.status, "mismatch");
   assert.equal(result.criteria.find((item) => item.key === "budget")?.status, "mismatch");
+  assert.equal(result.criteria.find((item) => item.key === "strategy")?.status, "unknown");
   assert.equal(result.criteria.find((item) => item.key === "budget")?.points, 0);
 });
 

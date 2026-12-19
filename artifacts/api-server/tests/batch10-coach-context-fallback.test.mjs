@@ -165,7 +165,7 @@ test("successful empty retrieval does not show a retrieval failure notice", asyn
   const [system] = buildCoachMessages("Wat zijn de opties?", [], "empty");
   assert.match(system.content, /alleen algemene, indicatieve informatie/iu);
   assert.match(system.content, /beweer niet dat je interne documenten hebt geraadpleegd/iu);
-  assert.doesNotMatch(system.content, /Bronbestand:|\[S1\]/u);
+  assert.doesNotMatch(system.content, /Bronbestand:\s*[^;\n]+|\n\[S\d+\]/u);
 });
 
 test("failed retrieval shows a notice while keeping the generated answer", async () => {

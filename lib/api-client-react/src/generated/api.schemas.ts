@@ -392,8 +392,11 @@ export interface HomepageCatchUpdate {
      * @maxLength 160
      */
   location?: string;
-  /** @maxLength 100 */
-  propertyType?: string;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  propertyType?: string | null;
   /**
      * @minimum 0
      * @nullable
@@ -405,8 +408,11 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   grossYieldPercent?: number | null;
-  /** @maxLength 10 */
-  energyLabel?: string;
+  /**
+     * @maxLength 10
+     * @nullable
+     */
+  energyLabel?: string | null;
   /** @nullable */
   offeringType?: HomepageCatchUpdateOfferingType;
   /**
@@ -452,7 +458,8 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   sourceLabel?: string | null;
-  detailUrl?: string;
+  /** @nullable */
+  detailUrl?: string | null;
   isActive?: boolean;
 }
 

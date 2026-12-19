@@ -2720,7 +2720,7 @@ components:
           minLength: 2
           maxLength: 160
         propertyType:
-          type: string
+          type: [string, "null"]
           maxLength: 100
         askingPrice:
           type: [number, "null"]
@@ -2730,7 +2730,7 @@ components:
           minimum: 0
           maximum: 100
         energyLabel:
-          type: string
+          type: [string, "null"]
           maxLength: 10
         offeringType:
           type: [string, "null"]
@@ -2769,7 +2769,7 @@ components:
           type: [string, "null"]
           maxLength: 120
         detailUrl:
-          type: string
+          type: [string, "null"]
           format: uri
         isActive:
           type: boolean

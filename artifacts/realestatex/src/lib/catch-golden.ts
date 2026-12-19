@@ -38,7 +38,7 @@ export interface CatchCandidateFacts {
   monumentStatus?: YesNoStatus;
   vacancyStatus?: YesNoStatus;
   energyLabel?: string | null;
-  timing?: string | null;
+  availabilityTiming?: string | null;
 }
 
 export type MatchStatus = "match" | "mismatch" | "unknown" | "not_configured" | "data_available";
@@ -97,7 +97,7 @@ function criterion(
   weight: number,
   detail: string,
 ): MatchCriterion {
-  return { key, label, status, points: status === "match" || status === "data_available" ? weight : 0, weight, detail };
+  return { key, label, status, points: status === "match" ? weight : 0, weight, detail };
 }
 
 function optionalCriterion<T>(
@@ -144,15 +144,15 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
     const explicitPotential = /\b(transform|transformatie|splits|herindel|herbestem)\w*/u.test(text) ||
       (knownNumber(candidate.floorAreaSqm) && candidate.floorAreaSqm >= 250) ||
       (knownNumber(candidate.unitCount) && candidate.unitCount >= 3);
-    const hasEvidence = Boolean(candidate.propertyType?.trim() || candidate.summary?.trim() ||
-      knownNumber(candidate.floorAreaSqm) || knownNumber(candidate.unitCount));
+    const explicitNoPotential = /\b(geen|niet)\s+(splits|transform|herbestem)\w*/u.test(text);
+    const hasMeasuredSize = knownNumber(candidate.floorAreaSqm) || knownNumber(candidate.unitCount);
     criteria.push(criterion(
       "strategy",
       "Groot pand voor transformatie",
-      explicitPotential ? "match" : hasEvidence ? "mismatch" : "unknown",
+      explicitPotential ? "match" : explicitNoPotential || hasMeasuredSize ? "mismatch" : "unknown",
       20,
       explicitPotential ? "Ingevoerde kenmerken noemen transformatie/splitsing of voldoen aan de maatindicatie." :
-        hasEvidence ? "De bekende kenmerken tonen geen opgegeven transformatie-indicatie." : "Objecttype, omvang en omschrijving zijn onbekend.",
+        explicitNoPotential || hasMeasuredSize ? "De ingevoerde kenmerken tonen geen opgegeven transformatie-indicatie." : "De omschrijving bevat geen expliciete transformatie-indicatie; potentieel blijft onbekend.",
     ));
   }
 
@@ -161,7 +161,7 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
       "energy",
       "Energietransitie-invoer",
       candidate.energyLabel?.trim() ? "data_available" : "unknown",
-      10,
+      0,
       candidate.energyLabel?.trim() ? "Energielabel ingevuld; dit is invoer, geen energieadvies." : "Energielabel onbekend.",
     ));
   } else {
@@ -198,7 +198,7 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
   if (profile.timing == null) {
     criteria.push(criterion("timing", "Timing", "not_configured", 0, "Nog niet ingevuld."));
   } else {
-    criteria.push(optionalCriterion("timing", "Timing", profile.timing, Boolean(candidate.timing), candidate.timing === profile.timing, 5, "Timing vergeleken met de ingevulde voorkeur."));
+    criteria.push(optionalCriterion("timing", "Timing", profile.timing, Boolean(candidate.availabilityTiming), candidate.availabilityTiming === profile.timing, 5, "Timing vergeleken met de ingevulde voorkeur."));
   }
 
   const scoredCriteria = criteria.filter((item) => item.status !== "not_configured");
@@ -219,7 +219,19 @@ export function parseGoldenProfile(raw: string | null): GoldenWishProfile | null
     if (!value || typeof value !== "object") return null;
     const profile = value as Partial<GoldenWishProfile>;
     if (!Array.isArray(profile.preferredLocations) || !profile.preferredLocations.every((item) => typeof item === "string")) return null;
-    if (profile.maxBudget != null && !knownNumber(profile.maxBudget)) return null;
+    for (const field of ["maxBudget", "minAreaSqm", "minUnitCount", "ownUseAreaSqm", "minimumGrossYieldPercent"] as const) {
+      const value = profile[field];
+      if (value != null && !knownNumber(value)) return null;
+    }
+    if (profile.strategy !== "transform_split" && profile.strategy !== null) return null;
+    if (typeof profile.partialOwnUse !== "boolean" || typeof profile.energyTransition !== "boolean") return null;
+    if (profile.remainderUse !== "rent_or_sell" && profile.remainderUse !== null) return null;
+    if (profile.transactionPreference !== "koop" && profile.transactionPreference !== "huur" && profile.transactionPreference !== null) return null;
+    for (const field of ["monumentRisk", "vacancyRisk", "renovationRisk"] as const) {
+      if (profile[field] !== "accept" && profile[field] !== "avoid" && profile[field] !== null) return null;
+    }
+    if (profile.targetEnergyLabel !== null && typeof profile.targetEnergyLabel !== "string") return null;
+    if (profile.timing !== null && typeof profile.timing !== "string") return null;
     return { ...createDefaultGoldenProfile(), ...profile };
   } catch {
     return null;

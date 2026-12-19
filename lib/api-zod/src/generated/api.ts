@@ -442,10 +442,10 @@ export const UpdateHomepageCatchOfTheDayBody = zod.object({
   "title": zod.string().min(updateHomepageCatchOfTheDayBodyTitleMin).max(updateHomepageCatchOfTheDayBodyTitleMax).optional(),
   "summary": zod.string().min(updateHomepageCatchOfTheDayBodySummaryMin).max(updateHomepageCatchOfTheDayBodySummaryMax).optional(),
   "location": zod.string().min(updateHomepageCatchOfTheDayBodyLocationMin).max(updateHomepageCatchOfTheDayBodyLocationMax).optional(),
-  "propertyType": zod.string().max(updateHomepageCatchOfTheDayBodyPropertyTypeMax).optional(),
+  "propertyType": zod.string().max(updateHomepageCatchOfTheDayBodyPropertyTypeMax).nullish(),
   "askingPrice": zod.number().min(updateHomepageCatchOfTheDayBodyAskingPriceMin).nullish(),
   "grossYieldPercent": zod.number().min(updateHomepageCatchOfTheDayBodyGrossYieldPercentMin).max(updateHomepageCatchOfTheDayBodyGrossYieldPercentMax).nullish(),
-  "energyLabel": zod.string().max(updateHomepageCatchOfTheDayBodyEnergyLabelMax).optional(),
+  "energyLabel": zod.string().max(updateHomepageCatchOfTheDayBodyEnergyLabelMax).nullish(),
   "offeringType": zod.union([zod.literal('koop'),zod.literal('huur'),zod.literal(null)]).nullish(),
   "floorAreaSqm": zod.number().min(updateHomepageCatchOfTheDayBodyFloorAreaSqmMin).nullish(),
   "unitCount": zod.number().int().min(updateHomepageCatchOfTheDayBodyUnitCountMin).nullish(),
@@ -458,7 +458,7 @@ export const UpdateHomepageCatchOfTheDayBody = zod.object({
   "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
   "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
   "sourceLabel": zod.string().max(updateHomepageCatchOfTheDayBodySourceLabelMax).nullish(),
-  "detailUrl": zod.string().url().optional(),
+  "detailUrl": zod.string().url().nullish(),
   "isActive": zod.boolean().optional()
 })
 

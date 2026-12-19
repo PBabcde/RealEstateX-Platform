@@ -19,6 +19,7 @@ import {
   UpdateHomepageNewsfeedPostBody,
 } from "@workspace/api-zod";
 import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
+import { buildHomepageCatchDraft, buildHomepageCatchPublicationPatch } from "../lib/homepage-catch";
 
 const router: IRouter = Router();
 const SETTINGS_ID = "manual-invoice";
@@ -257,7 +258,7 @@ router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> 
     const item = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(homepageCatchTable)
-        .values({ ...parsed.data, isActive: false, publishedAt: null, createdBy: actorId })
+        .values(buildHomepageCatchDraft(parsed.data, actorId))
         .returning(catchResponseFields);
       return created;
     });
@@ -297,12 +298,18 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
     const updated = await db.transaction(async (tx) => {
       if (parsed.data.isActive) {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
+        const [existing] = await tx
+          .select({ id: homepageCatchTable.id })
+          .from(homepageCatchTable)
+          .where(eq(homepageCatchTable.id, req.params.id))
+          .limit(1);
+        if (!existing) return undefined;
         await tx.update(homepageCatchTable).set({ isActive: false, updatedAt: new Date() });
       }
-      const publishedAt = parsed.data.isActive === true ? new Date() : undefined;
+      const publicationPatch = buildHomepageCatchPublicationPatch(parsed.data.isActive, new Date());
       const [item] = await tx
         .update(homepageCatchTable)
-        .set({ ...parsed.data, ...(publishedAt ? { publishedAt } : {}), updatedAt: new Date() })
+        .set({ ...parsed.data, ...publicationPatch, updatedAt: new Date() })
         .where(eq(homepageCatchTable.id, req.params.id))
         .returning(catchResponseFields);
       return item;
