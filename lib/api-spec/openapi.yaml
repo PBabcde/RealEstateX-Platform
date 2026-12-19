@@ -3011,6 +3011,23 @@ components:
         vacancyPercent: { type: number, minimum: 0, maximum: 100 }
         annualOperatingCosts: { type: number, minimum: 0 }
         radiusKm: { type: number, minimum: 50, maximum: 60 }
+        rentStart: { type: string, maxLength: 10 }
+        rentCertificate: { type: string, maxLength: 4096 }
+    RentReview:
+      type: object
+      required: [status, source, date, missing, regime, maximum, assessedRent, grossBar, barPassed, reference, points]
+      properties:
+        status: { type: string }
+        source: { type: string }
+        date: { type: string }
+        missing: { type: array, items: { type: string } }
+        regime: { type: string }
+        reference: { type: string }
+        points: { type: ["number", "null"] }
+        maximum: { type: ["number", "null"] }
+        assessedRent: { type: ["number", "null"] }
+        grossBar: { type: ["number", "null"] }
+        barPassed: { type: ["boolean", "null"] }
     InvestmentAssessment:
       type: object
       required: [version, eligible, reasons, circle, totalInvestment, grossYieldPercent, netYieldPercent, baselineHeatPumpKw, regionVerification]
@@ -3024,6 +3041,7 @@ components:
         netYieldPercent: { type: ["number", "null"] }
         baselineHeatPumpKw: { type: number }
         regionVerification: { type: string }
+        rentReview: { $ref: "#/components/schemas/RentReview" }
     DealInput:
       type: object
       required: [propertyId, title, region, askingPrice, expectedValue]
@@ -3787,7 +3805,7 @@ components:
           type: string
     PropertyReport:
       type: object
-      required: [property, energy_brain, profitability, recommendation, disclaimer, generated_at]
+      required: [property, energy_brain, profitability, investment_policy, recommendation, disclaimer, generated_at]
       properties:
         property:
           type: object
@@ -3823,6 +3841,26 @@ components:
               enum: [Laag, Gemiddeld, Sterk, "Onvoldoende gegevens"]
             basis: { type: string }
             note: { type: string }
+        investment_policy:
+          type: object
+          required: [status, eligible, gross_bar_percent, post_rent_review_gross_bar_percent, minimum_gross_bar_percent, total_investment_eur, basis, reasons, circle, region_verification, policy_version, source_deal_id]
+          properties:
+            status:
+              type: string
+              enum: [GO, "NO-GO", "HERBEOORDELING NODIG"]
+            eligible: { type: boolean }
+            gross_bar_percent: { type: ["number", "null"] }
+            post_rent_review_gross_bar_percent: { type: ["number", "null"] }
+            minimum_gross_bar_percent: { type: number, const: 7.5 }
+            total_investment_eur: { type: ["number", "null"] }
+            basis: { type: string }
+            reasons:
+              type: array
+              items: { type: string }
+            circle: { type: ["integer", "null"] }
+            region_verification: { type: ["string", "null"] }
+            policy_version: { type: ["string", "null"] }
+            source_deal_id: { type: ["string", "null"] }
         recommendation:
           type: string
           enum: [Verduurzaming aanbevolen, Optimalisatie aanbevolen, Hoogwaardig vastgoedprofiel]

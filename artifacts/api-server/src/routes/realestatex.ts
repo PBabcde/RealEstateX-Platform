@@ -43,7 +43,8 @@ import {
 } from "../middlewares/authorization";
 import { attachEnterpriseContext } from "../lib/enterprise-core-access";
 import { calculateEnergyBrain, EnergyBrainInputError } from "../lib/energy-brain";
-import { generateRealEstateReport } from "../lib/real-estate-report";
+import { listEntities, type DealRecord } from "../lib/enterprise-modules";
+import { generateRealEstateReport, selectCurrentPropertyDeal } from "../lib/real-estate-report";
 import { renderRealEstateReportPdf } from "../lib/real-estate-report-pdf";
 
 const router: IRouter = Router();
@@ -77,7 +78,11 @@ async function reportForRequest(
     return undefined;
   }
   try {
-    return GetPropertyReportResponse.parse(generateRealEstateReport(property));
+    const deals = await listEntities<DealRecord>("deal", req.enterpriseContext!.tenantId);
+    const currentDeal = selectCurrentPropertyDeal(deals, property);
+    return GetPropertyReportResponse.parse(
+      generateRealEstateReport(property, currentDeal),
+    );
   } catch (error) {
     if (!(error instanceof EnergyBrainInputError)) throw error;
     res.status(400).json({ error: error.message });

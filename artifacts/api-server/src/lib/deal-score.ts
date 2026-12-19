@@ -1,6 +1,9 @@
+import { verifyRentCertificate } from "./rent-certificate";
 import { assessInvestment, type RegionInput, type InvestmentAssumptions } from "@workspace/investment-policy";
 
 export type DealScoreInput = Omit<RegionInput, "radiusKm"> & {
+  woonoppervlak?: number;
+  energyLabel?: string;
   investmentAssumptions?: InvestmentAssumptions;
   askingPrice: number;
   renovationCost: number;
@@ -33,7 +36,7 @@ const clamp = (value: number, minimum = 0, maximum = 100): number =>
   Math.max(minimum, Math.min(maximum, Math.round(value)));
 
 export function calculateDealScore(input: DealScoreInput): DealScore {
-  const assessment = assessInvestment(input, input.investmentAssumptions);
+  const assessment = assessInvestment(input, input.investmentAssumptions, verifyRentCertificate);
   const margin = input.expectedValue - (assessment.totalInvestment ?? (input.askingPrice + input.renovationCost));
   const marginRate = input.askingPrice > 0 ? (margin / input.askingPrice) * 100 : 0;
   const grossYield = assessment.grossYieldPercent ?? 0;

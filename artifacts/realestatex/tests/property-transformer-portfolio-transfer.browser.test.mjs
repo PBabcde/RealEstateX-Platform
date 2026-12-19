@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +31,18 @@ function stopProcess(child) {
     });
     child.kill('SIGTERM');
   });
+}
+
+async function removeTemporaryDirectory(directory) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    try {
+      await rm(directory, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (!['ENOTEMPTY', 'EBUSY', 'EPERM'].includes(error?.code) || attempt === 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+    }
+  }
 }
 
 function waitForServer(server, url, timeoutMs = 30_000) {
@@ -206,6 +218,32 @@ async function waitForDownload(downloadDirectory, browser) {
   throw new Error(`The project manager did not produce a completed JSON download in ${downloadDirectory}.`);
 }
 
+async function makeLegacyBackup(filePath, outputDirectory) {
+  const archive = JSON.parse(await readFile(filePath, 'utf8'));
+  const downgrade = (entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    if (entry.format === 'realestatex-property-project' || entry.format === 'realestatex-property-portfolio') {
+      entry.version = 0;
+      delete entry.exportedAt;
+    }
+    if (Array.isArray(entry.projects)) entry.projects.forEach(downgrade);
+  };
+  downgrade(archive);
+  const legacyPath = path.join(outputDirectory, `legacy-${path.basename(filePath)}`);
+  await writeFile(legacyPath, JSON.stringify(archive));
+  return legacyPath;
+}
+
+async function makeUnsupportedProjectVersionBackup(filePath, outputDirectory) {
+  const archive = JSON.parse(await readFile(filePath, 'utf8'));
+  assert.equal(archive.version, 0, 'The unsupported-version fixture must retain its legacy portfolio format.');
+  assert.ok(Array.isArray(archive.projects) && archive.projects.length > 1, 'The portfolio fixture needs multiple projects.');
+  archive.projects[1].version = 99;
+  const unsupportedPath = path.join(outputDirectory, `unsupported-project-${path.basename(filePath)}`);
+  await writeFile(unsupportedPath, JSON.stringify(archive));
+  return unsupportedPath;
+}
+
 function assertNoServerUploads(page, phase) {
   const apiRequests = page.devTools.networkRequests
     .filter((request) => new URL(request.url).pathname.startsWith('/api/'));
@@ -351,7 +389,14 @@ async function runExport(sourceDebugPort, sourceBrowser, exportUrl, downloadDire
   }
 }
 
-async function runRestore(restoreDebugPort, restoreBrowser, restoreUrl, backupFilePath, expectedProjects) {
+async function runRestore(
+  restoreDebugPort,
+  restoreBrowser,
+  restoreUrl,
+  backupFilePath,
+  unsupportedVersionBackupPath,
+  expectedProjects,
+) {
   const page = await openTestPage(restoreDebugPort, restoreUrl, restoreBrowser);
   try {
     const fixture = await page.waitFor(
@@ -381,10 +426,34 @@ async function runRestore(restoreDebugPort, restoreBrowser, restoreUrl, backupFi
       selector: '[data-testid="input-import-portfolio"]',
     });
     assert.ok(input.nodeId, 'The portfolio restore file input was not available.');
-    await page.devTools.send('DOM.setFileInputFiles', {
-      files: [backupFilePath],
-      nodeId: input.nodeId,
-    });
+    const snapshot = () => page.evaluate('window.__portfolioTransferTest.snapshotProjects()', true);
+    const beforePreview = await snapshot();
+    const selectBackup = async () => {
+      await page.devTools.send('DOM.setFileInputFiles', { files: [backupFilePath], nodeId: input.nodeId });
+      return page.waitFor(
+        `[...document.querySelectorAll('[data-testid="dialog-portfolio-preview"] li')].map(row => row.textContent)`,
+        rows => rows.length === expectedProjects.length,
+        'the complete portfolio preview',
+      );
+    };
+    const rows = await selectBackup();
+    for (const { project, images } of expectedProjects) {
+      const concepts = images.filter(image => image.isConcept).length;
+      assert.ok(rows.some(row => row.includes(project.projectName)
+        && row.includes(`${images.length - concepts} bronfoto`) && row.includes(`${concepts} concept`)),
+      `Incorrect preview for ${project.projectName}`);
+    }
+    assert.ok(
+      await page.evaluate(`document.querySelector('[data-testid="status-legacy-backup-conversion"]')?.textContent ?? ''`)
+        .then((text) => text.includes('omgezet naar de huidige indeling')),
+      'The restore confirmation did not explain that the older backup would be converted.',
+    );
+    assert.deepEqual(await snapshot(), beforePreview, 'Preview changed saved projects.');
+    await page.evaluate(`document.querySelector('[data-testid="button-cancel-portfolio-restore"]').click()`);
+    await page.waitFor(`document.activeElement?.dataset.testid`, id => id === 'button-import-portfolio', 'cancel to return focus');
+    assert.deepEqual(await snapshot(), beforePreview, 'Cancel changed saved projects.');
+    await selectBackup();
+    await page.evaluate(`document.querySelector('[data-testid="button-confirm-portfolio-restore"]').click()`);
 
     const successNotice = await page.waitFor(
       `document.querySelector('[data-testid="status-project-transfer-notice"]')?.textContent ?? ''`,
@@ -392,6 +461,7 @@ async function runRestore(restoreDebugPort, restoreBrowser, restoreUrl, backupFi
       'the downloaded portfolio file to restore through the project manager',
     );
     assert.ok(successNotice.includes('herstel'), `Unexpected restore notice: ${successNotice}`);
+    assert.ok(successNotice.includes('De oudere back-up is omgezet naar de huidige indeling.'), 'The restore confirmation did not say the older portfolio backup was converted.');
     const manager = await page.waitFor(
       `(() => {
         const dialog = document.querySelector('[data-testid="dialog-project-manager"]');
@@ -462,6 +532,37 @@ async function runRestore(restoreDebugPort, restoreBrowser, restoreUrl, backupFi
     const afterReload = await page.evaluate('window.__portfolioTransferTest.snapshotProjects()', true);
     assertRestoredPortfolio(afterReload, expectedProjects);
     assertNoServerUploads(page, 'Portfolio restore after reload');
+
+    await page.evaluate(`document.querySelector('[data-testid="button-import-portfolio"]')?.click()`);
+    const updatedDocument = await page.devTools.send('DOM.getDocument', { depth: -1 });
+    const updatedInput = await page.devTools.send('DOM.querySelector', {
+      nodeId: updatedDocument.root.nodeId,
+      selector: '[data-testid="input-import-portfolio"]',
+    });
+    assert.ok(updatedInput.nodeId, 'The portfolio restore file input was not available for the invalid-backup check.');
+    await page.devTools.send('DOM.setFileInputFiles', {
+      files: [unsupportedVersionBackupPath],
+      nodeId: updatedInput.nodeId,
+    });
+    const rejectedBackup = await page.waitFor(
+      `(() => ({
+        error: document.querySelector('[data-testid="status-project-transfer-error"]')?.textContent ?? '',
+        previewOpen: Boolean(document.querySelector('[data-testid="dialog-portfolio-preview"]')),
+      }))()`,
+      (value) => value?.error && !value.previewOpen,
+      'the legacy portfolio with one unsupported project version to be rejected',
+    );
+    assert.ok(rejectedBackup.error.includes('niet hersteld'), `Unexpected invalid-backup error: ${rejectedBackup.error}`);
+    assert.ok(rejectedBackup.error.includes('er is niets toegevoegd'), `The invalid-backup error did not promise an all-or-nothing restore: ${rejectedBackup.error}`);
+    assert.ok(rejectedBackup.error.includes('project 2'), `The invalid-backup error did not identify the unsupported project: ${rejectedBackup.error}`);
+    assert.ok(rejectedBackup.error.includes('wordt niet ondersteund'), `The invalid-backup error did not explain the unsupported version: ${rejectedBackup.error}`);
+    assert.deepEqual(
+      await page.evaluate('window.__portfolioTransferTest.snapshotProjects()', true),
+      afterReload,
+      'A legacy portfolio containing an unsupported project version changed saved projects or photos.',
+    );
+    assertNoServerUploads(page, 'Rejected legacy portfolio restore');
+    console.log('Passed: restored every project and photo from an older-format portfolio, then rejected a portfolio with one unsupported project version without changing saved data.');
   } finally {
     page.close();
   }
@@ -547,6 +648,8 @@ async function runSingleProjectRestore(restoreDebugPort, restoreBrowser, restore
     );
     assert.equal(restored.previewWidth, 2, 'The restored single-project JPEG preview has an unexpected width.');
     assert.equal(restored.previewHeight, 3, 'The restored single-project JPEG preview is not upright portrait.');
+    const conversionNotice = await page.evaluate(`document.querySelector('[data-testid="status-transform-success"]')?.textContent ?? ''`);
+    assert.ok(conversionNotice.includes('De oudere back-up is omgezet naar de huidige indeling.'), 'The restore confirmation did not say the older project backup was converted.');
     assertRestoredPortfolio(restored.snapshot, [expected], [expected.project.projectName]);
     const restoredCopies = restored.snapshot.filter(({ project }) => project.projectName === expected.project.projectName);
     assert.equal(restoredCopies.length, 1, 'The single-project import did not create exactly one new project.');
@@ -652,12 +755,14 @@ try {
     'about:blank',
   ], { stdio: 'ignore' });
   sourceTimeout = setTimeout(() => sourceBrowser.kill('SIGKILL'), 120_000);
-  const { filePath: backupFilePath, expectedProjects } = await runExport(
+  const { filePath: exportedBackupFilePath, expectedProjects } = await runExport(
     sourceDebugPort,
     sourceBrowser,
     exportUrl,
     downloadDirectory,
   );
+  const backupFilePath = await makeLegacyBackup(exportedBackupFilePath, downloadDirectory);
+  const unsupportedVersionBackupPath = await makeUnsupportedProjectVersionBackup(backupFilePath, downloadDirectory);
 
   restoreBrowser = spawn(chromiumPath, [
     '--headless',
@@ -675,7 +780,14 @@ try {
     'about:blank',
   ], { stdio: 'ignore' });
   restoreTimeout = setTimeout(() => restoreBrowser.kill('SIGKILL'), 120_000);
-  await runRestore(restoreDebugPort, restoreBrowser, restoreUrl, backupFilePath, expectedProjects);
+  await runRestore(
+    restoreDebugPort,
+    restoreBrowser,
+    restoreUrl,
+    backupFilePath,
+    unsupportedVersionBackupPath,
+    expectedProjects,
+  );
   await stopProcess(restoreBrowser);
   await stopProcess(sourceBrowser);
 
@@ -686,6 +798,7 @@ try {
   let projectBackup;
   try {
     projectBackup = await runSingleProjectExport(projectSourceDebugPort, projectSourceBrowser, exportUrl, projectDownloadDirectory);
+    projectBackup.filePath = await makeLegacyBackup(projectBackup.filePath, projectDownloadDirectory);
   } finally {
     clearTimeout(projectSourceTimeout);
   }
@@ -708,10 +821,10 @@ try {
   await stopProcess(restoreBrowser);
   await stopProcess(sourceBrowser);
   await stopProcess(server);
-  await rm(sourceProfileDir, { recursive: true, force: true });
-  await rm(restoreProfileDir, { recursive: true, force: true });
+  await removeTemporaryDirectory(sourceProfileDir);
+  await removeTemporaryDirectory(restoreProfileDir);
   await stopProcess(projectRestoreBrowser);
   await stopProcess(projectSourceBrowser);
-  await rm(projectSourceProfileDir, { recursive: true, force: true });
-  await rm(projectRestoreProfileDir, { recursive: true, force: true });
+  await removeTemporaryDirectory(projectSourceProfileDir);
+  await removeTemporaryDirectory(projectRestoreProfileDir);
 }

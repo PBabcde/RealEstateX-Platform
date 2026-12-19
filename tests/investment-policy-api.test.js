@@ -1,3 +1,4 @@
+import { certificate } from "./wws-fixture.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
@@ -44,7 +45,7 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     const call = (path, method = "GET", body) => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
       method, headers: {"content-type": "application/json"}, ...(body ? {body: JSON.stringify(body)} : {}),
     });
-    const assumptions = { acquisitionCosts: 10000, heatPumpCosts: 9000, pvCosts: 6000,
+    const assumptions = { rentStart:'2026-12-01', rentCertificate:certificate({bag:'0402200001578484', points:160}), acquisitionCosts: 10000, heatPumpCosts: 9000, pvCosts: 6000,
       heatPumpKw: 5, glassGlassPv: true, vacancyPercent: 10, annualOperatingCosts: 3000,
       region: "gorinchem", radiusKm: 60, distanceKm: 42 };
     const input = {propertyId, title: "Policy scenario", region: "Gorinchem", askingPrice: 100000,
@@ -54,6 +55,9 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     const legacyDeal = await legacy.json();
     assert.notEqual(legacyDeal.score.decision, "GO");
     assert.equal(legacyDeal.score.assessment.eligible, false);
+    const manual = await (await call(`/deals/${legacyDeal.dealId}`, "PATCH", {investmentAssumptions: {...assumptions, rentCertificate:'187', wwsPoints:187}})).json();
+    assert.equal(manual.score.assessment.eligible, false);
+    assert.equal(manual.score.assessment.rentReview.assessedRent, null);
     const corrected = await call(`/deals/${legacyDeal.dealId}`, "PATCH", {investmentAssumptions: assumptions});
     assert.equal(corrected.status, 200);
     const correctedDeal = await corrected.json();
@@ -67,6 +71,13 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     const scenario = await created.json();
     assert.equal(scenario.qualityGatePassed, true);
     const id = scenario.scenarioId;
+    const excessive = await (await call(`/training/scenarios/${id}`, 'PATCH', {monthlyRent: 1500})).json();
+    assert.equal(excessive.qualityGatePassed, false);
+    const saved = await (await call(`/training/scenarios/${id}`)).json();
+    assert.equal(saved.score.assessment.rentReview.status, 'Boven maximum');
+    assert.equal(saved.score.assessment.rentReview.barPassed, true);
+    assert.equal(saved.score.assessment.rentReview.reference, 'TEST-123');
+    assert.equal((await call(`/training/scenarios/${id}/promote`, 'POST', {})).status, 403);
     const change = await call(`/training/scenarios/${id}`, "PATCH", {monthlyRent: 100});
     assert.equal(change.status, 200);
     assert.equal((await change.json()).qualityGatePassed, false);
@@ -95,6 +106,9 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     assert.ok(text.includes("Totale investering: EUR 135000.00"));
     assert.ok(text.includes("Cirkel 2"));
     assert.ok(text.includes(`Bruto BAR: ${detail.deal.score.assessment.grossYieldPercent.toFixed(2)}%`));
+    assert.match(text, /TEST-123/);
+    assert.match(text, /stcrt-2025-38156/);
+    assert.match(text, /Middenhuur/);
     assert.match(text, /PDOK\/BAG/);
     assert.match(text, /Hemelsbreed/);
     await pool.query("UPDATE properties SET adres='Onbekend' WHERE property_id=$1", [propertyId]);

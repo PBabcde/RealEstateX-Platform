@@ -1,20 +1,23 @@
+import { certificate } from "./wws-fixture.js";
 import { geocode } from "../artifacts/api-server/src/lib/investment-geocode.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assessInvestment, calculateReturns, classifyRegion, verifyRegion, propertyAddress } from "../lib/investment-policy/src/index.ts";
+import { ADDRESS_EVIDENCE_VALIDITY_DAYS, addressEvidenceChanged, addressEvidenceExpiresAt, assessInvestment as assess, calculateReturns, classifyRegion, isAddressEvidenceExpired, verifyRegion, propertyAddress } from "../lib/investment-policy/src/index.ts";
 import { calculateDealScore } from "../artifacts/api-server/src/lib/deal-score.ts";
 import { calculateNetRoi } from "../artifacts/api-server/src/lib/subsidy-engine.ts";
 import { createInvestorReadySheet } from "../artifacts/api-server/src/lib/investor-ready-sheet.ts";
 import { analyseEnergy } from "../artifacts/api-server/src/lib/energy-analysis.ts";
 import { calculateRental } from "../artifacts/api-server/src/lib/realestatex-modules.ts";
 
-const assumptions = { acquisitionCosts: 10000, heatPumpCosts: 9000, pvCosts: 6000,
+const assumptions = { rentStart:'2026-12-01', rentCertificate:certificate(), acquisitionCosts: 10000, heatPumpCosts: 9000, pvCosts: 6000,
   heatPumpKw: 5, glassGlassPv: true, vacancyPercent: 10, annualOperatingCosts: 3000,
   region: "gorinchem", radiusKm: 60, distanceKm: 60 };
 const address = 'Grote Markt 1, 4201 EA Gorinchem';
 const evidence = {address, status: 'matched', source:'PDOK', checkedAt:'2026-12-17', municipality:'Gorinchem',
   reference:'0512200000024649', latitude:51.82988629, longitude:4.9751045};
-const base = { address, evidence, askingPrice: 150000, renovationCost: 25000, monthlyRent: 1250 };
+import { verifyRentCertificate } from '../artifacts/api-server/src/lib/rent-certificate.ts';
+const assessInvestment = (input, assumptions) => assess(input, assumptions, verifyRentCertificate);
+const base = { woonoppervlak:80, energyLabel:'A', address, evidence, askingPrice: 150000, renovationCost: 25000, monthlyRent: 1250 };
 test("exactly 7.5% gross passes even when net yield is lower; a cent below fails", () => {
   const result = assessInvestment(base, assumptions);
   assert.equal(result.totalInvestment, 200000);
@@ -42,6 +45,39 @@ test('only source evidence for the current address counts; named areas override 
   assert.ok(radiusKm > 54 && radiusKm < 55);
   assert.equal(classifyRegion({...point, radiusKm}), 1);
   assert.equal(classifyRegion({...point, radiusKm:radiusKm-0.00001}), null);
+});
+test('address evidence expires after 90 days and changed source data requires another check', async () => {
+  const checkedAt = Date.now();
+  const old = {...evidence, checkedAt: new Date(checkedAt - ADDRESS_EVIDENCE_VALIDITY_DAYS * 86400000).toISOString()};
+  const recent = {...evidence, checkedAt: new Date(checkedAt - (ADDRESS_EVIDENCE_VALIDITY_DAYS - 1) * 86400000).toISOString()};
+  assert.equal(addressEvidenceExpiresAt(recent), checkedAt + 86400000);
+  assert.equal(isAddressEvidenceExpired(old, checkedAt), true);
+  assert.equal(isAddressEvidenceExpired(recent, checkedAt), false);
+  assert.match(verifyRegion({address, evidence: old, radiusKm: 60}).detail, /Adrescontrole verlopen/);
+  assert.equal(verifyRegion({address, evidence: recent, radiusKm: 60}).circle, 1);
+
+  const property = {propertyId: 'property-test', adres: 'Dudokpark 1, 1217 JE Hilversum', updatedAt: new Date(checkedAt).toISOString()};
+  const originalFetch = global.fetch;
+  let reference = '0402200001578484';
+  try {
+    global.fetch = async () => Response.json({response: {numFound: 1, docs: [{
+      bron:'BAG', type:'adres', weergavenaam:'Dudokpark 1, 1217JE Hilversum', gemeentenaam:'Hilversum',
+      nummeraanduiding_id:reference, centroide_ll:'POINT(5.16920455 52.2294016)',
+    }]}});
+    const initial = await (await import('../artifacts/api-server/src/lib/investment-geocode.ts'))
+      .checkLocation(property, true);
+    reference = '0402200001578485';
+    const changed = await (await import('../artifacts/api-server/src/lib/investment-geocode.ts'))
+      .checkLocation(property, true, initial.evidence);
+    assert.equal(changed.evidence.status, 'changed');
+    assert.match(verifyRegion({address: changed.address, evidence: changed.evidence, radiusKm: 60}).detail, /Brongegevens voor dit adres zijn gewijzigd/);
+    const confirmed = await (await import('../artifacts/api-server/src/lib/investment-geocode.ts'))
+      .checkLocation(property, true, changed.evidence);
+    assert.equal(confirmed.evidence.status, 'matched');
+    assert.equal(addressEvidenceChanged(initial.evidence, confirmed.evidence), true);
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
 test('Flemish house number only; no fuzzy, ambiguous, malformed or failed results', async () => {
   const address = 'Grote Markt 1, 2000 Antwerpen';
@@ -102,4 +138,36 @@ test('combined and split dossier fields agree or fail closed', () => {
   assert.equal(propertyAddress({...property, adres:address}), address);
   assert.equal(propertyAddress({...property, adres:address, postcode:'4201EB'}), '');
   assert.equal(propertyAddress({...property, adres:address, plaats:'Utrecht'}), '');
+});
+
+test('WWS cap rechecks the same denominator and rejects excess even above required BAR', () => {
+  const capped = {...assumptions, rentCertificate:certificate({points:186})};
+  const result = assessInvestment(base,capped);
+  assert.equal(result.eligible,false);
+  assert.equal(result.rentReview.maximum,1228.07);
+  assert.equal(result.rentReview.grossBar,1228.07*12/200000*100);
+  assert.equal(result.rentReview.barPassed,false);
+  assert.equal(result.rentReview.regime,'Middenhuur');
+  const cheaper = {...base, askingPrice:100000};
+  assert.equal(assessInvestment(cheaper,capped).eligible,false);
+  assert.equal(assessInvestment({...cheaper,monthlyRent:1228.07},capped).eligible,true);
+  for(const [points, monthlyRent, regime, maximum] of [[143,950,'Sociale huur',932.93],[144,932.93,'Sociale huur',939.73],
+    [144,932.94,'Middenhuur',939.73],[187,1228.07,'Middenhuur',1234.92],[187,1228.08,'Vrije sector',null],[30,500,'Sociale huur',250.26]]) {
+    const r = assessInvestment({...base,monthlyRent},{...assumptions,rentCertificate:certificate({points})}).rentReview;
+    assert.equal(r.regime,regime); assert.equal(r.maximum,maximum);
+    assert.equal(r.assessedRent,Math.min(monthlyRent,maximum??Infinity));
+  }
+  const date='2027-01-01';
+  assert.equal(assessInvestment(base,{...assumptions,rentStart:date,rentCertificate:certificate({date,points:186})}).rentReview.maximum,1263.32);
+});
+test('manual, partial, modified, exceptional, stale or mismatched reports fail closed', () => {
+  for (const rentCertificate of [undefined,'187',assumptions.rentCertificate+'x',...[
+    {date:'2026-12-02'},{area:90},{label:'B'},{bag:'0000000000000000'}, {wozCap:undefined}, {noExceptionsOrSurcharges:false}, {points:186.5}
+  ].map(certificate)]) {
+    const r=assessInvestment(base,{...assumptions,rentCertificate,wwsPoints:200});
+    assert.equal(r.eligible,false); assert.equal(r.rentReview.assessedRent,null); assert.ok(r.rentReview.missing.length);
+  }
+  for(const date of ['2026-02-30','2025-12-01','2028-01-01']) assert.equal(assessInvestment(base,{...assumptions,rentStart:date,rentCertificate:certificate({date})}).eligible,false);
+  const vl=assessInvestment({...base,evidence:{...evidence,source:'Vlaanderen',latitude:51.2}},assumptions);
+  assert.equal(vl.circle,3); assert.equal(vl.rentReview.maximum,null);assert.match(vl.rentReview.status,/niet van toepassing/);
 });

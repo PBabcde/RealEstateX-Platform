@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PropertyReportEnergyBrain } from './propertyReportEnergyBrain';
+import type { PropertyReportInvestmentPolicy } from './propertyReportInvestmentPolicy';
 import type { PropertyReportProfitability } from './propertyReportProfitability';
 import type { PropertyReportProperty } from './propertyReportProperty';
 import type { PropertyReportRecommendation } from './propertyReportRecommendation';
@@ -14,6 +15,7 @@ export interface PropertyReport {
   property: PropertyReportProperty;
   energy_brain: PropertyReportEnergyBrain;
   profitability: PropertyReportProfitability;
+  investment_policy: PropertyReportInvestmentPolicy;
   recommendation: PropertyReportRecommendation;
   disclaimer: string;
   generated_at: Date;

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, constants, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -564,6 +564,12 @@ async function runAuthenticatedRecoveryTest(debugPort, url, uploadPath, jpegUplo
     const failPortfolioRestore = async () => {
       await evaluate(`window.__propertyRecoveryTest.failNextImageWriteWith('QuotaExceededError', 'Not enough storage space.')`);
       await uploadPortfolioBackup();
+      await waitFor(
+        `document.querySelector('[data-testid="dialog-portfolio-preview"]')?.textContent ?? ''`,
+        (text) => text.includes('Alpha order fixture'),
+        'the backup to be verified before the simulated storage failure',
+      );
+      await evaluate(`document.querySelector('[data-testid="button-confirm-portfolio-restore"]').click()`);
       return waitFor(
         `(() => ({
           error: document.querySelector('[data-testid="status-project-transfer-error"] p')?.textContent ?? '',
@@ -1327,24 +1333,19 @@ async function runAuthenticatedRecoveryTest(debugPort, url, uploadPath, jpegUplo
       throw new Error('The failed cleanup did not preserve the new image, referenced old image, unused concept, and retry record.');
     }
 
-    // Reload the studio: the persisted cleanup queue must restore the warning and retry action.
+    // Reload the studio: pending cleanup is retried automatically during project load.
     await devTools.send('Page.navigate', { url });
     const cleanupAfterReloadUi = await waitFor(
       `(() => {
-        const retryButton = document.querySelector('[data-testid="button-retry-photo-cleanup"]');
         return {
           status: document.querySelector('#test-result')?.dataset.status,
           fixtureReady: typeof window.__propertyRecoveryTest?.readProject === 'function',
-          alert: document.querySelector('[data-testid="status-photo-cleanup-error"]')?.textContent ?? '',
-          retryEnabled: Boolean(retryButton && !retryButton.disabled),
+          alert: Boolean(document.querySelector('[data-testid="status-photo-cleanup-error"]')),
         };
       })()`,
-      (value) => value?.status === 'app-started' && value.fixtureReady && value.alert && value.retryEnabled,
-      'the photo-cleanup warning and retry action to return after reloading the studio',
+      (value) => value?.status === 'app-started' && value.fixtureReady && !value.alert,
+      'the pending photo cleanup to complete automatically after reloading the studio',
     );
-    if (!cleanupAfterReloadUi.alert.includes('oude foto')) {
-      throw new Error(`The cleanup warning after reload was not the expected message: ${cleanupAfterReloadUi.alert}`);
-    }
     const afterCleanupReload = await evaluate(
       `(async () => ({
         pendingCleanup: await window.__propertyRecoveryTest.readPendingPhotoCleanup(),
@@ -1352,44 +1353,10 @@ async function runAuthenticatedRecoveryTest(debugPort, url, uploadPath, jpegUplo
       }))()`,
       true,
     );
-    if (!afterCleanupReload.pendingCleanup.includes(oldSourceKey)
-      || !afterCleanupReload.pendingCleanup.includes(oldConceptKey)
-      || !afterCleanupReload.imageRecords.some((image) => image.key === oldConceptKey)) {
-      throw new Error('Reloading the studio lost the saved photo-cleanup retry record or its images.');
-    }
-
-    await evaluate(`document.querySelector('[data-testid="button-retry-photo-cleanup"]')?.click()`);
-    const cleanupRetryUi = await waitFor(
-      `(() => ({
-        alertGone: !document.querySelector('[data-testid="status-photo-cleanup-error"]'),
-        notice: document.querySelector('[data-testid="status-transform-success"]')?.textContent ?? '',
-      }))()`,
-      (value) => value?.alertGone && value.notice.includes('opgeslagen project'),
-      'the safe cleanup retry to complete and explain that referenced photos were kept',
-    );
-    if (!cleanupRetryUi.alertGone || !cleanupRetryUi.notice.includes('behouden')) {
-      throw new Error(`The cleanup retry did not explain that photos still used by saved projects are preserved: ${cleanupRetryUi.notice}`);
-    }
-    const afterPhotoCleanupRetry = await evaluate(
-      `(async () => ({
-        project: await window.__propertyRecoveryTest.readProject(),
-        sharedProject: await window.__propertyRecoveryTest.readProject('browser-photo-cleanup-shared-reference'),
-        source: await window.__propertyRecoveryTest.readSourceImage(
-          (await window.__propertyRecoveryTest.readProject())?.originalKey
-        ),
-        imageRecords: await window.__propertyRecoveryTest.readImageRecords(),
-        pendingCleanup: await window.__propertyRecoveryTest.readPendingPhotoCleanup(),
-      }))()`,
-      true,
-    );
-    if (!afterPhotoCleanupRetry.source
-      || afterPhotoCleanupRetry.project?.selectedResult !== null
-      || !afterPhotoCleanupRetry.imageRecords.some((image) => image.key === afterPhotoCleanupRetry.project.originalKey)
-      || !afterPhotoCleanupRetry.imageRecords.some((image) => image.key === oldSourceKey)
-      || afterPhotoCleanupRetry.imageRecords.some((image) => image.key === oldConceptKey)
-      || afterPhotoCleanupRetry.sharedProject?.originalKey !== oldSourceKey
-      || afterPhotoCleanupRetry.pendingCleanup.length !== 0) {
-      throw new Error('The cleanup retry removed a still-referenced photo, retained the unreferenced concept, or changed the saved project.');
+    if (afterCleanupReload.pendingCleanup.length !== 0
+      || !afterCleanupReload.imageRecords.some((image) => image.key === oldSourceKey)
+      || afterCleanupReload.imageRecords.some((image) => image.key === oldConceptKey)) {
+      throw new Error('Reloading did not automatically remove the unused concept, preserve the shared source photo, and clear the retry record.');
     }
     // Concept replacement: the new concept must be saved even when the old concept cannot be removed.
     await evaluate(`document.querySelector('[data-testid="button-transform-stage"]')?.click()`);
@@ -1446,14 +1413,40 @@ async function runAuthenticatedRecoveryTest(debugPort, url, uploadPath, jpegUplo
       || !afterFailedConceptCleanup.pendingCleanup.includes(firstConcept)) {
       throw new Error('The failed concept cleanup did not keep the new concept, old concept, and retry record.');
     }
-    await evaluate(`document.querySelector('[data-testid="button-retry-photo-cleanup"]')?.click()`);
+    await devTools.send('Page.navigate', { url });
     await waitFor(
-      `(() => ({
-        alertGone: !document.querySelector('[data-testid="status-photo-cleanup-error"]'),
-        notice: document.querySelector('[data-testid="status-transform-success"]')?.textContent ?? '',
-      }))()`,
-      (value) => value?.alertGone && value.notice.includes('behouden'),
-      'the concept cleanup retry to complete and keep the concept still used by another project',
+      `(async () => {
+        const pendingCleanup = await window.__propertyRecoveryTest?.readPendingPhotoCleanup();
+        const imageRecords = await window.__propertyRecoveryTest?.readImageRecords();
+        return {
+          status: document.querySelector('#test-result')?.dataset.status,
+          pendingCleanup,
+          imageKeys: imageRecords?.map((image) => image.key) ?? [],
+          alert: Boolean(document.querySelector('[data-testid="status-photo-cleanup-error"]')),
+        };
+      })()`,
+      (value) => value?.status === 'app-started'
+        && value.pendingCleanup?.length === 0
+        && value.imageKeys.includes(firstConcept)
+        && value.imageKeys.includes(conceptProjectAfterFailure.resultKeys.stage)
+        && !value.alert,
+      'the pending concept cleanup to retry after reload without deleting a concept another project references',
+    );
+    await evaluate(`document.querySelector('[data-testid="button-open-projects"]')?.click()`);
+    await waitFor(
+      `Boolean(document.querySelector('[data-testid="dialog-project-manager"]'))`,
+      (value) => value === true,
+      'the project list to open after the cleanup retry',
+    );
+    await evaluate(`document.querySelector('[data-testid="button-open-project-${conceptProjectAfterFailure.id}"]')?.click()`);
+    await waitFor(
+      `(() => {
+        const source = document.querySelector('img[alt="Originele woningfoto"]');
+        return Boolean(source?.complete && source.naturalWidth > 0
+          && !document.querySelector('[data-testid="dialog-project-manager"]'));
+      })()`,
+      (value) => value === true,
+      'the project with the replacement concept to reopen after the cleanup retry',
     );
     const afterConceptCleanupRetry = await evaluate(
       `(async () => ({
@@ -1467,7 +1460,7 @@ async function runAuthenticatedRecoveryTest(debugPort, url, uploadPath, jpegUplo
       || !afterConceptCleanupRetry.imageRecords.some((image) => image.key === firstConcept)
       || !afterConceptCleanupRetry.imageRecords.some((image) => image.key === conceptProjectAfterFailure.resultKeys.stage)
       || afterConceptCleanupRetry.pendingCleanup.length !== 0) {
-      throw new Error('The concept cleanup retry removed a concept still referenced by another project.');
+      throw new Error('The automatic concept cleanup retry removed a still-referenced concept or retained its retry record.');
     }
     await evaluate(
       `window.__propertyRecoveryTest.deleteProject(${JSON.stringify(sharedConceptProject)})`,
@@ -1486,6 +1479,15 @@ async function runAuthenticatedRecoveryTest(debugPort, url, uploadPath, jpegUplo
       throw new Error('Removing the final project reference did not allow its old photo to be deleted.');
     }
 
+    await waitFor(
+      `(() => {
+        const source = document.querySelector('img[alt="Originele woningfoto"]');
+        const button = document.querySelector('[data-testid="button-transform-stage"]');
+        return Boolean(source?.complete && source.naturalWidth > 0 && button && !button.disabled);
+      })()`,
+      (value) => value === true,
+      'the active project to finish loading before regenerating its concept',
+    );
     await evaluate(`document.querySelector('[data-testid="button-transform-stage"]')?.click()`);
     const finalActivePreview = await waitFor(
       `(async () => {
@@ -2172,9 +2174,30 @@ async function runSortOrderCrossTabTest(debugPort, url, browser) {
 
   try {
     const firstTab = await openPage();
-    const recentOrder = ['sort-sync-main', 'sort-sync-alpha', 'sort-sync-zulu'];
-    const nameOrder = ['sort-sync-alpha', 'sort-sync-main', 'sort-sync-zulu'];
-    const municipalityOrder = ['sort-sync-zulu', 'sort-sync-main', 'sort-sync-alpha'];
+    const recentOrder = [
+      'sort-sync-main',
+      'sort-sync-alpha',
+      'sort-sync-zulu',
+      'sort-sync-shared-utrecht',
+      'sort-sync-shared-amsterdam-new',
+      'sort-sync-shared-amsterdam-old',
+    ];
+    const nameOrder = [
+      'sort-sync-main',
+      'sort-sync-shared-amsterdam-new',
+      'sort-sync-shared-amsterdam-old',
+      'sort-sync-shared-utrecht',
+      'sort-sync-zulu',
+      'sort-sync-alpha',
+    ];
+    const municipalityOrder = [
+      'sort-sync-zulu',
+      'sort-sync-main',
+      'sort-sync-shared-amsterdam-new',
+      'sort-sync-shared-amsterdam-old',
+      'sort-sync-shared-utrecht',
+      'sort-sync-alpha',
+    ];
     await waitForState(firstTab, 'recent', recentOrder, 'the first project list');
     const savedProjectsBefore = await evaluate(
       firstTab,
@@ -2188,6 +2211,31 @@ async function runSortOrderCrossTabTest(debugPort, url, browser) {
     await selectOrder(firstTab, 'name');
     await waitForState(firstTab, 'name', nameOrder, 'the first tab to apply project-name order');
     await waitForState(secondTab, 'name', nameOrder, 'the second tab to receive project-name order');
+    const unnamedProjectLabels = await evaluate(firstTab, `[
+      document.querySelector('[data-testid="project-row-sort-sync-alpha"] p')?.textContent,
+      document.querySelector('[data-testid="project-row-sort-sync-zulu"] p')?.textContent,
+    ]`);
+    if (unnamedProjectLabels.some((label) => label !== 'Transformatiescan')) {
+      throw new Error(`Projects without names did not show their fallback label: ${JSON.stringify(unnamedProjectLabels)}.`);
+    }
+
+    await evaluate(firstTab, `document.querySelector('[data-testid="button-close-projects"]')?.click()`);
+    const closedProjectList = await evaluate(firstTab, `Boolean(document.querySelector('[data-testid="dialog-project-manager"]'))`);
+    if (closedProjectList) throw new Error('The project list did not close before its persistence check.');
+    await evaluate(firstTab, `window.__propertySortSyncTest.reopen()`);
+    await waitForState(firstTab, 'name', nameOrder, 'the unnamed projects after closing and reopening the project list');
+
+    const sortSyncReloadUrl = await evaluate(firstTab, 'window.location.href');
+    await firstTab.send('Page.navigate', { url: sortSyncReloadUrl });
+    await waitForState(firstTab, 'name', nameOrder, 'the duplicate project names after reloading the browser page');
+    const savedProjectsAfterReload = await evaluate(
+      firstTab,
+      'window.__propertySortSyncTest.readProjects()',
+      true,
+    );
+    if (JSON.stringify(savedProjectsAfterReload) !== JSON.stringify(savedProjectsBefore)) {
+      throw new Error('Reloading the sorted project list changed a saved project or its timestamp.');
+    }
 
     await selectOrder(secondTab, 'municipality');
     await waitForState(secondTab, 'municipality', municipalityOrder, 'the second tab to apply municipality order');
@@ -2416,12 +2464,18 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
     const test = window.__accountIsolationCrossTabTest;
     const source = document.querySelector('img[alt="Originele woningfoto"]');
     const concept = document.querySelector('img[alt="' + test.conceptMarker + ' concept"]');
-    const readImage = async (image) => image ? (await (await fetch(image.src)).text()) : '';
+    const readImage = async (image) => {
+      if (!image) return '';
+      const bytes = new Uint8Array(await (await fetch(image.src)).arrayBuffer());
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    };
     return {
       sourceLoaded: Boolean(source?.complete && source.naturalWidth > 0),
       conceptLoaded: Boolean(concept?.complete && concept.naturalWidth > 0),
-      sourceBytes: await readImage(source),
-      conceptBytes: await readImage(concept),
+      sourceBytesBase64: await readImage(source),
+      conceptBytesBase64: await readImage(concept),
     };
   })()`;
 
@@ -2464,25 +2518,18 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
       throw new Error('The account-isolation fixtures did not use matching project and photo identifiers.');
     }
 
-    const assertImages = async (devTools, test, accountLabel) => {
+    const assertImages = async (devTools, expectedStorage, accountLabel) => {
       const state = await waitFor(
         devTools,
         imageStateExpression,
         (value) => value?.sourceLoaded && value?.conceptLoaded,
         `${accountLabel}’s source photo and concept to load in the studio`,
       );
-      if (!state.sourceBytes.includes(test.sourceMarker) || !state.conceptBytes.includes(test.conceptMarker)) {
-        throw new Error(`${accountLabel} displayed images that did not match its own account’s stored photo bytes.`);
-      }
-      if (state.sourceBytes.includes(test.foreignSourceMarker)
-        || state.sourceBytes.includes(test.foreignConceptMarker)
-        || state.conceptBytes.includes(test.foreignSourceMarker)
-        || state.conceptBytes.includes(test.foreignConceptMarker)) {
+      if (state.sourceBytesBase64 !== expectedStorage.sourceBytesBase64
+        || state.conceptBytesBase64 !== expectedStorage.conceptBytesBase64) {
         throw new Error(`${accountLabel} displayed photo data belonging to the other account.`);
       }
     };
-    await assertImages(accountATab, accountATest, 'Account A');
-    await assertImages(accountBTab, accountBTest, 'Account B');
 
     const assertOwnStorage = async (devTools, test, accountLabel, expectedProjectName = test.project.projectName) => {
       const stored = await evaluate(
@@ -2496,23 +2543,120 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
         || stored.municipality !== test.project.municipality
         || stored.originalKey !== test.project.originalKey
         || stored.conceptKey !== test.project.resultKeys.stage
-        || !stored.sourceBytes.includes(test.sourceMarker)
-        || !stored.conceptBytes.includes(test.conceptMarker)
-        || stored.sourceBytes.includes(test.foreignSourceMarker)
-        || stored.sourceBytes.includes(test.foreignConceptMarker)
-        || stored.conceptBytes.includes(test.foreignSourceMarker)
-        || stored.conceptBytes.includes(test.foreignConceptMarker)) {
+        || !stored.sourceLabel.includes(test.sourceMarker)
+        || !stored.conceptLabel.includes(test.conceptMarker)
+        || stored.sourceMimeType !== 'image/png'
+        || stored.conceptMimeType !== 'image/png'
+        || stored.sourceIsConcept
+        || !stored.conceptIsConcept
+        || !stored.sourceBytesBase64
+        || !stored.conceptBytesBase64) {
         throw new Error(`${accountLabel} did not read only its own project details and photos: ${JSON.stringify(stored)}.`);
       }
       return stored;
     };
     const accountAInitialStorage = await assertOwnStorage(accountATab, accountATest, 'Account A');
     const accountBInitialStorage = await assertOwnStorage(accountBTab, accountBTest, 'Account B');
+    await assertImages(accountATab, accountAInitialStorage, 'Account A');
+    await assertImages(accountBTab, accountBInitialStorage, 'Account B');
     if (accountAInitialStorage.address === accountBInitialStorage.address
       || accountAInitialStorage.projectName === accountBInitialStorage.projectName
-      || accountAInitialStorage.sourceBytes === accountBInitialStorage.sourceBytes
-      || accountAInitialStorage.conceptBytes === accountBInitialStorage.conceptBytes) {
+      || accountAInitialStorage.sourceBytesBase64 === accountBInitialStorage.sourceBytesBase64
+      || accountAInitialStorage.conceptBytesBase64 === accountBInitialStorage.conceptBytesBase64) {
       throw new Error('The matching project and photo identifiers did not contain distinct account-specific data.');
+    }
+
+    const assertExportMatchesAccount = (archive, expectedProject, ownStorage, foreignProject, foreignStorage, accountLabel) => {
+      if (archive.format !== 'realestatex-property-project'
+        || archive.version !== 1
+        || JSON.stringify(archive.project) !== JSON.stringify(expectedProject)) {
+        throw new Error(`${accountLabel}’s project export did not contain exactly its own saved project fields.`);
+      }
+      const imageByKey = new Map(archive.images.map((image) => [image.key, image]));
+      const source = imageByKey.get(expectedProject.originalKey);
+      const concept = imageByKey.get(expectedProject.resultKeys.stage);
+      if (archive.images.length !== 2
+        || !source
+        || !concept
+        || source.blobBase64 !== ownStorage.sourceBytesBase64
+        || concept.blobBase64 !== ownStorage.conceptBytesBase64
+        || source.blobBase64 === foreignStorage.sourceBytesBase64
+        || concept.blobBase64 === foreignStorage.conceptBytesBase64
+        || source.label !== ownStorage.sourceLabel
+        || concept.label !== ownStorage.conceptLabel
+        || source.mimeType !== 'image/png'
+        || concept.mimeType !== 'image/png') {
+        throw new Error(`${accountLabel}’s project export did not contain only its own photo bytes and metadata.`);
+      }
+      const serialized = JSON.stringify(archive);
+      if (serialized.includes(foreignProject.projectName)
+        || serialized.includes(foreignProject.address)
+        || serialized.includes(foreignProject.notes)
+        || serialized.includes(foreignStorage.sourceLabel)
+        || serialized.includes(foreignStorage.conceptLabel)) {
+        throw new Error(`${accountLabel}’s project export contained another account’s project details or photo labels.`);
+      }
+    };
+    const assertPortfolioMatchesAccount = (archive, expectedProject, ownStorage, foreignProject, foreignStorage, accountLabel) => {
+      if (archive.format !== 'realestatex-property-portfolio'
+        || archive.version !== 1
+        || archive.projects.length !== 1) {
+        throw new Error(`${accountLabel}’s portfolio export did not contain exactly its own project.`);
+      }
+      assertExportMatchesAccount(archive.projects[0], expectedProject, ownStorage, foreignProject, foreignStorage, accountLabel);
+    };
+
+    const accountAArchives = await evaluate(
+      accountATab,
+      'window.__accountIsolationCrossTabTest.exportOwnArchives()',
+      true,
+    );
+    assertExportMatchesAccount(
+      accountAArchives.project,
+      accountATest.project,
+      accountAInitialStorage,
+      accountATest.foreignProject,
+      accountBInitialStorage,
+      'Account A',
+    );
+    assertPortfolioMatchesAccount(
+      accountAArchives.portfolio,
+      accountATest.project,
+      accountAInitialStorage,
+      accountATest.foreignProject,
+      accountBInitialStorage,
+      'Account A',
+    );
+
+    const accountBArchives = await evaluate(
+      accountBTab,
+      'window.__accountIsolationCrossTabTest.exportOwnArchives()',
+      true,
+    );
+    assertExportMatchesAccount(
+      accountBArchives.project,
+      accountBTest.project,
+      accountBInitialStorage,
+      accountBTest.foreignProject,
+      accountAInitialStorage,
+      'Account B',
+    );
+    assertPortfolioMatchesAccount(
+      accountBArchives.portfolio,
+      accountBTest.project,
+      accountBInitialStorage,
+      accountBTest.foreignProject,
+      accountAInitialStorage,
+      'Account B',
+    );
+
+    const [accountAAfterExports, accountBAfterExports] = await Promise.all([
+      assertOwnStorage(accountATab, accountATest, 'Account A'),
+      assertOwnStorage(accountBTab, accountBTest, 'Account B'),
+    ]);
+    if (JSON.stringify(accountAAfterExports) !== JSON.stringify(accountAInitialStorage)
+      || JSON.stringify(accountBAfterExports) !== JSON.stringify(accountBInitialStorage)) {
+      throw new Error('Exporting one account’s project or portfolio changed saved data in either account.');
     }
 
     await evaluate(accountATab, `document.querySelector('[data-testid="button-open-projects"]')?.click()`);
@@ -2586,8 +2730,8 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
       || accountAAfterUpdate.text.includes(accountATest.foreignProject.address)
       || accountAAfterUpdate.projectIds?.join(',') !== accountATest.project.id
       || accountAAfterUpdateStorage.projectName !== accountAInitialStorage.projectName
-      || accountAAfterUpdateStorage.sourceBytes !== accountAInitialStorage.sourceBytes
-      || accountAAfterUpdateStorage.conceptBytes !== accountAInitialStorage.conceptBytes) {
+      || accountAAfterUpdateStorage.sourceBytesBase64 !== accountAInitialStorage.sourceBytesBase64
+      || accountAAfterUpdateStorage.conceptBytesBase64 !== accountAInitialStorage.conceptBytesBase64) {
       throw new Error('Account B’s storage change refreshed or exposed project data in Account A’s tab.');
     }
 
@@ -2604,8 +2748,8 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
       accountBTab,
       'window.__accountIsolationCrossTabTest.readOwnStorage()',
       (state) => state?.projectId === undefined
-        && state?.sourceBytes === undefined
-        && state?.conceptBytes === undefined,
+        && state?.sourceBytesBase64 === undefined
+        && state?.conceptBytesBase64 === undefined,
       'Account B’s matching project and photos to disappear',
     );
     const [accountAAfterDeleteStorage, accountBAfterDeleteStorage, notificationsAfterDelete] = await Promise.all([
@@ -2624,8 +2768,8 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
     }))()`);
     if (emptiedAccountBStorage.projectId !== undefined
       || accountBAfterDeleteStorage.projectId !== undefined
-      || accountBAfterDeleteStorage.sourceBytes !== undefined
-      || accountBAfterDeleteStorage.conceptBytes !== undefined
+      || accountBAfterDeleteStorage.sourceBytesBase64 !== undefined
+      || accountBAfterDeleteStorage.conceptBytesBase64 !== undefined
       || accountBUiAfterDelete.projectRowCount !== 0
       || !accountBUiAfterDelete.text.includes('in een ander tabblad verwijderd')
       || accountBUiAfterDelete.text.includes(accountBTest.project.address)) {
@@ -2645,8 +2789,8 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
       || accountAAfterDeleteStorage.projectName !== accountAInitialStorage.projectName
       || accountAAfterDeleteStorage.originalKey !== accountATest.project.originalKey
       || accountAAfterDeleteStorage.conceptKey !== accountATest.project.resultKeys.stage
-      || accountAAfterDeleteStorage.sourceBytes !== accountAInitialStorage.sourceBytes
-      || accountAAfterDeleteStorage.conceptBytes !== accountAInitialStorage.conceptBytes
+      || accountAAfterDeleteStorage.sourceBytesBase64 !== accountAInitialStorage.sourceBytesBase64
+      || accountAAfterDeleteStorage.conceptBytesBase64 !== accountAInitialStorage.conceptBytesBase64
       || !accountAListAfterDelete.open
       || accountAListAfterDelete.projectIds?.join(',') !== accountATest.project.id
       || !accountAListAfterDelete.text.includes(accountATest.project.projectName)
@@ -2654,7 +2798,7 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
       throw new Error('Deleting Account B’s matching identifiers changed Account A’s project or photo records.');
     }
 
-    return 'Passed: separate Account A and B tabs used identical project and photo identifiers but displayed only their own project details and photo bytes; updating then deleting Account B’s project left Account A’s matching project and images unchanged.';
+    return 'Passed: separate Account A and B tabs used identical project and photo identifiers but displayed only their own project details and photo bytes; each account’s project and portfolio exports contained only its own fields and exact photo bytes without changing either account’s saved data; updating then deleting Account B’s project left Account A’s matching project and images unchanged.';
   } finally {
     for (const { devTools } of targets) devTools.close();
     await Promise.all(targets.map(({ targetId }) =>
@@ -2663,10 +2807,760 @@ async function runAccountIsolationCrossTabTest(debugPort, url, browser) {
   }
 }
 
+async function isExecutable(filePath) {
+  if (!filePath) return false;
+  try {
+    await access(filePath, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function findExecutableOnPath(command) {
+  const pathEnv = process.env.PATH ?? '';
+  for (const directory of pathEnv.split(path.delimiter)) {
+    if (!directory) continue;
+    const candidate = path.join(directory, command);
+    if (await isExecutable(candidate)) return candidate;
+  }
+  return null;
+}
+
+async function tryLoadPlaywright() {
+  for (const moduleName of ['playwright', 'playwright-core']) {
+    try {
+      const mod = await import(moduleName);
+      return mod.default ?? mod;
+    } catch {
+      // Optional dependency; continue checking other drivers.
+    }
+  }
+  return null;
+}
+
+function normalizeEngineName(value) {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'webkit' || normalized === 'safari') return 'safari';
+  if (normalized === 'firefox' || normalized === 'gecko') return 'firefox';
+  if (normalized === 'chromium' || normalized === 'chrome') return 'chromium';
+  throw new Error(`Unsupported browser engine in PROPERTY_RESTORE_ENGINES: ${value}`);
+}
+
+function parseRestoreEngineList(value, fallback) {
+  const raw = value?.trim();
+  if (!raw) return fallback;
+  return [...new Set(raw.split(',').map((item) => item.trim()).filter(Boolean).map(normalizeEngineName))];
+}
+
+async function detectFirefoxEngine() {
+  const playwright = await tryLoadPlaywright();
+  const explicitFirefox = process.env.FIREFOX_PATH || process.env.FIREFOX_BIN || '';
+  if (playwright?.firefox) {
+    const candidate = explicitFirefox || playwright.firefox.executablePath();
+    if (await isExecutable(candidate)) {
+      return { kind: 'playwright', browserType: playwright.firefox, executablePath: candidate };
+    }
+  }
+
+  const geckodriverPath = process.env.GECKODRIVER_PATH || await findExecutableOnPath('geckodriver');
+  if (geckodriverPath && await isExecutable(geckodriverPath)) {
+    const firefoxCandidates = [
+      explicitFirefox,
+      await findExecutableOnPath('firefox'),
+      process.platform === 'darwin' ? '/Applications/Firefox.app/Contents/MacOS/firefox' : '',
+    ].filter(Boolean);
+    for (const firefoxBinary of firefoxCandidates) {
+      if (await isExecutable(firefoxBinary)) {
+        return { kind: 'geckodriver', driverPath: geckodriverPath, browserBinary: firefoxBinary };
+      }
+    }
+  }
+  return null;
+}
+
+async function detectSafariEngine() {
+  if (process.platform === 'darwin') {
+    const safaridriverCandidates = [
+      process.env.SAFARIDRIVER_PATH || '',
+      '/usr/bin/safaridriver',
+      await findExecutableOnPath('safaridriver') || '',
+    ].filter(Boolean);
+    for (const driverPath of safaridriverCandidates) {
+      if (await isExecutable(driverPath)) {
+        return { kind: 'safaridriver', driverPath };
+      }
+    }
+  }
+
+  const playwright = await tryLoadPlaywright();
+  const explicitWebKit = process.env.WEBKIT_PATH || '';
+  if (playwright?.webkit) {
+    const candidate = explicitWebKit || playwright.webkit.executablePath();
+    if (await isExecutable(candidate)) {
+      return { kind: 'playwright', browserType: playwright.webkit, executablePath: candidate };
+    }
+  }
+
+  // Allow explicitly configured Linux WebKitGTK WebDriver environments when a working display/EGL is present.
+  const explicitWebKitDriver = process.env.WEBKIT_WEBDRIVER_PATH || '';
+  if (explicitWebKitDriver && await isExecutable(explicitWebKitDriver)) {
+    const miniBrowserPath = process.env.WEBKIT_MINIBROWSER_PATH || '';
+    return {
+      kind: 'webkitgtk',
+      driverPath: explicitWebKitDriver,
+      browserBinary: (miniBrowserPath && await isExecutable(miniBrowserPath)) ? miniBrowserPath : null,
+    };
+  }
+  return null;
+}
+
+async function runPlaywrightBrowserTest({ browserType, executablePath, url, engineLabel, timeoutMs = 60_000 }) {
+  const launchedBrowser = await browserType.launch({
+    headless: true,
+    ...(executablePath ? { executablePath } : {}),
+  });
+  const exceptions = [];
+  try {
+    const context = await launchedBrowser.newContext();
+    const page = await context.newPage();
+    page.on('pageerror', (error) => {
+      exceptions.push(error instanceof Error ? error.stack ?? error.message : String(error));
+    });
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+    const deadline = Date.now() + timeoutMs;
+    let lastState = null;
+    while (Date.now() < deadline) {
+      const state = await page.evaluate(() => {
+        const element = document.querySelector('#test-result');
+        return element ? { status: element.dataset.status, text: element.textContent } : null;
+      });
+      lastState = state;
+      if (state?.status === 'passed') return state.text;
+      if (state?.status === 'failed') {
+        throw new Error(`${engineLabel} portfolio restore test failed:\n${state.text}`);
+      }
+      if (exceptions.length) {
+        throw new Error(`${engineLabel} uncaught browser exception:\n${exceptions.join('\n')}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error(`${engineLabel} portfolio restore test timed out. Last browser state: ${JSON.stringify(lastState)}`);
+  } finally {
+    await launchedBrowser.close();
+  }
+}
+
+async function webDriverRequest(baseUrl, method, endpoint, body) {
+  const response = await fetch(`${baseUrl}${endpoint}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload?.value?.error) {
+    const detail = payload?.value?.message || payload?.value?.error || `HTTP ${response.status}`;
+    throw new Error(`WebDriver ${method} ${endpoint} failed: ${detail}`);
+  }
+  return payload.value;
+}
+
+async function waitForWebDriverStatus(baseUrl, driverProcess, engineLabel, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (driverProcess.exitCode !== null) {
+      throw new Error(`${engineLabel} WebDriver exited before accepting connections (code ${driverProcess.exitCode}).`);
+    }
+    try {
+      const response = await fetch(`${baseUrl}/status`);
+      if (response.ok) return;
+    } catch {
+      // Wait for WebDriver to finish binding its port.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error(`${engineLabel} WebDriver did not become ready within ${timeoutMs}ms.`);
+}
+
+async function runWebDriverBrowserTest({ driverPath, driverArgs, capabilities, url, engineLabel, timeoutMs = 60_000 }) {
+  const driverPort = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${driverPort}`;
+  const args = driverArgs(driverPort);
+  const driver = spawn(driverPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let driverOutput = '';
+  driver.stdout?.setEncoding('utf8').on('data', (chunk) => { driverOutput += chunk; });
+  driver.stderr?.setEncoding('utf8').on('data', (chunk) => { driverOutput += chunk; });
+  let sessionId = null;
+
+  try {
+    await waitForWebDriverStatus(baseUrl, driver, engineLabel);
+    const session = await webDriverRequest(baseUrl, 'POST', '/session', { capabilities });
+    sessionId = session?.sessionId;
+    if (!sessionId) {
+      throw new Error(`${engineLabel} WebDriver did not return a session ID.`);
+    }
+
+    await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/url`, { url });
+    const deadline = Date.now() + timeoutMs;
+    let lastState = null;
+    while (Date.now() < deadline) {
+      if (driver.exitCode !== null) {
+        throw new Error(`${engineLabel} WebDriver exited during the test (code ${driver.exitCode}).`);
+      }
+      const state = await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/execute/sync`, {
+        script: `
+          const element = document.querySelector('#test-result');
+          return element ? { status: element.dataset.status, text: element.textContent } : null;
+        `,
+        args: [],
+      });
+      lastState = state;
+      if (state?.status === 'passed') return state.text;
+      if (state?.status === 'failed') {
+        throw new Error(`${engineLabel} portfolio restore test failed:\n${state.text}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error(`${engineLabel} portfolio restore test timed out. Last browser state: ${JSON.stringify(lastState)}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (driverOutput.trim()) {
+      throw new Error(`${message}\n${engineLabel} WebDriver output:\n${driverOutput.trim()}`);
+    }
+    throw error;
+  } finally {
+    if (sessionId) {
+      await fetch(`${baseUrl}/session/${sessionId}`, { method: 'DELETE' }).catch(() => undefined);
+    }
+    await stopProcess(driver);
+  }
+}
+
+async function runPortfolioRestoreAcrossEngines({ storageUrl, debugPort, chromiumBrowser }) {
+  const requestedEngines = parseRestoreEngineList(process.env.PROPERTY_RESTORE_ENGINES, ['chromium', 'firefox', 'safari']);
+  const requireRaw = process.env.PROPERTY_RESTORE_REQUIRE_ENGINES?.trim().toLowerCase();
+  const requiredEngines = new Set(
+    requireRaw === 'all'
+      ? requestedEngines
+      : parseRestoreEngineList(process.env.PROPERTY_RESTORE_REQUIRE_ENGINES, ['chromium']),
+  );
+
+  const outputs = [];
+  for (const engine of requestedEngines) {
+    if (engine === 'chromium') {
+      if (!chromiumBrowser) {
+        throw new Error('Chromium was requested for portfolio restore checks but was not started.');
+      }
+      const url = `${storageUrl}?mode=portfolio-restore&expectedEngine=chromium`;
+      const result = await runBrowserTest(debugPort, url, chromiumBrowser);
+      outputs.push(result);
+      continue;
+    }
+
+    if (engine === 'firefox') {
+      const detected = await detectFirefoxEngine();
+      if (!detected) {
+        const reason = 'Skipped Firefox portfolio restore check: neither Playwright Firefox nor geckodriver+firefox is available in this environment.';
+        if (requiredEngines.has('firefox')) throw new Error(reason.replace(/^Skipped/, 'Required'));
+        outputs.push(reason);
+        continue;
+      }
+      const url = `${storageUrl}?mode=portfolio-restore&expectedEngine=firefox`;
+      const result = detected.kind === 'playwright'
+        ? await runPlaywrightBrowserTest({
+          browserType: detected.browserType,
+          executablePath: detected.executablePath,
+          url,
+          engineLabel: 'Firefox',
+        })
+        : await runWebDriverBrowserTest({
+          driverPath: detected.driverPath,
+          driverArgs: (driverPort) => ['--port', String(driverPort)],
+          capabilities: {
+            alwaysMatch: {
+              browserName: 'firefox',
+              'moz:firefoxOptions': {
+                binary: detected.browserBinary,
+                args: ['-headless'],
+              },
+            },
+          },
+          url,
+          engineLabel: 'Firefox',
+        });
+      outputs.push(result);
+      continue;
+    }
+
+    if (engine === 'safari') {
+      const detected = await detectSafariEngine();
+      if (!detected) {
+        const reason = 'Skipped Safari/WebKit portfolio restore check: neither macOS safaridriver nor Playwright WebKit is available in this environment.';
+        if (requiredEngines.has('safari')) throw new Error(reason.replace(/^Skipped/, 'Required'));
+        outputs.push(reason);
+        continue;
+      }
+      const url = `${storageUrl}?mode=portfolio-restore&expectedEngine=webkit`;
+      const result = detected.kind === 'playwright'
+        ? await runPlaywrightBrowserTest({
+          browserType: detected.browserType,
+          executablePath: detected.executablePath,
+          url,
+          engineLabel: 'Safari/WebKit',
+        })
+        : detected.kind === 'safaridriver'
+          ? await runWebDriverBrowserTest({
+            driverPath: detected.driverPath,
+            driverArgs: (driverPort) => ['-p', String(driverPort)],
+            capabilities: { alwaysMatch: { browserName: 'safari' } },
+            url,
+            engineLabel: 'Safari',
+          })
+          : await runWebDriverBrowserTest({
+            driverPath: detected.driverPath,
+            driverArgs: (driverPort) => ['-p', String(driverPort)],
+            capabilities: {
+              alwaysMatch: {
+                browserName: 'MiniBrowser',
+                'webkitgtk:browserOptions': {
+                  ...(detected.browserBinary ? { binary: detected.browserBinary } : {}),
+                  args: ['--automation'],
+                },
+              },
+            },
+            url,
+            engineLabel: 'WebKitGTK',
+          });
+      outputs.push(result);
+    }
+  }
+  return outputs.join('\n');
+}
+
+async function runCrossTabProjectUpdateProtocol({
+  evaluateTab1,
+  evaluateTab2,
+  engineLabel,
+  disableBroadcastChannel,
+  checkProcessAlive = () => {},
+}) {
+  const transportLabel = disableBroadcastChannel ? 'storage-event fallback' : 'native cross-tab notifications';
+  const waitUntil = async (fn, description, timeoutMs = 20_000) => {
+    const deadline = Date.now() + timeoutMs;
+    let lastValue;
+    while (Date.now() < deadline) {
+      checkProcessAlive();
+      lastValue = await fn();
+      if (lastValue) return lastValue;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`${engineLabel} (${transportLabel}) timed out waiting for ${description}. Last state: ${JSON.stringify(lastValue)}`);
+  };
+
+  const tab1Initial = await waitUntil(async () => {
+    const state = await evaluateTab1(`(() => {
+      const el = document.querySelector('#test-result');
+      const api = window.__crossTabProjectUpdateTest;
+      return {
+        status: el?.dataset.status ?? null,
+        text: el?.textContent ?? '',
+        projectId: api?.projectId ?? null,
+        loadNonce: api?.loadNonce ?? null,
+        broadcastChannelDisabled: api?.broadcastChannelDisabled ?? null,
+      };
+    })()`);
+    if (state?.status === 'failed') {
+      throw new Error(`${engineLabel} (${transportLabel}) Tab 1 failed during setup:\n${state.text}`);
+    }
+    return state?.status === 'ready' && state.projectId ? state : null;
+  }, 'Tab 1 saved-project list to initialize');
+
+  if (disableBroadcastChannel && !tab1Initial.broadcastChannelDisabled) {
+    throw new Error(`${engineLabel} (${transportLabel}) did not disable BroadcastChannel in Tab 1.`);
+  }
+
+  await waitUntil(async () => {
+    const ready = await evaluateTab2(`(() => ({
+      ready: typeof window.__crossTabWriter?.openProjectList === 'function',
+      broadcastChannelDisabled: window.__crossTabWriter?.broadcastChannelDisabled ?? null,
+    }))()`);
+    return ready?.ready ? ready : null;
+  }, 'Tab 2 writer harness to load');
+
+  await evaluateTab2('window.__crossTabWriter.openProjectList()', true);
+  await waitUntil(async () => {
+    const row = await evaluateTab2(`window.__crossTabWriter.readProjectRow(${JSON.stringify(tab1Initial.projectId)})`);
+    return row
+      && row.text.includes('Grachtenpand Oorspronkelijk')
+      && row.text.includes('Herengracht 10')
+      && row.photoHealth === 'Geen ontbrekende foto’s'
+      ? row
+      : null;
+  }, 'Tab 2 saved-project list to display the initial project and healthy photo status');
+
+  const updatedName = disableBroadcastChannel
+    ? 'Grachtenpand Fallback Bijgewerkt'
+    : 'Grachtenpand Cross-Tab Bijgewerkt';
+  const updatedAddress = disableBroadcastChannel
+    ? 'Prinsengracht 88'
+    : 'Keizersgracht 42';
+
+  await evaluateTab2(
+    `window.__crossTabWriter.editProjectDetails(${JSON.stringify({
+      id: tab1Initial.projectId,
+      projectName: updatedName,
+      address: updatedAddress,
+    })})`,
+    true,
+  );
+
+  await waitUntil(async () => {
+    const row = await evaluateTab1('window.__crossTabProjectUpdateTest.readProjectRow()');
+    return row
+      && row.text.includes(updatedName)
+      && row.text.includes(updatedAddress)
+      ? row
+      : null;
+  }, 'Tab 1 open saved-project list to update name and address without reload');
+
+  const nonceAfter = await evaluateTab1('window.__crossTabProjectUpdateTest.loadNonce');
+  if (nonceAfter !== tab1Initial.loadNonce) {
+    throw new Error(`${engineLabel} (${transportLabel}) reloaded Tab 1 during the cross-tab update.`);
+  }
+
+  const writerRowAfter = await evaluateTab2(`window.__crossTabWriter.readProjectRow(${JSON.stringify(tab1Initial.projectId)})`);
+  const summary = await evaluateTab1(
+    `window.__crossTabProjectUpdateTest.verifyUpdatedProject(${JSON.stringify({
+      expectedName: updatedName,
+      expectedAddress: updatedAddress,
+      expectedWriterPhotoHealth: writerRowAfter?.photoHealth ?? '',
+    })})`,
+    true,
+  );
+  return summary;
+}
+
+async function runChromiumCrossTabProjectUpdate({ debugPort, browser, tab1Url, tab2Url, disableBroadcastChannel }) {
+  await getPageTarget(debugPort, browser);
+  const versionResponse = await fetch(`http://127.0.0.1:${debugPort}/json/version`);
+  if (!versionResponse.ok) throw new Error('Could not connect to the Chromium browser debugging endpoint.');
+  const { webSocketDebuggerUrl } = await versionResponse.json();
+  const browserDevTools = await connectDevTools(webSocketDebuggerUrl);
+  const pages = [];
+
+  const evaluateOn = async (devTools, expression, awaitPromise = false) => {
+    const response = await devTools.send('Runtime.evaluate', {
+      expression,
+      awaitPromise,
+      returnByValue: true,
+    });
+    if (response.exceptionDetails) {
+      throw new Error(response.result?.exceptionDetails?.exception?.description ?? response.exceptionDetails.text);
+    }
+    return response.result?.value;
+  };
+
+  try {
+    const tab1 = await openBrowserPage(debugPort, browser, browserDevTools, tab1Url);
+    pages.push(tab1);
+    const tab2 = await openBrowserPage(debugPort, browser, browserDevTools, tab2Url);
+    pages.push(tab2);
+
+    return await runCrossTabProjectUpdateProtocol({
+      evaluateTab1: (expr, awaitPromise = false) => evaluateOn(tab1.devTools, expr, awaitPromise),
+      evaluateTab2: (expr, awaitPromise = false) => evaluateOn(tab2.devTools, expr, awaitPromise),
+      engineLabel: 'Chromium',
+      disableBroadcastChannel,
+      checkProcessAlive: () => {
+        if (browser.exitCode !== null) {
+          throw new Error(`Chromium exited unexpectedly during cross-tab project update test (code ${browser.exitCode}).`);
+        }
+      },
+    });
+  } finally {
+    for (const page of pages) {
+      page.devTools.close();
+      await browserDevTools.send('Target.closeTarget', { targetId: page.targetId }).catch(() => undefined);
+    }
+    browserDevTools.close();
+  }
+}
+
+async function runPlaywrightCrossTabProjectUpdate({
+  browserType,
+  executablePath,
+  tab1Url,
+  tab2Url,
+  engineLabel,
+  disableBroadcastChannel,
+  timeoutMs = 60_000,
+}) {
+  const launchedBrowser = await browserType.launch({
+    headless: true,
+    ...(executablePath ? { executablePath } : {}),
+  });
+  const exceptions = [];
+  try {
+    const context = await launchedBrowser.newContext();
+    const page1 = await context.newPage();
+    page1.on('pageerror', (error) => {
+      exceptions.push(`Tab 1: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+    });
+    await page1.goto(tab1Url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+
+    const page2 = await context.newPage();
+    page2.on('pageerror', (error) => {
+      exceptions.push(`Tab 2: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+    });
+    await page2.goto(tab2Url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+
+    const evalPage = async (page, expression, awaitPromise = false) => {
+      if (exceptions.length) {
+        throw new Error(`${engineLabel} uncaught browser exception:\n${exceptions.join('\n')}`);
+      }
+      return page.evaluate(
+        ({ expr, isAsync }) => (isAsync ? Promise.resolve(eval(expr)) : eval(expr)),
+        { expr: expression, isAsync: awaitPromise },
+      );
+    };
+
+    return await runCrossTabProjectUpdateProtocol({
+      evaluateTab1: (expr, awaitPromise = false) => evalPage(page1, expr, awaitPromise),
+      evaluateTab2: (expr, awaitPromise = false) => evalPage(page2, expr, awaitPromise),
+      engineLabel,
+      disableBroadcastChannel,
+      checkProcessAlive: () => {
+        if (exceptions.length) {
+          throw new Error(`${engineLabel} uncaught browser exception:\n${exceptions.join('\n')}`);
+        }
+      },
+    });
+  } finally {
+    await launchedBrowser.close();
+  }
+}
+
+async function runWebDriverCrossTabProjectUpdate({
+  driverPath,
+  driverArgs,
+  capabilities,
+  tab1Url,
+  tab2Url,
+  engineLabel,
+  disableBroadcastChannel,
+}) {
+  const driverPort = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${driverPort}`;
+  const driver = spawn(driverPath, driverArgs(driverPort), { stdio: ['ignore', 'pipe', 'pipe'] });
+  let driverOutput = '';
+  driver.stdout?.setEncoding('utf8').on('data', (chunk) => { driverOutput += chunk; });
+  driver.stderr?.setEncoding('utf8').on('data', (chunk) => { driverOutput += chunk; });
+  let sessionId = null;
+
+  try {
+    await waitForWebDriverStatus(baseUrl, driver, engineLabel);
+    const session = await webDriverRequest(baseUrl, 'POST', '/session', { capabilities });
+    sessionId = session?.sessionId;
+    if (!sessionId) throw new Error(`${engineLabel} WebDriver did not return a session ID.`);
+
+    await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/url`, { url: tab1Url });
+    const tab1Handle = await webDriverRequest(baseUrl, 'GET', `/session/${sessionId}/window`);
+    const createdTab = await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/window/new`, { type: 'tab' });
+    const tab2Handle = createdTab?.handle;
+    if (!tab2Handle) throw new Error(`${engineLabel} WebDriver did not return a handle for the second tab.`);
+    await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/window`, { handle: tab2Handle });
+    await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/url`, { url: tab2Url });
+
+    let activeHandle = tab2Handle;
+    const evaluateInHandle = async (handle, expression, awaitPromise = false) => {
+      if (activeHandle !== handle) {
+        await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/window`, { handle });
+        activeHandle = handle;
+      }
+      if (!awaitPromise) {
+        return webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/execute/sync`, {
+          script: `return (${expression});`,
+          args: [],
+        });
+      }
+      const outcome = await webDriverRequest(baseUrl, 'POST', `/session/${sessionId}/execute/async`, {
+        script: `
+          const done = arguments[arguments.length - 1];
+          Promise.resolve().then(() => (${expression}))
+            .then((value) => done({ ok: true, value }))
+            .catch((error) => done({ ok: false, error: error instanceof Error ? (error.stack || error.message) : String(error) }));
+        `,
+        args: [],
+      });
+      if (!outcome?.ok) {
+        throw new Error(outcome?.error || `${engineLabel} async WebDriver evaluation failed.`);
+      }
+      return outcome.value;
+    };
+
+    return await runCrossTabProjectUpdateProtocol({
+      evaluateTab1: (expr, awaitPromise = false) => evaluateInHandle(tab1Handle, expr, awaitPromise),
+      evaluateTab2: (expr, awaitPromise = false) => evaluateInHandle(tab2Handle, expr, awaitPromise),
+      engineLabel,
+      disableBroadcastChannel,
+      checkProcessAlive: () => {
+        if (driver.exitCode !== null) {
+          throw new Error(`${engineLabel} WebDriver exited during cross-tab project update test (code ${driver.exitCode}).`);
+        }
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (driverOutput.trim()) {
+      throw new Error(`${message}\n${engineLabel} WebDriver output:\n${driverOutput.trim()}`);
+    }
+    throw error;
+  } finally {
+    if (sessionId) {
+      await fetch(`${baseUrl}/session/${sessionId}`, { method: 'DELETE' }).catch(() => undefined);
+    }
+    await stopProcess(driver);
+  }
+}
+
+async function runCrossTabProjectUpdateAcrossEngines({ storageUrl, writerUrl, debugPort, chromiumBrowser }) {
+  const requestedEngines = parseRestoreEngineList(
+    process.env.PROPERTY_CROSS_TAB_ENGINES ?? process.env.PROPERTY_RESTORE_ENGINES,
+    ['chromium', 'firefox', 'safari'],
+  );
+  const requireRaw = (process.env.PROPERTY_CROSS_TAB_REQUIRE_ENGINES ?? process.env.PROPERTY_RESTORE_REQUIRE_ENGINES)?.trim().toLowerCase();
+  const requiredEngines = new Set(
+    requireRaw === 'all'
+      ? requestedEngines
+      : parseRestoreEngineList(
+        process.env.PROPERTY_CROSS_TAB_REQUIRE_ENGINES ?? process.env.PROPERTY_RESTORE_REQUIRE_ENGINES,
+        ['chromium'],
+      ),
+  );
+
+  const outputs = [];
+  for (const engine of requestedEngines) {
+    if (engine === 'chromium') {
+      if (!chromiumBrowser) {
+        throw new Error('Chromium was requested for cross-tab project update checks but was not started.');
+      }
+      for (const disableBroadcastChannel of [false, true]) {
+        const suffix = disableBroadcastChannel ? '&disableBroadcastChannel=1' : '';
+        const writerSuffix = disableBroadcastChannel ? '?disableBroadcastChannel=1' : '';
+        outputs.push(await runChromiumCrossTabProjectUpdate({
+          debugPort,
+          browser: chromiumBrowser,
+          tab1Url: `${storageUrl}?mode=cross-tab-project-update&expectedEngine=chromium${suffix}`,
+          tab2Url: `${writerUrl}${writerSuffix}`,
+          disableBroadcastChannel,
+        }));
+      }
+      continue;
+    }
+
+    if (engine === 'firefox') {
+      const detected = await detectFirefoxEngine();
+      if (!detected) {
+        const reason = 'Skipped Firefox cross-tab project update check: neither Playwright Firefox nor geckodriver+firefox is available in this environment.';
+        if (requiredEngines.has('firefox')) throw new Error(reason.replace(/^Skipped/, 'Required'));
+        outputs.push(reason);
+        continue;
+      }
+      for (const disableBroadcastChannel of [false, true]) {
+        const suffix = disableBroadcastChannel ? '&disableBroadcastChannel=1' : '';
+        const writerSuffix = disableBroadcastChannel ? '?disableBroadcastChannel=1' : '';
+        const tab1Url = `${storageUrl}?mode=cross-tab-project-update&expectedEngine=firefox${suffix}`;
+        const tab2Url = `${writerUrl}${writerSuffix}`;
+        outputs.push(detected.kind === 'playwright'
+          ? await runPlaywrightCrossTabProjectUpdate({
+            browserType: detected.browserType,
+            executablePath: detected.executablePath,
+            tab1Url,
+            tab2Url,
+            engineLabel: 'Firefox',
+            disableBroadcastChannel,
+          })
+          : await runWebDriverCrossTabProjectUpdate({
+            driverPath: detected.driverPath,
+            driverArgs: (driverPort) => ['--port', String(driverPort)],
+            capabilities: {
+              alwaysMatch: {
+                browserName: 'firefox',
+                'moz:firefoxOptions': {
+                  binary: detected.browserBinary,
+                  args: ['-headless'],
+                },
+              },
+            },
+            tab1Url,
+            tab2Url,
+            engineLabel: 'Firefox',
+            disableBroadcastChannel,
+          }));
+      }
+      continue;
+    }
+
+    if (engine === 'safari') {
+      const detected = await detectSafariEngine();
+      if (!detected) {
+        const reason = 'Skipped Safari/WebKit cross-tab project update check: neither macOS safaridriver nor Playwright WebKit is available in this environment.';
+        if (requiredEngines.has('safari')) throw new Error(reason.replace(/^Skipped/, 'Required'));
+        outputs.push(reason);
+        continue;
+      }
+      for (const disableBroadcastChannel of [false, true]) {
+        const suffix = disableBroadcastChannel ? '&disableBroadcastChannel=1' : '';
+        const writerSuffix = disableBroadcastChannel ? '?disableBroadcastChannel=1' : '';
+        const tab1Url = `${storageUrl}?mode=cross-tab-project-update&expectedEngine=webkit${suffix}`;
+        const tab2Url = `${writerUrl}${writerSuffix}`;
+        outputs.push(detected.kind === 'playwright'
+          ? await runPlaywrightCrossTabProjectUpdate({
+            browserType: detected.browserType,
+            executablePath: detected.executablePath,
+            tab1Url,
+            tab2Url,
+            engineLabel: 'Safari/WebKit',
+            disableBroadcastChannel,
+          })
+          : detected.kind === 'safaridriver'
+            ? await runWebDriverCrossTabProjectUpdate({
+              driverPath: detected.driverPath,
+              driverArgs: (driverPort) => ['-p', String(driverPort)],
+              capabilities: { alwaysMatch: { browserName: 'safari' } },
+              tab1Url,
+              tab2Url,
+              engineLabel: 'Safari',
+              disableBroadcastChannel,
+            })
+            : await runWebDriverCrossTabProjectUpdate({
+              driverPath: detected.driverPath,
+              driverArgs: (driverPort) => ['-p', String(driverPort)],
+              capabilities: {
+                alwaysMatch: {
+                  browserName: 'MiniBrowser',
+                  'webkitgtk:browserOptions': {
+                    ...(detected.browserBinary ? { binary: detected.browserBinary } : {}),
+                    args: ['--automation'],
+                  },
+                },
+              },
+              tab1Url,
+              tab2Url,
+              engineLabel: 'WebKitGTK',
+              disableBroadcastChannel,
+            }));
+      }
+    }
+  }
+  return outputs.join('\n');
+}
+
 const chromiumPath = process.env.CHROMIUM_PATH || process.env.CHROME_BIN || '/repl/tools/bin/chromium';
 const port = await getFreePort();
 const debugPort = await getFreePort();
 const storageUrl = `http://127.0.0.1:${port}/tests/property-transformer-storage.html`;
+const crossTabWriterUrl = `http://127.0.0.1:${port}/tests/property-transformer-cross-tab-writer.html`;
 const accountIsolationUrl = `http://127.0.0.1:${port}/tests/property-transformer-account-isolation.html`;
 const accountIsolationCrossTabUrl = `http://127.0.0.1:${port}/tests/property-transformer-account-isolation.html`;
 const recoveryUrl = `http://127.0.0.1:${port}/tests/property-transformer-recovery.html`;
@@ -2697,24 +3591,49 @@ let browser;
 
 try {
   await waitForServer(server, storageUrl);
-  browser = spawn(chromiumPath, [
-    '--headless',
-    '--no-sandbox',
-    '--disable-dev-shm-usage',
-    '--disable-gpu',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-background-networking',
-    '--disable-extensions',
-    '--disable-popup-blocking',
-    '--remote-allow-origins=*',
-    `--remote-debugging-port=${debugPort}`,
-    `--user-data-dir=${userDataDir}`,
-    'about:blank',
-  ], { stdio: 'ignore' });
-  const timeout = setTimeout(() => browser.kill('SIGKILL'), 180_000);
+  const requestedRestoreEngines = parseRestoreEngineList(process.env.PROPERTY_RESTORE_ENGINES, ['chromium', 'firefox', 'safari']);
+  const requestedCrossTabEngines = parseRestoreEngineList(
+    process.env.PROPERTY_CROSS_TAB_ENGINES ?? process.env.PROPERTY_RESTORE_ENGINES,
+    ['chromium', 'firefox', 'safari'],
+  );
+  const needsChromium = (process.env.PROPERTY_PORTFOLIO_RESTORE_ONLY !== '1' && process.env.PROPERTY_CROSS_TAB_UPDATE_ONLY !== '1')
+    || (process.env.PROPERTY_PORTFOLIO_RESTORE_ONLY === '1' && requestedRestoreEngines.includes('chromium'))
+    || (process.env.PROPERTY_CROSS_TAB_UPDATE_ONLY === '1' && requestedCrossTabEngines.includes('chromium'));
+  if (needsChromium) {
+    browser = spawn(chromiumPath, [
+      '--headless',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--disable-extensions',
+      '--disable-popup-blocking',
+      '--remote-allow-origins=*',
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${userDataDir}`,
+      'about:blank',
+    ], { stdio: 'ignore' });
+  }
+  const timeout = browser ? setTimeout(() => browser.kill('SIGKILL'), 180_000) : null;
   try {
-    if (process.env.PROPERTY_DUPLICATE_IMPORT_ONLY === '1') {
+    if (process.env.PROPERTY_PORTFOLIO_RESTORE_ONLY === '1') {
+      const restoreResult = await runPortfolioRestoreAcrossEngines({
+        storageUrl,
+        debugPort,
+        chromiumBrowser: browser,
+      });
+      console.log(restoreResult);
+    } else if (process.env.PROPERTY_CROSS_TAB_UPDATE_ONLY === '1') {
+      const crossTabUpdateResult = await runCrossTabProjectUpdateAcrossEngines({
+        storageUrl,
+        writerUrl: crossTabWriterUrl,
+        debugPort,
+        chromiumBrowser: browser,
+      });
+      console.log(crossTabUpdateResult);
+    } else if (process.env.PROPERTY_DUPLICATE_IMPORT_ONLY === '1') {
       const duplicateImportResult = await runBrowserTest(debugPort, duplicateImportUrl, browser);
       console.log(duplicateImportResult);
     } else if (process.env.PROPERTY_RECOVERY_ONLY === '1') {
@@ -2730,8 +3649,19 @@ try {
       console.log(sortSyncResult);
     } else {
       const storageResult = await runBrowserTest(debugPort, storageUrl, browser);
+      const restoreEnginesResult = await runPortfolioRestoreAcrossEngines({
+        storageUrl,
+        debugPort,
+        chromiumBrowser: browser,
+      });
+      const crossTabUpdateEnginesResult = await runCrossTabProjectUpdateAcrossEngines({
+        storageUrl,
+        writerUrl: crossTabWriterUrl,
+        debugPort,
+        chromiumBrowser: browser,
+      });
       if (process.env.PROPERTY_STORAGE_ONLY === '1') {
-        console.log(storageResult);
+        console.log(`${storageResult}\n${restoreEnginesResult}\n${crossTabUpdateEnginesResult}`);
       } else {
         const accountIsolationResult = await runBrowserTest(debugPort, accountIsolationUrl, browser);
         const crossTabAccountIsolationResult = await runAccountIsolationCrossTabTest(debugPort, accountIsolationCrossTabUrl, browser);
@@ -2740,12 +3670,12 @@ try {
         const duplicateImportResult = await runBrowserTest(debugPort, duplicateImportUrl, browser);
         const searchResult = await runBrowserTest(debugPort, searchUrl, browser);
         const sortSyncResult = await runSortOrderCrossTabTest(debugPort, sortSyncUrl, browser);
-        console.log(`${storageResult}\n${accountIsolationResult}\n${crossTabAccountIsolationResult}\n${recoveryResult}\n${exifOrientationResult}\n${duplicateImportResult}\n${searchResult}\n${sortSyncResult}`);
+        console.log(`${storageResult}\n${restoreEnginesResult}\n${crossTabUpdateEnginesResult}\n${accountIsolationResult}\n${crossTabAccountIsolationResult}\n${recoveryResult}\n${exifOrientationResult}\n${duplicateImportResult}\n${searchResult}\n${sortSyncResult}`);
       }
     }
   } finally {
-    clearTimeout(timeout);
-    await stopProcess(browser);
+    if (timeout) clearTimeout(timeout);
+    if (browser) await stopProcess(browser);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

@@ -93,8 +93,12 @@ test("property dossier CRUD and Energy Brain use real PostgreSQL and preserve ac
       assert.equal(report.profitability.gross_yield_percent, 4.35);
       assert.equal(report.profitability.classification, "Gemiddeld");
       assert.match(report.profitability.note, /niet de BAR op totale investering/);
+      assert.equal(report.investment_policy.status, "HERBEOORDELING NODIG");
+      assert.equal(report.investment_policy.eligible, false);
+      assert.equal(report.investment_policy.gross_bar_percent, null);
+      assert.match(report.investment_policy.reasons.join(" "), /herbeoordeling nodig/);
       assert.equal(report.recommendation, "Optimalisatie aanbevolen");
-      assert.match(report.disclaimer, /afzonderlijke RealEstateX-investeringstoets/);
+      assert.match(report.disclaimer, /afzonderlijke RealEstateX-beleidstoets/);
     });
     await t.test("PDF endpoint downloads a private, valid report containing all seven sections", async () => {
       const response = await call(`/properties/${property.propertyId}/report/pdf`);
@@ -110,6 +114,8 @@ test("property dossier CRUD and Energy Brain use real PostgreSQL and preserve ac
         "3. Energy Brain-analyse", "4. Aanbevolen maatregel",
         "5. Geschatte jaarlijkse besparing", "6. Indicatieve terugverdientijd",
         "7. Eindconclusie", "Teststraat 1",
+        "Afzonderlijke RealEstateX-beleidstoets", "HERBEOORDELING NODIG",
+        "7,5%", "Bruto BAR = jaarhuur",
       ]) assert.ok(pdf.includes(section), `PDF missing section or property text: ${section}`);
     });
     await t.test("all operations reject anonymous users and other owners", async () => {

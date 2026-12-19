@@ -101,7 +101,7 @@ async function readPreservedState() {
   };
 }
 
-async function runCleanup(expectedRows) {
+async function runCleanup(expectedRows, approvalReference = "TEST-77") {
   const cleanupScript = path.join(
     root,
     "scripts/src/legacy-session-cleanup.ts",
@@ -117,7 +117,7 @@ async function runCleanup(expectedRows) {
     "--expected-rows",
     String(expectedRows),
     "--approval-reference",
-    "TEST-77",
+    approvalReference,
     "--confirm",
     `development/${databaseName}`,
   ];
@@ -141,7 +141,25 @@ async function runCleanup(expectedRows) {
   }
 }
 
-function startCleanup(expectedRows, applicationName) {
+async function cleanupAttempt(approvalReference) {
+  const attempts = await rows(
+    `SELECT target_environment, target_database, approval_reference,
+            reviewed_count, observed_count, outcome, attempted_at
+     FROM public.session_cleanup_attempts
+     WHERE approval_reference = $1
+     ORDER BY attempted_at DESC, attempt_id DESC
+     LIMIT 1`,
+    [approvalReference],
+  );
+  assert.equal(
+    attempts.length,
+    1,
+    `expected one durable cleanup attempt for ${approvalReference}`,
+  );
+  return attempts[0];
+}
+
+function startCleanup(expectedRows, applicationName, lockTimeoutMs) {
   const cleanupScript = path.join(
     root,
     "scripts/src/legacy-session-cleanup.ts",
@@ -175,6 +193,13 @@ function startCleanup(expectedRows, applicationName) {
           ...process.env,
           DATABASE_URL: databaseUrl.toString(),
           REALESTATEX_DEPLOYMENT_ENV: "development",
+          ...(lockTimeoutMs === undefined
+            ? {}
+            : {
+                REALESTATEX_SESSION_CLEANUP_LOCK_TIMEOUT_MS: String(
+                  lockTimeoutMs,
+                ),
+              }),
         },
         maxBuffer: 16 * 1024 * 1024,
       },
@@ -334,6 +359,82 @@ test("PostgreSQL cleanup keeps active/grace sessions and customer data, and roll
     await pool.query("DROP TABLE public.session_cleanup_reference_fixture");
   }
 
+  try {
+    await pool.query(
+      `CREATE TABLE public.session_cleanup_owned_reference_fixture (
+         sid varchar PRIMARY KEY
+       )`,
+    );
+    await pool.query(
+      `INSERT INTO public.session_cleanup_owned_reference_fixture (sid)
+       SELECT sid FROM public.sessions`,
+    );
+    await pool.query(
+      `ALTER TABLE public.sessions
+       ADD CONSTRAINT sessions_cleanup_owned_reference_fk
+       FOREIGN KEY (sid)
+       REFERENCES public.session_cleanup_owned_reference_fixture (sid)`,
+    );
+
+    const sessionsOwnedForeignKeys = await foreignKeyDefinitions();
+    assert.ok(
+      sessionsOwnedForeignKeys.some(
+        (foreignKey) =>
+          foreignKey.source_table === "sessions" &&
+          foreignKey.target_table === "session_cleanup_owned_reference_fixture",
+      ),
+      "the PostgreSQL catalog should report a foreign key owned by sessions",
+    );
+    assert.deepEqual(
+      (await tableSchema("sessions")).columns,
+      baseline.sessionSchema.columns,
+      "adding a session foreign key must not change the expected session columns",
+    );
+
+    const blockedByOwnedForeignKey = await runCleanup(2);
+    assert.notEqual(
+      blockedByOwnedForeignKey.exitCode,
+      0,
+      blockedByOwnedForeignKey.output,
+    );
+    assert.match(
+      blockedByOwnedForeignKey.output,
+      /foreign keys: 1; user triggers: 0/u,
+    );
+    assert.match(blockedByOwnedForeignKey.output, /No rows were deleted/u);
+    assert.deepEqual(
+      await rows(
+        "SELECT to_jsonb(session_row) AS row FROM public.sessions AS session_row ORDER BY sid",
+      ),
+      initialSessions,
+      "a foreign key owned by sessions must block cleanup without changing any session row",
+    );
+  } finally {
+    await pool.query(
+      `ALTER TABLE public.sessions
+       DROP CONSTRAINT IF EXISTS sessions_cleanup_owned_reference_fk`,
+    );
+    await pool.query(
+      "DROP TABLE IF EXISTS public.session_cleanup_owned_reference_fixture",
+    );
+  }
+  assert.deepEqual(
+    await rows(
+      "SELECT to_jsonb(session_row) AS row FROM public.sessions AS session_row ORDER BY sid",
+    ),
+    initialSessions,
+    "removing the owned-foreign-key fixture must leave every session row unchanged",
+  );
+  assert.equal(
+    (
+      await rows(
+        "SELECT to_regclass('public.session_cleanup_owned_reference_fixture') AS fixture",
+      )
+    )[0].fixture,
+    null,
+    "the owned-foreign-key fixture table must be removed",
+  );
+
   await pool.query(
     `CREATE FUNCTION public.session_cleanup_test_trigger()
      RETURNS trigger
@@ -372,11 +473,36 @@ test("PostgreSQL cleanup keeps active/grace sessions and customer data, and roll
 
   assert.deepEqual(await readPreservedState(), baseline);
 
-  const stalePreview = await runCleanup(1);
+  const stalePreview = await runCleanup(1, "TEST-STALE");
   assert.notEqual(stalePreview.exitCode, 0, stalePreview.output);
   assert.match(
     stalePreview.output,
     /Preview changed: expected 1 eligible row\(s\), found 2/u,
+  );
+  const staleAttempt = await cleanupAttempt("TEST-STALE");
+  assert.deepEqual(
+    {
+      target_environment: staleAttempt.target_environment,
+      target_database: staleAttempt.target_database,
+      approval_reference: staleAttempt.approval_reference,
+      reviewed_count: staleAttempt.reviewed_count,
+      observed_count: staleAttempt.observed_count,
+      outcome: staleAttempt.outcome,
+    },
+    {
+      target_environment: "development",
+      target_database: databaseName,
+      approval_reference: "TEST-STALE",
+      reviewed_count: 1,
+      observed_count: 2,
+      outcome: "rejected",
+    },
+  );
+  assert.ok(Number.isFinite(Date.parse(staleAttempt.attempted_at)));
+  assert.doesNotMatch(
+    JSON.stringify(staleAttempt),
+    /active-session|old-token-session|keep-active|refresh_token/u,
+    "operational cleanup records must not contain session IDs or payloads",
   );
   assert.deepEqual(
     await rows(
@@ -386,6 +512,40 @@ test("PostgreSQL cleanup keeps active/grace sessions and customer data, and roll
     "a preview-count mismatch must roll back without deleting any session",
   );
   assert.deepEqual(await readPreservedState(), baseline);
+
+  const lockHolder = await pool.connect();
+  await lockHolder.query("BEGIN");
+  await lockHolder.query(
+    "LOCK TABLE public.sessions IN ACCESS EXCLUSIVE MODE",
+  );
+  const timeoutApplicationName = "legacy-session-cleanup-timeout-test";
+  const timedOutApply = startCleanup(2, timeoutApplicationName, 300);
+  let lockHolderTransactionOpen = true;
+  try {
+    await waitForCleanupLock(timeoutApplicationName);
+    const timeoutResult = await timedOutApply.result;
+    assert.notEqual(timeoutResult.exitCode, 0, timeoutResult.output);
+    assert.match(
+      timeoutResult.output,
+      /Timed out waiting 300 ms for the public\.sessions table lock/u,
+    );
+    assert.match(
+      timeoutResult.output,
+      /transaction was rolled back; no sessions were deleted/u,
+    );
+  } finally {
+    if (lockHolderTransactionOpen) {
+      await lockHolder.query("ROLLBACK");
+    }
+    lockHolder.release();
+  }
+  assert.deepEqual(
+    await rows(
+      "SELECT to_jsonb(session_row) AS row FROM public.sessions AS session_row ORDER BY sid",
+    ),
+    initialSessions,
+    "a timed-out lock wait must leave every session row untouched",
+  );
 
   const concurrentWriter = await pool.connect();
   await concurrentWriter.query("BEGIN");
@@ -433,11 +593,116 @@ test("PostgreSQL cleanup keeps active/grace sessions and customer data, and roll
     concurrentWriter.release();
   }
 
-  const approvedApply = await runCleanup(3);
-  assert.equal(approvedApply.exitCode, 0, approvedApply.output);
-  assert.match(
-    approvedApply.output,
-    /Deleted 3 expired legacy session row\(s\)/u,
+  await pool.query(
+    `CREATE TABLE public.session_cleanup_unrelated_trigger_fixture (
+       fixture_id integer PRIMARY KEY,
+       note text NOT NULL
+     )`,
+  );
+  await pool.query(
+    `INSERT INTO public.session_cleanup_unrelated_trigger_fixture
+       (fixture_id, note)
+     VALUES (1, 'preserve fixture row')`,
+  );
+  await pool.query(
+    `CREATE FUNCTION public.session_cleanup_unrelated_trigger()
+     RETURNS trigger
+     LANGUAGE plpgsql
+     AS $$
+     BEGIN
+       RETURN OLD;
+     END;
+     $$`,
+  );
+  await pool.query(
+    `CREATE TRIGGER session_cleanup_unrelated_trigger
+     BEFORE DELETE ON public.session_cleanup_unrelated_trigger_fixture
+     FOR EACH ROW
+     EXECUTE FUNCTION public.session_cleanup_unrelated_trigger()`,
+  );
+  try {
+    assert.deepEqual(
+      await rows(
+        `SELECT tgname AS name
+         FROM pg_trigger
+         WHERE tgrelid = 'public.session_cleanup_unrelated_trigger_fixture'::regclass
+           AND NOT tgisinternal`,
+      ),
+      [{ name: "session_cleanup_unrelated_trigger" }],
+      "the fixture must have a user-defined trigger on a table unrelated to sessions",
+    );
+
+    const approvedApply = await runCleanup(3, "TEST-SUCCESS");
+    assert.equal(approvedApply.exitCode, 0, approvedApply.output);
+    assert.match(
+      approvedApply.output,
+      /Deleted 3 expired legacy session row\(s\)/u,
+    );
+    const successfulAttempt = await cleanupAttempt("TEST-SUCCESS");
+    assert.deepEqual(
+      {
+        target_environment: successfulAttempt.target_environment,
+        target_database: successfulAttempt.target_database,
+        approval_reference: successfulAttempt.approval_reference,
+        reviewed_count: successfulAttempt.reviewed_count,
+        observed_count: successfulAttempt.observed_count,
+        outcome: successfulAttempt.outcome,
+      },
+      {
+        target_environment: "development",
+        target_database: databaseName,
+        approval_reference: "TEST-SUCCESS",
+        reviewed_count: 3,
+        observed_count: 3,
+        outcome: "succeeded",
+      },
+    );
+    assert.ok(Number.isFinite(Date.parse(successfulAttempt.attempted_at)));
+    assert.doesNotMatch(
+      JSON.stringify(successfulAttempt),
+      /active-session|old-token-session|keep-active|refresh_token/u,
+      "operational cleanup records must not contain session IDs or payloads",
+    );
+
+    assert.deepEqual(
+      await rows(
+        `SELECT fixture_id, note
+         FROM public.session_cleanup_unrelated_trigger_fixture`,
+      ),
+      [{ fixture_id: 1, note: "preserve fixture row" }],
+      "cleanup must not modify the unrelated trigger fixture",
+    );
+  } finally {
+    await pool.query(
+      `DROP TRIGGER IF EXISTS session_cleanup_unrelated_trigger
+       ON public.session_cleanup_unrelated_trigger_fixture`,
+    );
+    await pool.query(
+      "DROP TABLE IF EXISTS public.session_cleanup_unrelated_trigger_fixture",
+    );
+    await pool.query(
+      "DROP FUNCTION IF EXISTS public.session_cleanup_unrelated_trigger()",
+    );
+  }
+  assert.equal(
+    (
+      await rows(
+        `SELECT to_regclass('public.session_cleanup_unrelated_trigger_fixture')
+         AS fixture`,
+      )
+    )[0].fixture,
+    null,
+    "the unrelated trigger fixture table must be removed",
+  );
+  assert.equal(
+    (
+      await rows(
+        `SELECT to_regprocedure('public.session_cleanup_unrelated_trigger()')
+         AS fixture_function`,
+      )
+    )[0].fixture_function,
+    null,
+    "the unrelated trigger fixture function must be removed",
   );
 
   const remainingSessions = await rows(

@@ -1204,6 +1204,20 @@ export const GetPropertyReportResponse = zod.object({
   "basis": zod.string(),
   "note": zod.string()
 }),
+  "investment_policy": zod.object({
+  "status": zod.enum(['GO', 'NO-GO', 'HERBEOORDELING NODIG']),
+  "eligible": zod.boolean(),
+  "gross_bar_percent": zod.number().nullable(),
+  "post_rent_review_gross_bar_percent": zod.number().nullable(),
+  "minimum_gross_bar_percent": zod.literal(7.5),
+  "total_investment_eur": zod.number().nullable(),
+  "basis": zod.string(),
+  "reasons": zod.array(zod.string()),
+  "circle": zod.number().int().nullable(),
+  "region_verification": zod.string().nullable(),
+  "policy_version": zod.string().nullable(),
+  "source_deal_id": zod.string().nullable()
+}),
   "recommendation": zod.enum(['Verduurzaming aanbevolen', 'Optimalisatie aanbevolen', 'Hoogwaardig vastgoedprofiel']),
   "disclaimer": zod.string(),
   "generated_at": zod.coerce.date()
@@ -1626,6 +1640,10 @@ export const listDealsResponseOneInvestmentAssumptionsAnnualOperatingCostsMin = 
 export const listDealsResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const listDealsResponseOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const listDealsResponseOneInvestmentAssumptionsRentStartMax = 10;
+
+export const listDealsResponseOneInvestmentAssumptionsRentCertificateMax = 4096;
+
 export const listDealsResponseTwoScoreGutFeelingScoreMin = 0;
 export const listDealsResponseTwoScoreGutFeelingScoreMax = 100;
 
@@ -1659,7 +1677,9 @@ export const ListDealsResponseItem = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(listDealsResponseOneInvestmentAssumptionsVacancyPercentMin).max(listDealsResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(listDealsResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(listDealsResponseOneInvestmentAssumptionsRadiusKmMin).max(listDealsResponseOneInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(listDealsResponseOneInvestmentAssumptionsRadiusKmMin).max(listDealsResponseOneInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -1690,7 +1710,20 @@ export const ListDealsResponseItem = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.object({
@@ -1736,6 +1769,10 @@ export const createDealBodyInvestmentAssumptionsAnnualOperatingCostsMin = 0;
 export const createDealBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const createDealBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const createDealBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const createDealBodyInvestmentAssumptionsRentCertificateMax = 4096;
+
 
 
 export const CreateDealBody = zod.object({
@@ -1755,7 +1792,9 @@ export const CreateDealBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(createDealBodyInvestmentAssumptionsVacancyPercentMin).max(createDealBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(createDealBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(createDealBodyInvestmentAssumptionsRadiusKmMin).max(createDealBodyInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(createDealBodyInvestmentAssumptionsRadiusKmMin).max(createDealBodyInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(createDealBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(createDealBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
 
@@ -1783,6 +1822,10 @@ export const createDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin =
 
 export const createDealResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const createDealResponseOneInvestmentAssumptionsRadiusKmMax = 60;
+
+export const createDealResponseOneInvestmentAssumptionsRentStartMax = 10;
+
+export const createDealResponseOneInvestmentAssumptionsRentCertificateMax = 4096;
 
 export const createDealResponseTwoScoreGutFeelingScoreMin = 0;
 export const createDealResponseTwoScoreGutFeelingScoreMax = 100;
@@ -1817,7 +1860,9 @@ export const CreateDealResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(createDealResponseOneInvestmentAssumptionsVacancyPercentMin).max(createDealResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(createDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(createDealResponseOneInvestmentAssumptionsRadiusKmMin).max(createDealResponseOneInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(createDealResponseOneInvestmentAssumptionsRadiusKmMin).max(createDealResponseOneInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(createDealResponseOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(createDealResponseOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -1848,7 +1893,20 @@ export const CreateDealResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.object({
@@ -1900,6 +1958,10 @@ export const getDealResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin 
 export const getDealResponseDealOneInvestmentAssumptionsRadiusKmMin = 50;
 export const getDealResponseDealOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const getDealResponseDealOneInvestmentAssumptionsRentStartMax = 10;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentCertificateMax = 4096;
+
 export const getDealResponseDealTwoScoreGutFeelingScoreMin = 0;
 export const getDealResponseDealTwoScoreGutFeelingScoreMax = 100;
 
@@ -1934,7 +1996,9 @@ export const GetDealResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(getDealResponseDealOneInvestmentAssumptionsVacancyPercentMin).max(getDealResponseDealOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(getDealResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(getDealResponseDealOneInvestmentAssumptionsRadiusKmMin).max(getDealResponseDealOneInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(getDealResponseDealOneInvestmentAssumptionsRadiusKmMin).max(getDealResponseDealOneInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -1965,7 +2029,20 @@ export const GetDealResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.object({
@@ -2046,6 +2123,10 @@ export const updateDealBodyInvestmentAssumptionsAnnualOperatingCostsMin = 0;
 export const updateDealBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const updateDealBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const updateDealBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const updateDealBodyInvestmentAssumptionsRentCertificateMax = 4096;
+
 
 
 export const UpdateDealBody = zod.object({
@@ -2065,7 +2146,9 @@ export const UpdateDealBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(updateDealBodyInvestmentAssumptionsVacancyPercentMin).max(updateDealBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(updateDealBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(updateDealBodyInvestmentAssumptionsRadiusKmMin).max(updateDealBodyInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(updateDealBodyInvestmentAssumptionsRadiusKmMin).max(updateDealBodyInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(updateDealBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(updateDealBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
 
@@ -2093,6 +2176,10 @@ export const updateDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin =
 
 export const updateDealResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const updateDealResponseOneInvestmentAssumptionsRadiusKmMax = 60;
+
+export const updateDealResponseOneInvestmentAssumptionsRentStartMax = 10;
+
+export const updateDealResponseOneInvestmentAssumptionsRentCertificateMax = 4096;
 
 export const updateDealResponseTwoScoreGutFeelingScoreMin = 0;
 export const updateDealResponseTwoScoreGutFeelingScoreMax = 100;
@@ -2127,7 +2214,9 @@ export const UpdateDealResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(updateDealResponseOneInvestmentAssumptionsVacancyPercentMin).max(updateDealResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(updateDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(updateDealResponseOneInvestmentAssumptionsRadiusKmMin).max(updateDealResponseOneInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(updateDealResponseOneInvestmentAssumptionsRadiusKmMin).max(updateDealResponseOneInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -2158,7 +2247,20 @@ export const UpdateDealResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.object({
@@ -2228,7 +2330,20 @@ export const ScoreDealResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 })
 
@@ -2586,6 +2701,10 @@ export const trainingListScenariosResponseInvestmentAssumptionsAnnualOperatingCo
 export const trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingListScenariosResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentCertificateMax = 4096;
+
 export const trainingListScenariosResponseScoreGutFeelingScoreMin = 0;
 export const trainingListScenariosResponseScoreGutFeelingScoreMax = 100;
 
@@ -2633,7 +2752,9 @@ export const TrainingListScenariosResponseItem = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsVacancyPercentMin).max(trainingListScenariosResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin).max(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin).max(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -2659,7 +2780,20 @@ export const TrainingListScenariosResponseItem = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.union([zod.object({
@@ -2733,6 +2867,10 @@ export const trainingCreateScenarioBodyInvestmentAssumptionsAnnualOperatingCosts
 export const trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentCertificateMax = 4096;
+
 
 
 export const TrainingCreateScenarioBody = zod.object({
@@ -2752,7 +2890,9 @@ export const TrainingCreateScenarioBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsVacancyPercentMin).max(trainingCreateScenarioBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
 
@@ -2771,6 +2911,10 @@ export const trainingCreateScenarioResponseInvestmentAssumptionsAnnualOperatingC
 
 export const trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentCertificateMax = 4096;
 
 export const trainingCreateScenarioResponseScoreGutFeelingScoreMin = 0;
 export const trainingCreateScenarioResponseScoreGutFeelingScoreMax = 100;
@@ -2819,7 +2963,9 @@ export const TrainingCreateScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingCreateScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -2845,7 +2991,20 @@ export const TrainingCreateScenarioResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.union([zod.object({
@@ -2912,6 +3071,10 @@ export const trainingGetScenarioResponseInvestmentAssumptionsAnnualOperatingCost
 export const trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingGetScenarioResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentCertificateMax = 4096;
+
 export const trainingGetScenarioResponseScoreGutFeelingScoreMin = 0;
 export const trainingGetScenarioResponseScoreGutFeelingScoreMax = 100;
 
@@ -2959,7 +3122,9 @@ export const TrainingGetScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingGetScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -2985,7 +3150,20 @@ export const TrainingGetScenarioResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.union([zod.object({
@@ -3064,6 +3242,10 @@ export const trainingUpdateScenarioBodyInvestmentAssumptionsAnnualOperatingCosts
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentCertificateMax = 4096;
+
 
 
 export const TrainingUpdateScenarioBody = zod.object({
@@ -3082,7 +3264,9 @@ export const TrainingUpdateScenarioBody = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsVacancyPercentMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
 
@@ -3101,6 +3285,10 @@ export const trainingUpdateScenarioResponseInvestmentAssumptionsAnnualOperatingC
 
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentCertificateMax = 4096;
 
 export const trainingUpdateScenarioResponseScoreGutFeelingScoreMin = 0;
 export const trainingUpdateScenarioResponseScoreGutFeelingScoreMax = 100;
@@ -3149,7 +3337,9 @@ export const TrainingUpdateScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -3175,7 +3365,20 @@ export const TrainingUpdateScenarioResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.union([zod.object({
@@ -3242,6 +3445,10 @@ export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsAnnualO
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentCertificateMax = 4096;
+
 export const trainingPromoteScenarioResponseScenarioScoreGutFeelingScoreMin = 0;
 export const trainingPromoteScenarioResponseScenarioScoreGutFeelingScoreMax = 100;
 
@@ -3291,6 +3498,10 @@ export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsAnnualOp
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentCertificateMax = 4096;
+
 export const trainingPromoteScenarioResponseDealTwoScoreGutFeelingScoreMin = 0;
 export const trainingPromoteScenarioResponseDealTwoScoreGutFeelingScoreMax = 100;
 
@@ -3329,7 +3540,9 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsVacancyPercentMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -3355,7 +3568,20 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.union([zod.object({
@@ -3411,7 +3637,9 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsVacancyPercentMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
   "dealId": zod.string(),
@@ -3442,7 +3670,20 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.object({
@@ -3499,6 +3740,10 @@ export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptio
 
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax = 60;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentCertificateMax = 4096;
 
 export const trainingRefreshScenarioSentimentResponseScenarioScoreGutFeelingScoreMin = 0;
 export const trainingRefreshScenarioSentimentResponseScenarioScoreGutFeelingScoreMax = 100;
@@ -3566,7 +3811,9 @@ export const TrainingRefreshScenarioSentimentResponse = zod.object({
   "glassGlassPv": zod.boolean(),
   "vacancyPercent": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsVacancyPercentMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsAnnualOperatingCostsMin),
-  "radiusKm": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax)
+  "radiusKm": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax),
+  "rentStart": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentStartMax).optional(),
+  "rentCertificate": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
   "qualityGatePassed": zod.boolean(),
@@ -3592,7 +3839,20 @@ export const TrainingRefreshScenarioSentimentResponse = zod.object({
   "grossYieldPercent": zod.number().nullable(),
   "netYieldPercent": zod.number().nullable(),
   "baselineHeatPumpKw": zod.number(),
-  "regionVerification": zod.string()
+  "regionVerification": zod.string(),
+  "rentReview": zod.object({
+  "status": zod.string(),
+  "source": zod.string(),
+  "date": zod.string(),
+  "missing": zod.array(zod.string()),
+  "regime": zod.string(),
+  "reference": zod.string(),
+  "points": zod.number().nullable(),
+  "maximum": zod.number().nullable(),
+  "assessedRent": zod.number().nullable(),
+  "grossBar": zod.number().nullable(),
+  "barPassed": zod.boolean().nullable()
+}).optional()
 }).optional()
 }),
   "gutFeeling": zod.union([zod.object({

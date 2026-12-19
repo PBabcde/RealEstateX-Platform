@@ -3,9 +3,10 @@ import { useDeclutterPropertyImage, useStagePropertyImage, useMakeoverPropertyIm
 import { ArrowLeftRight, ArrowRight, Check, CircleHelp, Download, FileText, FlipHorizontal2, ImagePlus, Info, Layers3, LoaderCircle, Pencil, Plus, Printer, Scissors, Search, Sparkles, Split, SunMedium, Trash2, Upload, WandSparkles, X } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { EnergyXScenarioHistory } from '@/components/energyx-scenario-history';
-import { createPropertyProjectStorage, getPropertyPhotoSaveFailureKind, PropertyPhotoStorageSaveError, PropertyProjectConflictError, subscribeLegacyProjectClaimChanges, subscribePropertyProjectSortOrderPreferenceChanges, dataUrlToBlob, blobToObjectUrl, sortPropertyProjects, readPropertyProjectSortOrderPreference, savePropertyProjectSortOrderPreference, type LegacyProjectClaimStatus, type PropertyAction, type PropertyImageRecord, type PropertyProject, type PropertyProjectPhotoHealth, type PropertyProjectSortOrder, type PropertyStyle, type PropertyUnit } from '@/lib/property-transformer-db';
+import { createPropertyProjectStorage, getPropertyPhotoSaveFailureKind, isLegacyPropertyProjectArchive, PropertyPhotoStorageSaveError, PropertyProjectConflictError, subscribeLegacyProjectClaimChanges, subscribePropertyProjectSortOrderPreferenceChanges, dataUrlToBlob, blobToObjectUrl, sortPropertyProjects, readPropertyProjectSortOrderPreference, savePropertyProjectSortOrderPreference, type PortfolioPreview, type LegacyProjectClaimStatus, type PropertyAction, type PropertyImageRecord, type PropertyProject, type PropertyProjectPhotoHealth, type PropertyProjectSortOrder, type PropertyStyle, type PropertyUnit } from '@/lib/property-transformer-db';
 
 type ResultMeta = { key: string; label: string; imageUrl: string; isConcept: boolean; disclaimer: string };
+type AlternativeResultMeta = ResultMeta & { action: PropertyAction };
 type ProjectForm = Pick<PropertyProject, 'address' | 'municipality' | 'projectName' | 'notes' | 'selectedStyle' | 'purchasePrice' | 'renovationCost' | 'acquisitionCost' | 'estimatedValue' | 'monthlyRent'>;
 
 const styles: { id: PropertyStyle; name: string; note: string }[] = [
@@ -266,6 +267,15 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   const [legacyClaimStatus, setLegacyClaimStatus] = useState<LegacyProjectClaimStatus>({ status: 'none', projectCount: 0 });
   const [originalUrl, setOriginalUrl] = useState('');
   const [results, setResults] = useState<Partial<Record<PropertyAction, ResultMeta>>>({});
+  const [alternativeResults, setAlternativeResults] = useState<AlternativeResultMeta[]>([]);
+  const [pendingGeneratedConcept, setPendingGeneratedConcept] = useState<{
+    projectId: string;
+    action: PropertyAction;
+    imageRecord: PropertyImageRecord;
+    imageUrl: string;
+    sourceImageUrl: string;
+    comparing: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   const [projectListLoading, setProjectListLoading] = useState(false);
@@ -297,11 +307,13 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   const [deletedProjectName, setDeletedProjectName] = useState<string | null>(null);
   const proBetaDialogReturnFocusRef = useRef<HTMLElement | null>(null);
   const projectListRefreshSequence = useRef(0);
+  const projectOpenSequence = useRef(0);
   const projectManagerReturnFocusRef = useRef<HTMLElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const transferFileRef = useRef<HTMLInputElement>(null);
   const portfolioTransferFileRef = useRef<HTMLInputElement>(null);
-  const portfolioRestoreRetryRef = useRef<unknown | null>(null);
+  const portfolioSelection = useRef(0);
+  const [portfolioPreview, setPortfolioPreview] = useState<PortfolioPreview | null>(null);
   const [canRetryPortfolioRestore, setCanRetryPortfolioRestore] = useState(false);
   const duplicateImportDialogRef = useRef<HTMLElement>(null);
   const duplicateImportReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -333,12 +345,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     for (const url of objectUrls.current) URL.revokeObjectURL(url);
     objectUrls.current.clear();
   };
-  const clearPortfolioRestoreRetry = () => {
-    portfolioRestoreRetryRef.current = null;
+  const clearPendingGeneratedConcept = () => {
+    setPendingGeneratedConcept(null);
+    setConceptConflict(null);
+  };
+  const clearPortfolioRestore = () => {
+    portfolioSelection.current++;
+    setPortfolioPreview(null);
     setCanRetryPortfolioRestore(false);
   };
   const closeProjectManager = () => {
-    clearPortfolioRestoreRetry();
+    clearPortfolioRestore();
     setProjectTransferError('');
     setProjectTransferNotice('');
     setProjectManagerOpen(false);
@@ -359,7 +376,12 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         createdUrls.push(imageUrl);
         loadedResults[action as PropertyAction] = { key: image.key, label: image.label, imageUrl, isConcept: image.isConcept, disclaimer: image.disclaimer };
       }
-      return { originalUrl: loadedOriginalUrl, results: loadedResults, missingSource: projectImages.missingOriginal, missingConcepts: projectImages.missingConcepts };
+      const alternatives = projectImages.alternatives.map(({ action, image }) => {
+        const imageUrl = createObjectUrl(image.blob);
+        createdUrls.push(imageUrl);
+        return { action, key: image.key, label: image.label, imageUrl, isConcept: image.isConcept, disclaimer: image.disclaimer };
+      });
+      return { originalUrl: loadedOriginalUrl, results: loadedResults, alternatives, missingSource: projectImages.missingOriginal, missingConcepts: projectImages.missingConcepts };
     } catch (error) {
       for (const url of createdUrls) revokeObjectUrl(url);
       throw error;
@@ -367,11 +389,39 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   };
   const loadProjectPreviews = async (target: PropertyProject) =>
     createProjectPreviewUrls(await storage.loadPropertyProjectImages(target));
+  const retryPendingPhotoCleanupOnProjectLoad = async (): Promise<string[] | null> => {
+    let pendingKeys: string[];
+    try {
+      pendingKeys = await storage.loadPendingPropertyPhotoCleanup();
+    } catch {
+      return null;
+    }
+    if (pendingKeys.length === 0) return [];
+    try {
+      await storage.cleanupPendingPropertyImages();
+      return [];
+    } catch {
+      return storage.loadPendingPropertyPhotoCleanup().catch(() => pendingKeys);
+    }
+  };
+  const previewUrls = (loaded: Awaited<ReturnType<typeof createProjectPreviewUrls>>) => [
+    loaded.originalUrl,
+    ...Object.values(loaded.results).map((item) => item?.imageUrl ?? ''),
+    ...loaded.alternatives.map((item) => item.imageUrl),
+  ].filter(Boolean);
 
   useEffect(() => () => {
+    projectOpenSequence.current += 1;
     for (const url of objectUrls.current) URL.revokeObjectURL(url);
     objectUrls.current.clear();
   }, []);
+
+  useEffect(() => {
+    const imageUrl = pendingGeneratedConcept?.imageUrl;
+    return () => {
+      if (imageUrl) revokeObjectUrl(imageUrl);
+    };
+  }, [pendingGeneratedConcept?.imageUrl]);
 
   useEffect(() => {
     projectRef.current = project;
@@ -396,7 +446,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     void (async () => {
       try {
         const storedList = await storage.loadPropertyProjectsWithPhotoHealth();
-        const pendingPhotoCleanup = await storage.loadPendingPropertyPhotoCleanup().catch(() => []);
+        const pendingPhotoCleanup = await retryPendingPhotoCleanupOnProjectLoad();
         let claimStatus: LegacyProjectClaimStatus;
         try {
           claimStatus = await storage.getLegacyProjectClaimStatus();
@@ -414,13 +464,18 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         }
         setProjects(projectList.projects);
         setPhotoHealthByProject(projectList.photoHealthById);
-        setPhotoCleanupKeys(pendingPhotoCleanup);
+        if (pendingPhotoCleanup !== null) {
+          setPhotoCleanupKeys(pendingPhotoCleanup);
+          setPhotoCleanupError(pendingPhotoCleanup.length > 0
+            ? 'Een of meer oude foto’s konden niet automatisch worden verwijderd. Je project is opgeslagen; probeer de veilige opruiming opnieuw.'
+            : '');
+        }
         setLegacyClaimStatus(claimStatus);
         if (!existing) return;
         try {
           const loaded = await loadProjectPreviews(existing);
           if (!active) {
-            for (const url of [loaded.originalUrl, ...Object.values(loaded.results).map((item) => item?.imageUrl ?? '')]) {
+            for (const url of previewUrls(loaded)) {
               if (url) revokeObjectUrl(url);
             }
             return;
@@ -429,6 +484,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
           setSplitRatio(existing.splitRatio);
           setOriginalUrl(loaded.originalUrl);
           setResults(loaded.results);
+          setAlternativeResults(loaded.alternatives);
           setMissingOriginalPhoto(loaded.missingSource);
           setMissingConceptActions(loaded.missingConcepts);
         } catch (error) {
@@ -482,10 +538,12 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
           setProject(null);
           setOriginalUrl('');
           setResults({});
+          setAlternativeResults([]);
+          clearPendingGeneratedConcept();
           setMissingOriginalPhoto(false);
           setMissingConceptActions([]);
           setSplitRatio(50);
-          clearPortfolioRestoreRetry();
+          clearPortfolioRestore();
           setProjectManagerOpen(false);
           setTransferOpen(false);
           setUploadError('');
@@ -495,7 +553,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         loaded = await createProjectPreviewUrls(photoState);
         const currentProject = projectRef.current;
         if (!active || sequence !== activePreviewRefreshSequence.current || currentProject?.id !== projectId) {
-          for (const url of [loaded.originalUrl, ...Object.values(loaded.results).map((item) => item?.imageUrl ?? '')]) {
+          for (const url of previewUrls(loaded)) {
             if (url) revokeObjectUrl(url);
           }
           return;
@@ -505,6 +563,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
           ...currentProject,
           originalKey: latestProject.originalKey,
           resultKeys: latestProject.resultKeys,
+          alternativeResultKeys: latestProject.alternativeResultKeys,
         };
         setProject((current) => {
           if (!current || current.id !== projectId) return current;
@@ -512,18 +571,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
             ...current,
             originalKey: latestProject.originalKey,
             resultKeys: latestProject.resultKeys,
+            alternativeResultKeys: latestProject.alternativeResultKeys,
           };
           projectRef.current = refreshed;
           return refreshed;
         });
 
-        const nextUrls = new Set([
-          loaded.originalUrl,
-          ...Object.values(loaded.results).map((item) => item?.imageUrl ?? ''),
-        ]);
+        const nextUrls = new Set(previewUrls(loaded));
         for (const url of [
           originalPreviewRef.current,
           ...Object.values(resultPreviewsRef.current).map((item) => item?.imageUrl ?? ''),
+          ...alternativeResults.map((item) => item.imageUrl),
         ]) {
           if (url && !nextUrls.has(url)) revokeObjectUrl(url);
         }
@@ -532,6 +590,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         resultPreviewsRef.current = loaded.results;
         setOriginalUrl(loaded.originalUrl);
         setResults(loaded.results);
+        setAlternativeResults(loaded.alternatives);
         setMissingOriginalPhoto(loaded.missingSource);
         setMissingConceptActions(loaded.missingConcepts);
       } catch (error) {
@@ -653,19 +712,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     const latestProject = photoState.project;
     const loaded = await createProjectPreviewUrls(photoState);
     if (sequence !== activePreviewRefreshSequence.current || projectRef.current?.id !== projectId) {
-      for (const url of [loaded.originalUrl, ...Object.values(loaded.results).map((item) => item?.imageUrl ?? '')]) {
+      for (const url of previewUrls(loaded)) {
         if (url) revokeObjectUrl(url);
       }
       return;
     }
 
-    const nextUrls = new Set([
-      loaded.originalUrl,
-      ...Object.values(loaded.results).map((item) => item?.imageUrl ?? ''),
-    ]);
+    const nextUrls = new Set(previewUrls(loaded));
     for (const url of [
       originalPreviewRef.current,
       ...Object.values(resultPreviewsRef.current).map((item) => item?.imageUrl ?? ''),
+      ...alternativeResults.map((item) => item.imageUrl),
     ]) {
       if (url && !nextUrls.has(url)) revokeObjectUrl(url);
     }
@@ -676,6 +733,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     setProject(latestProject);
     setOriginalUrl(loaded.originalUrl);
     setResults(loaded.results);
+    setAlternativeResults(loaded.alternatives);
     setMissingOriginalPhoto(loaded.missingSource);
     setMissingConceptActions(loaded.missingConcepts);
   };
@@ -693,9 +751,9 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     || (action === 'dusk' && dusk.isPending)
   );
 
-  const refreshProjects = useCallback(async () => {
+  const refreshProjects = useCallback(async (options?: { silent?: boolean }) => {
     const refreshSequence = ++projectListRefreshSequence.current;
-    setProjectListLoading(true);
+    if (!options?.silent) setProjectListLoading(true);
     try {
       const projectList = await storage.loadPropertyProjectsWithPhotoHealth();
       let claimStatus: LegacyProjectClaimStatus;
@@ -723,7 +781,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   useEffect(() => {
     if (!projectManagerOpen) return;
     const refresh = () => {
-      void refreshProjects().catch(() => {});
+      void refreshProjects({ silent: true }).catch(() => {});
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') refresh();
@@ -731,10 +789,12 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     const unsubscribe = storage.subscribePropertyStorageChanges(refresh);
     const unsubscribeLegacyClaim = subscribeLegacyProjectClaimChanges(refresh);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', refresh);
     return () => {
       unsubscribe();
       unsubscribeLegacyClaim();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', refresh);
     };
   }, [projectManagerOpen, refreshProjects, storage]);
   const openProjectManager = (trigger?: HTMLElement) => {
@@ -815,31 +875,55 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     };
   }, [pendingDuplicateImport]);
   const openSavedProject = async (id: string) => {
+    const sequence = ++projectOpenSequence.current;
     setIsProjectSwitching(true);
     setUploadError('');
     try {
       const selected = await storage.loadPropertyProject(id);
+      if (sequence !== projectOpenSequence.current) return;
       if (!selected) throw new Error('Dit project bestaat niet meer in de browseropslag. Vernieuw de projectlijst.');
+      const pendingPhotoCleanup = await retryPendingPhotoCleanupOnProjectLoad();
+      if (sequence !== projectOpenSequence.current) return;
+      if (pendingPhotoCleanup !== null) {
+        setPhotoCleanupKeys(pendingPhotoCleanup);
+        setPhotoCleanupError(pendingPhotoCleanup.length > 0
+          ? 'Een of meer oude foto’s konden niet automatisch worden verwijderd. Je project is opgeslagen; probeer de veilige opruiming opnieuw.'
+          : '');
+      }
       const loaded = await loadProjectPreviews(selected);
-      revokeAllObjectUrls();
+      const loadedUrls = previewUrls(loaded);
+      if (sequence !== projectOpenSequence.current) {
+        for (const url of loadedUrls) revokeObjectUrl(url);
+        return;
+      }
+      const keepUrls = new Set(loadedUrls);
+      for (const url of objectUrls.current) {
+        if (!keepUrls.has(url)) revokeObjectUrl(url);
+      }
       externallyDeletedProjectIdRef.current = null;
       setDeletedProjectName(null);
       projectRef.current = selected;
+      originalPreviewRef.current = loaded.originalUrl;
+      resultPreviewsRef.current = loaded.results;
       setProject(selected);
       setOriginalUrl(loaded.originalUrl);
       setResults(loaded.results);
+      setAlternativeResults(loaded.alternatives);
+      clearPendingGeneratedConcept();
       setMissingOriginalPhoto(loaded.missingSource);
       setMissingConceptActions(loaded.missingConcepts);
       setSplitRatio(selected.splitRatio);
       setActiveTab('studio');
       setTransferOpen(false);
-      clearPortfolioRestoreRetry();
+      clearPortfolioRestore();
       setProjectManagerOpen(false);
       setNotice('');
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : 'Het project kon niet uit de browseropslag worden geopend.');
+      if (sequence === projectOpenSequence.current) {
+        setUploadError(error instanceof Error ? error.message : 'Het project kon niet uit de browseropslag worden geopend.');
+      }
     } finally {
-      setIsProjectSwitching(false);
+      if (sequence === projectOpenSequence.current) setIsProjectSwitching(false);
     }
   };
   const createProject = async () => {
@@ -855,12 +939,14 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       setProject(created);
       setOriginalUrl('');
       setResults({});
+      setAlternativeResults([]);
+      clearPendingGeneratedConcept();
       setMissingOriginalPhoto(false);
       setMissingConceptActions([]);
       setSplitRatio(created.splitRatio);
       setActiveTab('studio');
       setTransferOpen(false);
-      clearPortfolioRestoreRetry();
+      clearPortfolioRestore();
       setProjectManagerOpen(false);
       setNotice('');
       await refreshProjects();
@@ -884,6 +970,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         setProject(null);
         setOriginalUrl('');
         setResults({});
+        setAlternativeResults([]);
+        clearPendingGeneratedConcept();
         setMissingOriginalPhoto(false);
         setMissingConceptActions([]);
         setSplitRatio(50);
@@ -921,7 +1009,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   };
 
   const exportSavedProject = async (target: PropertyProject) => {
-    clearPortfolioRestoreRetry();
+    clearPortfolioRestore();
     setIsProjectTransferring(true);
     setProjectTransferError('');
     setProjectTransferNotice('');
@@ -948,7 +1036,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   };
 
   const exportSavedPortfolio = async () => {
-    clearPortfolioRestoreRetry();
+    clearPortfolioRestore();
     setIsProjectTransferring(true);
     setProjectTransferError('');
     setProjectTransferNotice('');
@@ -975,6 +1063,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
   };
 
   const restoreImportedProject = async (archive: unknown, allowDuplicate = false) => {
+    const convertedFromLegacy = isLegacyPropertyProjectArchive(archive);
     const result = allowDuplicate
       ? { status: 'imported' as const, project: await storage.importPropertyProject(archive) }
       : await storage.importPropertyProjectUnlessDuplicate(archive);
@@ -992,6 +1081,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     setProject(restored);
     setOriginalUrl(loaded.originalUrl);
     setResults(loaded.results);
+    setAlternativeResults(loaded.alternatives);
+    clearPendingGeneratedConcept();
     setMissingOriginalPhoto(loaded.missingSource);
     setMissingConceptActions(loaded.missingConcepts);
     setSplitRatio(restored.splitRatio);
@@ -999,10 +1090,10 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     setTransferOpen(false);
     setProjectManagerOpen(false);
     setPendingDuplicateImport(null);
-    clearPortfolioRestoreRetry();
+    clearPortfolioRestore();
     setProjectTransferError('');
     setUploadError('');
-    setNotice(`“${restored.projectName || 'Transformatiescan'}” is in deze browser hersteld, inclusief de aanwezige foto’s en concepten.`);
+    setNotice(`“${restored.projectName || 'Transformatiescan'}” is in deze browser hersteld, inclusief de aanwezige foto’s en concepten.${convertedFromLegacy ? ' De oudere back-up is omgezet naar de huidige indeling.' : ''}`);
     await refreshProjects();
   };
 
@@ -1010,7 +1101,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
-    clearPortfolioRestoreRetry();
+    clearPortfolioRestore();
     setIsProjectTransferring(true);
     setProjectTransferError('');
     setProjectTransferNotice('');
@@ -1032,10 +1123,10 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     }
   };
 
-  const importPortfolioArchive = async (portfolio: unknown) => {
-    const imported = await storage.importPropertyPortfolio(portfolio);
-    clearPortfolioRestoreRetry();
-    setProjectTransferNotice(`${imported.length} ${imported.length === 1 ? 'project' : 'projecten'} met foto’s en concepten hersteld als nieuwe projecten. Bestaande projecten zijn ongewijzigd.`);
+  const importPortfolioArchive = async (portfolio: PortfolioPreview) => {
+    const imported = await portfolio.restore();
+    clearPortfolioRestore();
+    setProjectTransferNotice(`${imported.length} ${imported.length === 1 ? 'project' : 'projecten'} met foto’s en concepten hersteld als nieuwe projecten. Bestaande projecten zijn ongewijzigd.${portfolio.convertedFromLegacy ? ' De oudere back-up is omgezet naar de huidige indeling.' : ''}`);
     try {
       await refreshProjects();
     } catch {
@@ -1050,15 +1141,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       : `De portfolio-back-up is niet hersteld; er is niets toegevoegd. ${reason}`);
   };
 
-  const retryPortfolioRestore = async () => {
-    const portfolio = portfolioRestoreRetryRef.current;
-    if (portfolio === null) return;
+  const confirmPortfolioRestore = async () => {
+    if (!portfolioPreview || isProjectTransferring) return;
+    const selection = portfolioSelection.current;
     setIsProjectTransferring(true);
     setProjectTransferError('');
     setProjectTransferNotice('');
     try {
-      await importPortfolioArchive(portfolio);
+      await importPortfolioArchive(portfolioPreview);
     } catch (error) {
+      if (selection !== portfolioSelection.current) return;
+      setCanRetryPortfolioRestore(true);
       portfolioRestoreFailed(error);
     } finally {
       setIsProjectTransferring(false);
@@ -1069,7 +1162,8 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
-    clearPortfolioRestoreRetry();
+    clearPortfolioRestore();
+    const selection = portfolioSelection.current;
     setIsProjectTransferring(true);
     setProjectTransferError('');
     setProjectTransferNotice('');
@@ -1080,11 +1174,10 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       } catch {
         throw new Error('De portfolio-back-up is niet hersteld: het bestand kan niet als geldige JSON worden gelezen. Er is niets toegevoegd.');
       }
-      portfolioRestoreRetryRef.current = portfolio;
-      setCanRetryPortfolioRestore(true);
-      await importPortfolioArchive(portfolio);
+      const preview = await storage.previewPropertyPortfolio(portfolio);
+      if (selection === portfolioSelection.current) setPortfolioPreview(preview);
     } catch (error) {
-      portfolioRestoreFailed(error);
+      if (selection === portfolioSelection.current) portfolioRestoreFailed(error);
     } finally {
       setIsProjectTransferring(false);
     }
@@ -1214,7 +1307,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       `[data-testid="button-transform-${action}"]`,
     );
     setUploadError('');
-    setConceptConflict(null);
+    clearPendingGeneratedConcept();
     void (async () => {
       try {
         const sourceProject = await storage.loadPropertyProject(project.id) ?? project;
@@ -1228,11 +1321,13 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         reader.onload = () => {
           const imageDataUrl = String(reader.result);
           const onSuccess = async (response: { imageDataUrl: string; mimeType: string; isConcept: true; disclaimer: string }) => {
+            let generatedImageRecord: PropertyImageRecord | undefined;
             try {
               if (await isProjectGone(project.id)) return;
               const key = `${project.id}-${action}-${crypto.randomUUID()}`;
               const blob = await dataUrlToBlob(response.imageDataUrl);
               const imageRecord: PropertyImageRecord = { key, blob, label: actions.find((item) => item.id === action)?.label ?? action, mimeType: response.mimeType, isConcept: response.isConcept, disclaimer: response.disclaimer, createdAt: new Date().toISOString() };
+              generatedImageRecord = imageRecord;
               const saved = await storage.savePropertyConceptImage(project.id, action, imageRecord, splitRatio, sourceProject.originalKey);
               const next = saved.project;
               await refreshPhotoState(next.id);
@@ -1255,6 +1350,17 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
               if (await isProjectGone(project.id)) return;
               if (error instanceof Error && error.name === 'PropertyConceptSourceChangedError') {
                 setConceptConflict({ action, message: error.message });
+                if (generatedImageRecord && projectRef.current?.id === project.id) {
+                  const imageUrl = createObjectUrl(generatedImageRecord.blob);
+                  setPendingGeneratedConcept({
+                    projectId: project.id,
+                    action,
+                    imageRecord: generatedImageRecord,
+                    imageUrl,
+                    sourceImageUrl: imageDataUrl,
+                    comparing: false,
+                  });
+                }
                 await refreshPhotoState(project.id).catch(() => undefined);
                 return;
               }
@@ -1279,6 +1385,31 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
         setUploadError('De bronfoto kon niet uit de lokale browseropslag worden geladen.');
       }
     })();
+  };
+
+  const savePendingConceptAsAlternative = async () => {
+    const pending = pendingGeneratedConcept;
+    if (!pending || pending.projectId !== project?.id) return;
+    setUploadError('');
+    try {
+      const actionLabel = actions.find((item) => item.id === pending.action)?.label ?? pending.action;
+      await storage.savePropertyConceptAlternative(
+        pending.projectId,
+        pending.action,
+        {
+          ...pending.imageRecord,
+          label: `Alternative · ${actionLabel} (vorige bronfoto)`,
+        },
+      );
+      await refreshPhotoState(pending.projectId);
+      await refreshProjects().catch(() => setUploadError('Het alternatief is opgeslagen, maar de projectlijst kon niet worden bijgewerkt.'));
+      setPendingGeneratedConcept(null);
+      setConceptConflict(null);
+      setNotice('Het concept is als alternatief bewaard. Het gekozen resultaat is niet gewijzigd.');
+      setTimeout(() => setNotice(''), 4500);
+    } catch {
+      setUploadError('Het gegenereerde concept kon niet als alternatief worden opgeslagen. Het blijft zichtbaar zodat je het opnieuw kunt proberen.');
+    }
   };
 
   const patchUnit = (id: string, patch: Partial<PropertyUnit>) => {
@@ -1383,7 +1514,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
       </div>
     </Card>
     {duplicateImportDialog}
-    {projectManagerOpen && <ProjectManager accountId={accountId} returnFocusTarget={projectManagerReturnFocusRef.current} legacyClaimStatus={legacyClaimStatus} legacyClaimBusy={isLegacyClaiming} onClaimLegacy={() => void claimLegacyProjects()} projects={projects} photoHealthByProject={photoHealthByProject} photoHealthError={photoHealthError} onRetryPhotoHealth={() => void refreshProjects().catch(() => {})} loading={projectListLoading} busy={isProjectSwitching || isProjectTransferring || isLegacyClaiming} activeProjectId={null} transferError={projectTransferError} transferNotice={projectTransferNotice} canRetryPortfolioRestore={canRetryPortfolioRestore} onRetryPortfolioRestore={() => void retryPortfolioRestore()} onClose={closeProjectManager} onCreate={() => void createProject()} onOpen={(id) => void openSavedProject(id)} onDelete={(target) => void removeSavedProject(target)} onExport={(target) => void exportSavedProject(target)} onExportPortfolio={() => void exportSavedPortfolio()} onImport={openProjectImport} onImportPortfolio={() => portfolioTransferFileRef.current?.click()} />}
+    {projectManagerOpen && <ProjectManager accountId={accountId} returnFocusTarget={projectManagerReturnFocusRef.current} legacyClaimStatus={legacyClaimStatus} legacyClaimBusy={isLegacyClaiming} onClaimLegacy={() => void claimLegacyProjects()} projects={projects} photoHealthByProject={photoHealthByProject} photoHealthError={photoHealthError} onRetryPhotoHealth={() => void refreshProjects().catch(() => {})} loading={projectListLoading} busy={isProjectSwitching || isProjectTransferring || isLegacyClaiming} activeProjectId={null} transferError={projectTransferError} transferNotice={projectTransferNotice} canRetryPortfolioRestore={canRetryPortfolioRestore} onRetryPortfolioRestore={confirmPortfolioRestore} preview={canRetryPortfolioRestore ? null : portfolioPreview} onCancelPreview={clearPortfolioRestore} onClose={closeProjectManager} onCreate={() => void createProject()} onOpen={(id) => void openSavedProject(id)} onDelete={(target) => void removeSavedProject(target)} onExport={(target) => void exportSavedProject(target)} onExportPortfolio={() => void exportSavedPortfolio()} onImport={openProjectImport} onImportPortfolio={() => portfolioTransferFileRef.current?.click()} />}
   </div></AppShell>;
 
   return <AppShell><div className="property-noise animate-rise">
@@ -1407,7 +1538,20 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
             })}</div>}
         </div>}
      </div>}
-     {conceptConflict && <div className="mb-5 flex flex-wrap items-start gap-3 rounded-xl border border-[#e7b4a8] bg-[#fff1ee] px-4 py-3 text-xs text-[#9e4336]" role="alert" data-testid="status-concept-source-conflict"><Info size={16} className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">{conceptConflict.message}</span><button type="button" onClick={() => runAction(conceptConflict.action)} className="rounded-lg bg-[#9e4336] px-3 py-1.5 font-bold text-white" data-testid="button-regenerate-concept-conflict">Opnieuw genereren</button></div>}
+     {conceptConflict && pendingGeneratedConcept?.projectId === project.id && <section className="mb-5 rounded-xl border border-[#e7b4a8] bg-[#fff8f5] p-4 text-xs text-[#814339]" role="alert" data-testid="status-concept-source-conflict">
+       <div className="flex items-start gap-3"><Info size={16} className="mt-0.5 shrink-0" /><img src={pendingGeneratedConcept.imageUrl} alt={`${actions.find((item) => item.id === pendingGeneratedConcept.action)?.label ?? 'Gegenereerd'} alternatief concept`} className="h-20 w-28 shrink-0 rounded-md object-cover" /><div className="min-w-0 flex-1"><p className="font-bold">Het concept is klaar, maar de bronfoto is inmiddels vervangen.</p><p className="mt-1 leading-5">Het resultaat is niet weggegooid. Je kunt het met de foto vergelijken die voor de generatie is gebruikt, als alternatief bewaren zonder je gekozen concept te wijzigen, of opnieuw genereren.</p></div></div>
+       <div className="mt-3 flex flex-wrap gap-2">
+         <button type="button" onClick={() => setPendingGeneratedConcept((pending) => pending ? { ...pending, comparing: !pending.comparing } : pending)} className="rounded-lg border border-[#c88e82] bg-white px-3 py-2 font-bold hover:bg-[#fff1ee]" data-testid="button-compare-pending-concept">{pendingGeneratedConcept.comparing ? 'Vergelijking verbergen' : 'Vergelijk met gebruikte bronfoto'}</button>
+         <button type="button" onClick={() => void savePendingConceptAsAlternative()} className="rounded-lg bg-[#9e4336] px-3 py-2 font-bold text-white hover:bg-[#84372d]" data-testid="button-save-pending-concept-alternative">Als alternatief bewaren</button>
+         <button type="button" onClick={() => runAction(conceptConflict.action)} className="rounded-lg border border-[#c88e82] px-3 py-2 font-bold hover:bg-[#fff1ee]" data-testid="button-regenerate-concept-conflict">Opnieuw genereren</button>
+         <button type="button" onClick={clearPendingGeneratedConcept} className="rounded-lg px-3 py-2 font-bold text-[#814339] hover:bg-[#fff1ee]" data-testid="button-dismiss-pending-concept">Verwijderen</button>
+       </div>
+       {pendingGeneratedConcept.comparing && <div className="mt-4 rounded-lg border border-[#ead6d1] bg-white p-3">
+         <p className="mb-2 font-bold">Vergelijking met de foto die voor deze generatie is gebruikt</p>
+         <BeforeAfter originalUrl={pendingGeneratedConcept.sourceImageUrl} result={{ key: pendingGeneratedConcept.imageRecord.key, label: pendingGeneratedConcept.imageRecord.label, imageUrl: pendingGeneratedConcept.imageUrl, isConcept: true, disclaimer: pendingGeneratedConcept.imageRecord.disclaimer }} splitRatio={splitRatio} setSplitRatio={setSplitRatio} flipped={false} />
+       </div>}
+     </section>}
+     {alternativeResults.length > 0 && <section className="mb-5 rounded-xl border border-[#d9d4cb] bg-card p-4" data-testid="section-saved-concept-alternatives"><h2 className="text-xs font-bold">Bewaarde alternatieven</h2><p className="mt-1 text-[10px] leading-4 text-muted-foreground">Deze concepten zijn gemaakt met een eerdere bronfoto en veranderen het gekozen resultaat niet.</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{alternativeResults.map((alternative) => <article key={alternative.key} className="overflow-hidden rounded-lg border border-border"><img src={alternative.imageUrl} alt={alternative.label} className="aspect-[4/3] w-full object-cover" /><div className="p-3"><p className="text-[10px] font-bold">{alternative.label}</p><p className="mt-1 text-[9px] leading-4 text-muted-foreground">{actions.find((item) => item.id === alternative.action)?.label ?? alternative.action} · bewaard bij dit project</p></div></article>)}</div></section>}
      {uploadError && <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#e7b4a8] bg-[#fff1ee] px-4 py-3 text-xs text-[#9e4336]" role="alert" data-testid="status-upload-error"><Info size={16} className="mt-0.5 shrink-0" /><span>{uploadError}</span>{pendingRetryPhoto && <button type="button" onClick={() => void retryPendingPhoto()} disabled={isUploading || Boolean(activeMutation)} className="ml-3 rounded-lg bg-[#9e4336] px-3 py-1.5 font-bold text-white disabled:opacity-50" data-testid="button-retry-pending-photo">Opnieuw opslaan zonder foto te kiezen</button>}{startupStorageFailed && <button type="button" onClick={retryStartupLoad} className="ml-3 rounded-lg bg-[#9e4336] px-3 py-1.5 font-bold text-white" data-testid="button-retry-startup-load">Opnieuw proberen</button>}</div>}
      {photoCleanupKeys.length > 0 && <div className="mb-5 flex flex-col items-start gap-3 rounded-xl border border-[#e7b4a8] bg-[#fff1ee] px-4 py-3 text-xs leading-5 text-[#9e4336] sm:flex-row sm:items-center sm:justify-between" role="alert" data-testid="status-photo-cleanup-error">
        <p>{photoCleanupError || 'Een of meer oude foto’s konden niet worden verwijderd. Je nieuwe foto en project zijn opgeslagen. Probeer de veilige opruiming opnieuw.'}</p>
@@ -1429,7 +1573,7 @@ function PropertyTransformer({ accountId, userEmail }: { accountId: string; user
     {activeTab === 'roi' && <div className="space-y-6"><RoiPanel project={form} patchCosts={patchCosts} roi={roi} yieldValue={yieldValue} totalInvestment={totalInvestment} valueCreation={valueCreation} /><EnergyXScenarioHistory accountId={accountId} projectId={project.id} projectName={form.projectName} /></div>}
     <div className="mt-6 flex flex-col justify-between gap-3 border-t border-border/70 pt-5 text-[10px] text-muted-foreground sm:flex-row sm:items-center"><p className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-[#287b6a]" /> Browser-only workspace · IndexedDB · {activeMutation ? 'conceptactie loopt…' : 'klaar voor de volgende keuze'}</p><button onClick={(event) => openTransfer(event.currentTarget)} className="inline-flex items-center gap-2 font-bold text-[#a95f39] hover:text-[#24324b]" data-testid="button-footer-dossier">Open client transfer dossier <ArrowRight size={13} /></button></div>
     {transferOpen && <TransferDossier project={form} result={result} roi={roi} yieldValue={yieldValue} totalInvestment={totalInvestment} valueCreation={valueCreation} returnFocusTarget={transferOpenerRef.current} onClose={() => setTransferOpen(false)} onPrint={printDossier} onDownload={downloadHtml} onChecklistChange={(checklist) => { const next = { ...form, checklist, updatedAt: new Date().toISOString() }; updateProject({ checklist }); void save(next); }} />}
-    {projectManagerOpen && <ProjectManager accountId={accountId} returnFocusTarget={projectManagerReturnFocusRef.current} legacyClaimStatus={legacyClaimStatus} legacyClaimBusy={isLegacyClaiming} onClaimLegacy={() => void claimLegacyProjects()} projects={projects} photoHealthByProject={photoHealthByProject} photoHealthError={photoHealthError} onRetryPhotoHealth={() => void refreshProjects().catch(() => {})} loading={projectListLoading} busy={isProjectSwitching || isProjectTransferring || isLegacyClaiming} activeProjectId={project.id} transferError={projectTransferError} transferNotice={projectTransferNotice} canRetryPortfolioRestore={canRetryPortfolioRestore} onRetryPortfolioRestore={() => void retryPortfolioRestore()} onClose={closeProjectManager} onCreate={() => void createProject()} onOpen={(id) => void openSavedProject(id)} onDelete={(target) => void removeSavedProject(target)} onExport={(target) => void exportSavedProject(target)} onExportPortfolio={() => void exportSavedPortfolio()} onImport={openProjectImport} onImportPortfolio={() => portfolioTransferFileRef.current?.click()} />}
+    {projectManagerOpen && <ProjectManager accountId={accountId} returnFocusTarget={projectManagerReturnFocusRef.current} legacyClaimStatus={legacyClaimStatus} legacyClaimBusy={isLegacyClaiming} onClaimLegacy={() => void claimLegacyProjects()} projects={projects} photoHealthByProject={photoHealthByProject} photoHealthError={photoHealthError} onRetryPhotoHealth={() => void refreshProjects().catch(() => {})} loading={projectListLoading} busy={isProjectSwitching || isProjectTransferring || isLegacyClaiming} activeProjectId={project.id} transferError={projectTransferError} transferNotice={projectTransferNotice} canRetryPortfolioRestore={canRetryPortfolioRestore} onRetryPortfolioRestore={confirmPortfolioRestore} preview={canRetryPortfolioRestore ? null : portfolioPreview} onCancelPreview={clearPortfolioRestore} onClose={closeProjectManager} onCreate={() => void createProject()} onOpen={(id) => void openSavedProject(id)} onDelete={(target) => void removeSavedProject(target)} onExport={(target) => void exportSavedProject(target)} onExportPortfolio={() => void exportSavedPortfolio()} onImport={openProjectImport} onImportPortfolio={() => portfolioTransferFileRef.current?.click()} />}
   </div>{proBetaDialogOpen && <ProBetaWaitlistDialog
     initialEmail={userEmail}
     returnFocusTarget={proBetaDialogReturnFocusRef.current}
@@ -1459,7 +1603,7 @@ function projectPhotoHealthLabel(health: PropertyProjectPhotoHealth): { label: s
   };
 }
 
-export function ProjectManager({ accountId, returnFocusTarget, legacyClaimStatus, legacyClaimBusy, onClaimLegacy, projects, photoHealthByProject, photoHealthError, onRetryPhotoHealth, loading, busy, activeProjectId, transferError, transferNotice, canRetryPortfolioRestore, onRetryPortfolioRestore, onClose, onCreate, onOpen, onDelete, onExport, onExportPortfolio, onImport, onImportPortfolio }: {
+export function ProjectManager({ accountId, returnFocusTarget, legacyClaimStatus, legacyClaimBusy, onClaimLegacy, projects, photoHealthByProject, photoHealthError, onRetryPhotoHealth, loading, busy, activeProjectId, transferError, transferNotice, canRetryPortfolioRestore, onRetryPortfolioRestore, preview, onCancelPreview, onClose, onCreate, onOpen, onDelete, onExport, onExportPortfolio, onImport, onImportPortfolio }: {
   accountId: string;
   returnFocusTarget: HTMLElement | null;
   legacyClaimStatus: LegacyProjectClaimStatus;
@@ -1474,6 +1618,8 @@ export function ProjectManager({ accountId, returnFocusTarget, legacyClaimStatus
   activeProjectId: string | null;
   transferError: string;
   transferNotice: string;
+  preview: PortfolioPreview | null;
+  onCancelPreview: () => void;
   canRetryPortfolioRestore: boolean;
   onRetryPortfolioRestore: () => void;
   onClose: () => void;
@@ -1488,7 +1634,17 @@ export function ProjectManager({ accountId, returnFocusTarget, legacyClaimStatus
   const dialogRef = useRef<HTMLDivElement>(null);
   const initialFocusAppliedRef = useRef(false);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  onCloseRef.current = preview ? () => { if (!busy) onCancelPreview(); } : onClose;
+  const wasPreviewing = useRef(false);
+  useEffect(() => {
+    if (preview) {
+      wasPreviewing.current = true;
+      dialogRef.current?.querySelector<HTMLElement>('h2')?.focus();
+    } else if (wasPreviewing.current && !busy) {
+      wasPreviewing.current = false;
+      dialogRef.current?.querySelector<HTMLElement>('[data-testid="button-import-portfolio"]')?.focus();
+    }
+  }, [preview, busy]);
   const returnFocusTargetRef = useRef(returnFocusTarget);
   returnFocusTargetRef.current = returnFocusTarget;
   const [searchQuery, setSearchQuery] = useState('');
@@ -1591,7 +1747,7 @@ export function ProjectManager({ accountId, returnFocusTarget, legacyClaimStatus
   }, []);
   const queryTerms = searchQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('nl-NL').trim().split(/\s+/).filter(Boolean);
   const matchingProjects = sortPropertyProjects(projects.filter((item) => {
-    const searchableText = [item.projectName || 'Transformatiescan', item.address, item.municipality]
+    const searchableText = [item.projectName.trim() || 'Transformatiescan', item.address, item.municipality]
       .join(' ')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -1635,6 +1791,24 @@ export function ProjectManager({ accountId, returnFocusTarget, legacyClaimStatus
       ?? dialog.querySelector<HTMLElement>('[data-testid="button-create-project"]:not(:disabled)')
       ?? dialog).focus();
   }, [projects, busy]);
+
+  if (preview) return <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 overflow-y-auto bg-[#1c2739]/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="portfolio-preview-title" data-testid="dialog-portfolio-preview">
+    <div className="mx-auto my-6 max-w-2xl space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xl sm:p-7">
+      <h2 id="portfolio-preview-title" tabIndex={-1} className="display text-2xl font-bold tracking-tight">Portfolio-back-up controleren</h2>
+      <p className="text-sm text-muted-foreground">Na bevestiging worden alle projecten als nieuwe kopieën in deze browser opgeslagen. Bestaande projecten blijven ongewijzigd.</p>
+      {preview.convertedFromLegacy && <p className="rounded-lg border border-[#d8bea0] bg-[#fff8ef] px-3 py-2 text-xs text-[#8c4d2d]" role="status" data-testid="status-legacy-backup-conversion">Deze oudere back-up wordt tijdens het herstellen omgezet naar de huidige indeling.</p>}
+      <ul className="divide-y divide-border rounded-xl border border-border text-sm">
+        {preview.projects.map(({ name, photoCount, conceptCount }, index) => <li key={index} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <strong className="min-w-0 break-words">{name}</strong>
+          <span className="shrink-0 text-xs text-muted-foreground">{photoCount} {photoCount === 1 ? 'bronfoto' : 'bronfoto’s'} · {conceptCount} {conceptCount === 1 ? 'concept' : 'concepten'}</span>
+        </li>)}
+      </ul>
+      <div className="flex flex-col gap-3 text-xs font-bold sm:flex-row sm:justify-end">
+        <button type="button" disabled={busy} onClick={onCancelPreview} className="rounded-xl border border-border px-4 py-3 hover:bg-secondary disabled:opacity-50" data-testid="button-cancel-portfolio-restore">Annuleren</button>
+        <button type="button" disabled={busy} onClick={onRetryPortfolioRestore} className="rounded-xl bg-[#24324b] px-4 py-3 text-[#f7f3ec] hover:bg-[#34435b] disabled:opacity-50" data-testid="button-confirm-portfolio-restore">{busy ? 'Herstellen…' : `${preview.projects.length} ${preview.projects.length === 1 ? 'project' : 'projecten'} herstellen`}</button>
+      </div>
+    </div>
+  </div>;
 
   return <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 overflow-y-auto bg-[#1c2739]/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="property-project-list-title" data-testid="dialog-project-manager">
     <div className="mx-auto my-6 max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
@@ -1684,7 +1858,7 @@ export function ProjectManager({ accountId, returnFocusTarget, legacyClaimStatus
              const health = photoHealthByProject[item.id];
              const photoLabel = health ? projectPhotoHealthLabel(health) : null;
              return <li key={item.id} className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${item.id === activeProjectId ? 'border-[#a95f39]/50 bg-[#fff8ef]' : 'border-border bg-background'}`} data-testid={`project-row-${item.id}`}>
-             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-bold">{item.projectName || 'Transformatiescan'}</p>{item.id === activeProjectId && <span className="rounded bg-[#e4eee9] px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[.1em] text-[#287b6a]">Actief</span>}</div><p className="mt-1 truncate text-xs text-muted-foreground">{item.address || 'Adres nog toevoegen'}{item.municipality ? ` · ${item.municipality}` : ''}</p><p className="mt-1 text-[10px] text-muted-foreground">{formatProjectUpdatedAt(item.updatedAt)}</p><p className={`mt-1 text-[10px] font-semibold ${photoLabel?.missing ? 'text-[#9e4336]' : photoLabel?.notAdded ? 'text-[#76551c]' : 'text-[#287b6a]'}`} role="status" data-testid={`status-project-photo-health-${item.id}`}>{photoLabel?.label ?? 'Foto status nog niet beschikbaar'}</p></div>
+              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-bold">{item.projectName.trim() || 'Transformatiescan'}</p>{item.id === activeProjectId && <span className="rounded bg-[#e4eee9] px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[.1em] text-[#287b6a]">Actief</span>}</div><p className="mt-1 truncate text-xs text-muted-foreground">{item.address || 'Adres nog toevoegen'}{item.municipality ? ` · ${item.municipality}` : ''}</p><p className="mt-1 text-[10px] text-muted-foreground">{formatProjectUpdatedAt(item.updatedAt)}</p><p className={`mt-1 text-[10px] font-semibold ${photoLabel?.missing ? 'text-[#9e4336]' : photoLabel?.notAdded ? 'text-[#76551c]' : 'text-[#287b6a]'}`} role="status" data-testid={`status-project-photo-health-${item.id}`}>{photoLabel?.label ?? 'Foto status nog niet beschikbaar'}</p></div>
              <div className="flex shrink-0 flex-wrap gap-2"><button onClick={() => onOpen(item.id)} disabled={busy || item.id === activeProjectId} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-[10px] font-bold hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-45" data-testid={`button-open-project-${item.id}`}>{item.id === activeProjectId ? 'Geopend' : 'Openen'}</button><button onClick={() => onExport(item)} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-[10px] font-bold hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-45" data-testid={`button-export-project-${item.id}`}><Download size={13} /> Exporteren</button><button onClick={() => handleDelete(item)} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e7b4a8] px-3 py-2 text-[10px] font-bold text-[#9e4336] hover:bg-[#fff1ee] disabled:cursor-not-allowed disabled:opacity-45" aria-label={`Verwijder ${item.projectName || 'Transformatiescan'}`} data-testid={`button-delete-project-${item.id}`}><Trash2 size={13} /> Verwijderen</button></div>
            </li>;
            })}

@@ -29,6 +29,7 @@ export type PropertyProject = {
   selectedStyle: PropertyStyle;
   originalKey: string;
   resultKeys: Partial<Record<PropertyAction, string>>;
+  alternativeResultKeys?: Partial<Record<PropertyAction, string[]>>;
   selectedResult: PropertyAction | null;
   purchasePrice: number;
   renovationCost: number;
@@ -106,17 +107,24 @@ export type LegacyProjectClaimStatus = {
 
 const propertyStorageSubscribers = new Map<string, Set<() => void>>();
 const propertyStorageChannels = new Map<string, BroadcastChannel>();
+const propertyStorageEventListeners = new Map<string, (event: StorageEvent) => void>();
+const handledStorageNotificationTokens = new Map<string, Set<string>>();
+let storageNotificationCounter = 0;
 const legacyClaimSubscribers = new Set<() => void>();
 let legacyClaimChannel: BroadcastChannel | null = null;
 
 function getLegacyClaimChannel(): BroadcastChannel | null {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
   if (!legacyClaimChannel) {
-    legacyClaimChannel = new BroadcastChannel(`${PROPERTY_STORAGE_CHANNEL_NAME}:legacy-claim`);
-    legacyClaimChannel.addEventListener('message', (event: MessageEvent) => {
-      if (event.data?.type !== 'claim-changed') return;
-      for (const subscriber of legacyClaimSubscribers) subscriber();
-    });
+    try {
+      legacyClaimChannel = new BroadcastChannel(`${PROPERTY_STORAGE_CHANNEL_NAME}:legacy-claim`);
+      legacyClaimChannel.addEventListener('message', (event: MessageEvent) => {
+        if (event.data?.type !== 'claim-changed') return;
+        for (const subscriber of [...legacyClaimSubscribers]) subscriber();
+      });
+    } catch {
+      return null;
+    }
   }
   return legacyClaimChannel;
 }
@@ -128,12 +136,34 @@ export function subscribeLegacyProjectClaimChanges(subscriber: () => void): () =
 }
 
 function notifyLegacyProjectClaimChanged(): void {
-  for (const subscriber of legacyClaimSubscribers) subscriber();
-  getLegacyClaimChannel()?.postMessage({ type: 'claim-changed' });
+  for (const subscriber of [...legacyClaimSubscribers]) subscriber();
+  try {
+    getLegacyClaimChannel()?.postMessage({ type: 'claim-changed' });
+  } catch {
+    // Ignore blocked or closed BroadcastChannel instances.
+  }
 }
 
 function storageScopeKey(scope: StorageScope): string {
   return scope === null ? 'legacy' : `account:${encodeURIComponent(scope)}`;
+}
+
+function storageNotificationKey(key: string): string {
+  return `${PROPERTY_STORAGE_CHANNEL_NAME}:${key}`;
+}
+
+function dispatchPropertyStorageChange(key: string, token?: string): void {
+  if (typeof token === 'string' && token.length > 0) {
+    const seen = handledStorageNotificationTokens.get(key) ?? new Set<string>();
+    if (seen.has(token)) return;
+    seen.add(token);
+    if (seen.size > 64) {
+      const oldest = seen.values().next().value;
+      if (oldest !== undefined) seen.delete(oldest);
+    }
+    handledStorageNotificationTokens.set(key, seen);
+  }
+  for (const subscriber of [...(propertyStorageSubscribers.get(key) ?? [])]) subscriber();
 }
 
 function getPropertyStorageChannel(scope: StorageScope): BroadcastChannel | null {
@@ -141,30 +171,68 @@ function getPropertyStorageChannel(scope: StorageScope): BroadcastChannel | null
   const key = storageScopeKey(scope);
   let channel = propertyStorageChannels.get(key);
   if (!channel) {
-    channel = new BroadcastChannel(`${PROPERTY_STORAGE_CHANNEL_NAME}:${key}`);
-    channel.addEventListener('message', (event: MessageEvent) => {
-      if (event.data?.type !== 'changed') return;
-      for (const subscriber of propertyStorageSubscribers.get(key) ?? []) subscriber();
-    });
-    propertyStorageChannels.set(key, channel);
+    try {
+      channel = new BroadcastChannel(storageNotificationKey(key));
+      channel.addEventListener('message', (event: MessageEvent) => {
+        if (event.data?.type !== 'changed') return;
+        const token = typeof event.data?.token === 'string' ? event.data.token : undefined;
+        dispatchPropertyStorageChange(key, token);
+      });
+      propertyStorageChannels.set(key, channel);
+    } catch {
+      return null;
+    }
   }
   return channel;
 }
 
+function ensurePropertyStorageEventListener(key: string): void {
+  if (typeof window === 'undefined' || propertyStorageEventListeners.has(key)) return;
+  const signalKey = storageNotificationKey(key);
+  const listener = (event: StorageEvent) => {
+    if (event.key !== signalKey || !event.newValue) return;
+    dispatchPropertyStorageChange(key, event.newValue);
+  };
+  window.addEventListener('storage', listener);
+  propertyStorageEventListeners.set(key, listener);
+}
+
 export function subscribePropertyStorageChanges(subscriber: () => void, scope: StorageScope = null): () => void {
-  if (!getPropertyStorageChannel(scope)) return () => {};
+  if (typeof window === 'undefined') return () => {};
   const key = storageScopeKey(scope);
+  getPropertyStorageChannel(scope);
+  ensurePropertyStorageEventListener(key);
   const subscribers = propertyStorageSubscribers.get(key) ?? new Set<() => void>();
   subscribers.add(subscriber);
   propertyStorageSubscribers.set(key, subscribers);
   return () => {
     subscribers.delete(subscriber);
-    if (subscribers.size === 0) propertyStorageSubscribers.delete(key);
+    if (subscribers.size === 0) {
+      propertyStorageSubscribers.delete(key);
+      const listener = propertyStorageEventListeners.get(key);
+      if (listener) {
+        window.removeEventListener('storage', listener);
+        propertyStorageEventListeners.delete(key);
+      }
+      handledStorageNotificationTokens.delete(key);
+    }
   };
 }
 
 function notifyPropertyStorageChanged(scope: StorageScope = null): void {
-  getPropertyStorageChannel(scope)?.postMessage({ type: 'changed' });
+  if (typeof window === 'undefined') return;
+  const key = storageScopeKey(scope);
+  const token = `${Date.now()}:${++storageNotificationCounter}:${Math.random().toString(36).slice(2)}`;
+  try {
+    getPropertyStorageChannel(scope)?.postMessage({ type: 'changed', token });
+  } catch {
+    // Fall back to the localStorage storage event when BroadcastChannel is blocked or closed.
+  }
+  try {
+    window.localStorage.setItem(storageNotificationKey(key), token);
+  } catch {
+    // Keep cross-tab BroadcastChannel updates working when localStorage is blocked or full.
+  }
 }
 
 function compareProjectText(leftValue: string, rightValue: string): number {
@@ -186,8 +254,8 @@ export function sortPropertyProjects(
   return [...projects].sort((left, right) => {
     if (order === 'recent') return recentFirst(left, right);
 
-    const leftName = left.projectName || 'Transformatiescan';
-    const rightName = right.projectName || 'Transformatiescan';
+    const leftName = left.projectName.trim() || 'Transformatiescan';
+    const rightName = right.projectName.trim() || 'Transformatiescan';
     const primaryOrder = order === 'name'
       ? compareProjectText(leftName, rightName)
       : compareProjectText(left.municipality, right.municipality);
@@ -302,6 +370,15 @@ function validateProject(project: unknown): asserts project is PropertyProject {
       importError('een conceptverwijzing is ongeldig.');
     }
   }
+  if (project.alternativeResultKeys !== undefined) {
+    if (!isRecord(project.alternativeResultKeys)) importError('de alternatieve conceptverwijzingen zijn ongeldig.');
+    for (const [action, keys] of Object.entries(project.alternativeResultKeys)) {
+      if (!PROPERTY_ACTIONS.includes(action as PropertyAction) || !Array.isArray(keys)
+        || keys.some((key) => !isNonEmptyString(key)) || new Set(keys).size !== keys.length) {
+        importError('een alternatieve conceptverwijzing is ongeldig.');
+      }
+    }
+  }
   if (typeof project.selectedResult === 'string' && !project.resultKeys[project.selectedResult as PropertyAction]) {
     importError('het gekozen concept heeft geen opgeslagen afbeelding.');
   }
@@ -332,9 +409,15 @@ function validateProject(project: unknown): asserts project is PropertyProject {
  */
 const SUPPORTED_LEGACY_ARCHIVE_VERSIONS = [0] as const;
 
+export function isLegacyPropertyProjectArchive(value: unknown): boolean {
+  return isRecord(value)
+    && value.format === 'realestatex-property-project'
+    && (SUPPORTED_LEGACY_ARCHIVE_VERSIONS as readonly unknown[]).includes(value.version);
+}
+
 function migrateProjectArchive(value: unknown): unknown {
   if (!isRecord(value) || value.format !== 'realestatex-property-project') return value;
-  if (!(SUPPORTED_LEGACY_ARCHIVE_VERSIONS as readonly unknown[]).includes(value.version)) return value;
+  if (!isLegacyPropertyProjectArchive(value)) return value;
   const project = isRecord(value.project) ? value.project : undefined;
   return {
     ...value,
@@ -374,6 +457,12 @@ function validateArchive(value: unknown): asserts value is PropertyProjectArchiv
   if (value.project.originalKey) requiredImages.set(value.project.originalKey, 'original');
   for (const key of Object.values(value.project.resultKeys)) {
     if (typeof key === 'string') {
+      if (requiredImages.has(key)) importError('dezelfde foto wordt op meerdere plekken gebruikt.');
+      requiredImages.set(key, 'concept');
+    }
+  }
+  for (const keys of Object.values(value.project.alternativeResultKeys ?? {})) {
+    for (const key of keys ?? []) {
       if (requiredImages.has(key)) importError('dezelfde foto wordt op meerdere plekken gebruikt.');
       requiredImages.set(key, 'concept');
     }
@@ -558,7 +647,7 @@ export class PropertyProjectConflictError extends Error {
   }
 }
 
-const PROJECT_MERGE_EXCLUDED_FIELDS = new Set(['id', 'originalKey', 'resultKeys', 'selectedResult', 'updatedAt']);
+const PROJECT_MERGE_EXCLUDED_FIELDS = new Set(['id', 'originalKey', 'resultKeys', 'alternativeResultKeys', 'selectedResult', 'updatedAt']);
 
 function mergeProjectDetails(project: PropertyProject, stored: PropertyProject, base: PropertyProject): { merged: PropertyProject; conflicts: string[] } {
   const merged = { ...stored } as Record<string, unknown>;
@@ -601,6 +690,7 @@ export async function updatePropertyProject(project: PropertyProject, scope: Sto
           return;
         }
         const resultKeys = stored.resultKeys ?? {};
+        const alternativeResultKeys = stored.alternativeResultKeys;
         const selectedResult = project.selectedResult && resultKeys[project.selectedResult]
           ? project.selectedResult
           : stored.selectedResult && resultKeys[stored.selectedResult]
@@ -620,6 +710,7 @@ export async function updatePropertyProject(project: PropertyProject, scope: Sto
           ...next,
           originalKey: stored.originalKey,
           resultKeys,
+          ...(alternativeResultKeys ? { alternativeResultKeys } : {}),
           selectedResult,
         };
         store.put(result);
@@ -659,10 +750,11 @@ export async function savePropertyProjectWithImage(project: PropertyProject, ima
   }
 }
 
-function referencedProjectImageKeys(project: Pick<PropertyProject, 'originalKey' | 'resultKeys'>): Set<string> {
+function referencedProjectImageKeys(project: Pick<PropertyProject, 'originalKey' | 'resultKeys' | 'alternativeResultKeys'>): Set<string> {
   return new Set([
     project.originalKey,
     ...Object.values(project.resultKeys),
+    ...Object.values(project.alternativeResultKeys ?? {}).flat(),
   ].filter((key): key is string => Boolean(key)));
 }
 
@@ -870,6 +962,51 @@ export async function savePropertyConceptImage(
   );
 }
 
+export async function savePropertyConceptAlternative(
+  projectId: string,
+  action: PropertyAction,
+  image: PropertyImageRecord,
+  scope: StorageScope = null,
+): Promise<void> {
+  const db = await openDb(scope);
+  let missingProject = false;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction([PROJECTS, IMAGES], 'readwrite');
+      const projectStore = transaction.objectStore(PROJECTS);
+      const imageStore = transaction.objectStore(IMAGES);
+      const request = projectStore.get(projectId);
+      request.onsuccess = () => {
+        const current = request.result as PropertyProject | undefined;
+        if (!current) {
+          missingProject = true;
+          transaction.abort();
+          return;
+        }
+        const alternatives = current.alternativeResultKeys ?? {};
+        projectStore.put({
+          ...current,
+          alternativeResultKeys: {
+            ...alternatives,
+            [action]: [...(alternatives[action] ?? []), image.key],
+          },
+          updatedAt: new Date().toISOString(),
+        });
+        imageStore.put(image);
+      };
+      request.onerror = () => reject(request.error);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error('Het alternatieve concept kon niet worden opgeslagen.'));
+      transaction.onabort = () => reject(missingProject
+        ? new Error('Het project bestaat niet meer in deze browser.')
+        : transaction.error ?? new Error('Het alternatieve concept kon niet worden opgeslagen.'));
+    });
+    notifyPropertyStorageChanged(scope);
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadPropertyProjects(scope: StorageScope = null): Promise<PropertyProject[]> {
   const db = await openDb(scope);
   try {
@@ -916,6 +1053,10 @@ function duplicateProjectFingerprint(project: PropertyProject, imageFingerprints
       const key = project.resultKeys[action];
       return key ? [[action, imageIdentity(key)]] : [];
     })),
+    alternatives: Object.fromEntries(PROPERTY_ACTIONS.flatMap((action) => {
+      const keys = project.alternativeResultKeys?.[action] ?? [];
+      return keys.length ? [[action, keys.map(imageIdentity)]] : [];
+    })),
   });
 }
 
@@ -948,6 +1089,7 @@ export async function findMatchingSavedPropertyProject(rawArchive: unknown, scop
         const imageKeys = new Set(candidates.flatMap((project) => [
           ...(project.originalKey ? [project.originalKey] : []),
           ...Object.values(project.resultKeys).filter((key): key is string => Boolean(key)),
+          ...Object.values(project.alternativeResultKeys ?? {}).flat(),
         ]));
         for (const key of imageKeys) {
           const request = imageStore.get(key);
@@ -1052,6 +1194,7 @@ export async function deletePropertyProject(project: Pick<PropertyProject, 'id' 
         const imageKeys = new Set([
           projectToDelete?.originalKey ?? '',
           ...Object.values(projectToDelete?.resultKeys ?? {}),
+          ...Object.values(projectToDelete?.alternativeResultKeys ?? {}).flat(),
         ].filter((key): key is string => Boolean(key)));
         const referencedImageKeys = new Set(
           storedProjects
@@ -1059,6 +1202,7 @@ export async function deletePropertyProject(project: Pick<PropertyProject, 'id' 
             .flatMap((storedProject) => [
               storedProject.originalKey,
               ...Object.values(storedProject.resultKeys),
+              ...Object.values(storedProject.alternativeResultKeys ?? {}).flat(),
             ])
             .filter((key): key is string => Boolean(key)),
         );
@@ -1192,6 +1336,7 @@ export async function loadPropertyProjectPhotoState(
   project: PropertyProject;
   original?: PropertyImageRecord;
   results: Partial<Record<PropertyAction, PropertyImageRecord>>;
+  alternatives: { action: PropertyAction; image: PropertyImageRecord }[];
   missingOriginal: boolean;
   missingConcepts: PropertyAction[];
 } | undefined> {
@@ -1205,6 +1350,7 @@ export async function loadPropertyProjectPhotoState(
       let project: PropertyProject | undefined;
       let original: PropertyImageRecord | undefined;
       const results: Partial<Record<PropertyAction, PropertyImageRecord>> = {};
+      const alternatives: { action: PropertyAction; image: PropertyImageRecord }[] = [];
 
       projectRequest.onsuccess = () => {
         project = projectRequest.result as PropertyProject | undefined;
@@ -1224,6 +1370,15 @@ export async function loadPropertyProjectPhotoState(
             if (image) results[action as PropertyAction] = image;
           };
         }
+        for (const [action, keys] of Object.entries(project.alternativeResultKeys ?? {})) {
+          for (const key of keys ?? []) {
+            const imageRequest = imageStore.get(key);
+            imageRequest.onsuccess = () => {
+              const image = imageRequest.result as PropertyImageRecord | undefined;
+              if (image) alternatives.push({ action: action as PropertyAction, image });
+            };
+          }
+        }
       };
       projectRequest.onerror = () => reject(projectRequest.error ?? new Error('Het opgeslagen project kon niet worden gelezen.'));
       transaction.oncomplete = () => {
@@ -1235,6 +1390,7 @@ export async function loadPropertyProjectPhotoState(
           project,
           original,
           results,
+          alternatives,
           missingOriginal: Boolean(project.originalKey) && !original,
           missingConcepts: PROPERTY_ACTIONS.filter((action) => {
             const key = project!.resultKeys[action];
@@ -1250,24 +1406,33 @@ export async function loadPropertyProjectPhotoState(
   }
 }
 
-export async function loadPropertyProjectImages(project: Pick<PropertyProject, 'originalKey' | 'resultKeys'>, scope: StorageScope = null): Promise<{
+export async function loadPropertyProjectImages(project: Pick<PropertyProject, 'originalKey' | 'resultKeys' | 'alternativeResultKeys'>, scope: StorageScope = null): Promise<{
   original?: PropertyImageRecord;
   results: Partial<Record<PropertyAction, PropertyImageRecord>>;
+  alternatives: { action: PropertyAction; image: PropertyImageRecord }[];
   missingOriginal: boolean;
   missingConcepts: PropertyAction[];
 }> {
   const original = project.originalKey ? await loadPropertyImage(project.originalKey, scope) : undefined;
   const missingConcepts: PropertyAction[] = [];
   const results: Partial<Record<PropertyAction, PropertyImageRecord>> = {};
+  const alternatives: { action: PropertyAction; image: PropertyImageRecord }[] = [];
   for (const [action, key] of Object.entries(project.resultKeys)) {
     if (!key) continue;
     const image = await loadPropertyImage(key, scope);
     if (image) results[action as PropertyAction] = image;
     else missingConcepts.push(action as PropertyAction);
   }
+  for (const [action, keys] of Object.entries(project.alternativeResultKeys ?? {})) {
+    for (const key of keys ?? []) {
+      const image = await loadPropertyImage(key, scope);
+      if (image) alternatives.push({ action: action as PropertyAction, image });
+    }
+  }
   return {
     original,
     results,
+    alternatives,
     missingOriginal: Boolean(project.originalKey) && !original,
     missingConcepts,
   };
@@ -1277,6 +1442,7 @@ export async function exportPropertyProject(project: PropertyProject, scope: Sto
   const imageKeys = [...new Set([
     ...(project.originalKey ? [project.originalKey] : []),
     ...Object.values(project.resultKeys).filter((key): key is string => Boolean(key)),
+    ...Object.values(project.alternativeResultKeys ?? {}).flat(),
   ])];
   if (imageKeys.length && !project.originalKey) {
     throw new Error('Dit project kan niet volledig worden geëxporteerd: de bronfoto ontbreekt.');
@@ -1358,6 +1524,9 @@ async function prepareImportedPropertyProject(archive: PropertyProjectArchive): 
   for (const [action, key] of Object.entries(archive.project.resultKeys)) {
     if (key) imageKinds.set(key, action as PropertyAction);
   }
+  for (const [action, keys] of Object.entries(archive.project.alternativeResultKeys ?? {})) {
+    for (const key of keys ?? []) imageKinds.set(key, action as PropertyAction);
+  }
   for (const image of archive.images) {
     const kind = imageKinds.get(image.key);
     keyMap.set(image.key, `${id}-${kind}-${crypto.randomUUID()}`);
@@ -1371,6 +1540,12 @@ async function prepareImportedPropertyProject(archive: PropertyProjectArchive): 
       action,
       key ? keyMap.get(key) : undefined,
     ])) as PropertyProject['resultKeys'],
+    ...(archive.project.alternativeResultKeys ? {
+      alternativeResultKeys: Object.fromEntries(Object.entries(archive.project.alternativeResultKeys).map(([action, keys]) => [
+        action,
+        keys?.map((key) => keyMap.get(key)!),
+      ])) as PropertyProject['alternativeResultKeys'],
+    } : {}),
   };
   const images: PropertyImageRecord[] = await Promise.all(archive.images.map(async (image) => {
     const blob = base64ToBlob(image.blobBase64, image.mimeType);
@@ -1529,15 +1704,36 @@ async function importPropertyProjectUnlocked(archiveInput: unknown, scope: Stora
   return prepared.project;
 }
 
-export async function importPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+export async function previewPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null) {
+  const convertedFromLegacy = isRecord(rawPortfolio)
+    && rawPortfolio.format === 'realestatex-property-portfolio'
+    && ((SUPPORTED_LEGACY_ARCHIVE_VERSIONS as readonly unknown[]).includes(rawPortfolio.version)
+      || (Array.isArray(rawPortfolio.projects) && rawPortfolio.projects.some(isLegacyPropertyProjectArchive)));
   const portfolioInput = migratePortfolioArchive(rawPortfolio);
   validatePortfolioArchive(portfolioInput);
   const preparedProjects: PreparedPropertyProject[] = [];
   for (const archive of portfolioInput.projects) {
     preparedProjects.push(await prepareImportedPropertyProject(archive));
   }
-  await writeImportedProjectsAtomically(preparedProjects, scope);
-  return preparedProjects.map(({ project }) => project);
+  // Keep verified images private and bind confirmation to the original account.
+  return {
+    convertedFromLegacy,
+    projects: preparedProjects.map(({ project, images }) => ({
+      name: project.projectName.trim() || 'Transformatiescan',
+      photoCount: images.filter(image => !image.isConcept).length,
+      conceptCount: images.filter(image => image.isConcept).length,
+    })),
+    async restore() {
+      await writeImportedProjectsAtomically(preparedProjects, scope);
+      return preparedProjects.map(({ project }) => project);
+    },
+  };
+}
+
+export type PortfolioPreview = Awaited<ReturnType<typeof previewPropertyPortfolio>>;
+
+export async function importPropertyPortfolio(rawPortfolio: unknown, scope: StorageScope = null): Promise<PropertyProject[]> {
+  return (await previewPropertyPortfolio(rawPortfolio, scope)).restore();
 }
 
 function requireAccountId(accountId: string): void {
@@ -1820,6 +2016,8 @@ export function createPropertyProjectStorage(accountId: string) {
       cleanupPendingPropertyImages(additionalKeys, accountId),
     savePropertyConceptImage: (projectId: string, action: PropertyAction, image: PropertyImageRecord, splitRatio: number, expectedSourceKey?: string) =>
       savePropertyConceptImage(projectId, action, image, splitRatio, accountId, expectedSourceKey),
+    savePropertyConceptAlternative: (projectId: string, action: PropertyAction, image: PropertyImageRecord) =>
+      savePropertyConceptAlternative(projectId, action, image, accountId),
     loadPropertyProjects: () => loadPropertyProjects(accountId),
     findMatchingSavedPropertyProject: (archive: unknown) => findMatchingSavedPropertyProject(archive, accountId),
     loadPropertyProjectsWithPhotoHealth: () => loadPropertyProjectsWithPhotoHealth(accountId),
@@ -1830,11 +2028,12 @@ export function createPropertyProjectStorage(accountId: string) {
     deletePropertyImage: (key: string) => deletePropertyImage(key, accountId),
     loadPropertyImage: (key: string) => loadPropertyImage(key, accountId),
     loadPropertyProjectPhotoState: (id: string) => loadPropertyProjectPhotoState(id, accountId),
-    loadPropertyProjectImages: (project: Pick<PropertyProject, 'originalKey' | 'resultKeys'>) => loadPropertyProjectImages(project, accountId),
+    loadPropertyProjectImages: (project: Pick<PropertyProject, 'originalKey' | 'resultKeys' | 'alternativeResultKeys'>) => loadPropertyProjectImages(project, accountId),
     exportPropertyProject: (project: PropertyProject) => exportPropertyProject(project, accountId),
     exportPropertyPortfolio: (projects: PropertyProject[]) => exportPropertyPortfolio(projects, accountId),
     importPropertyProject: (archive: unknown) => importPropertyProject(archive, accountId),
     importPropertyProjectUnlessDuplicate: (archive: unknown) => importPropertyProjectUnlessDuplicate(archive, accountId),
+    previewPropertyPortfolio: (portfolio: unknown) => previewPropertyPortfolio(portfolio, accountId),
     importPropertyPortfolio: (portfolio: unknown) => importPropertyPortfolio(portfolio, accountId),
     getLegacyProjectClaimStatus: () => getLegacyProjectClaimStatus(accountId),
     claimLegacyPropertyProjects: () => claimLegacyPropertyProjects(accountId),

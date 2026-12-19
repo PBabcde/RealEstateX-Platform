@@ -26,15 +26,36 @@ const projectFixtures = [
     id: 'sort-sync-alpha',
     address: '2 Alpha Road',
     municipality: 'Utrecht',
-    projectName: 'Alpha order fixture',
+    projectName: '',
     updatedAt: '2026-10-04T12:00:00.000Z',
   },
   {
     id: 'sort-sync-zulu',
     address: '9 Zulu Lane',
     municipality: 'Aalsmeer',
-    projectName: 'Zulu order fixture',
+    projectName: '   ',
     updatedAt: '2026-10-03T12:00:00.000Z',
+  },
+  {
+    id: 'sort-sync-shared-utrecht',
+    address: '12 Shared Street',
+    municipality: 'Utrecht',
+    projectName: 'Shared Project',
+    updatedAt: '2026-10-02T12:00:00.000Z',
+  },
+  {
+    id: 'sort-sync-shared-amsterdam-new',
+    address: '14 Shared Street',
+    municipality: 'Amsterdam',
+    projectName: 'Shared Project',
+    updatedAt: '2026-10-01T12:00:00.000Z',
+  },
+  {
+    id: 'sort-sync-shared-amsterdam-old',
+    address: '16 Shared Street',
+    municipality: 'Amsterdam',
+    projectName: 'Shared Project',
+    updatedAt: '2026-09-30T12:00:00.000Z',
   },
 ].map((fixture) => ({
   ...fixture,
@@ -74,9 +95,12 @@ async function initialize() {
   if (projects.length !== projectFixtures.length) {
     throw new Error('The project-order test fixtures could not be loaded from IndexedDB.');
   }
-  savePropertyProjectSortOrderPreference(initialOrder, accountId);
+  if (requestedInitialOrder === 'name' || requestedInitialOrder === 'municipality') {
+    savePropertyProjectSortOrderPreference(initialOrder, accountId);
+  }
   savePropertyProjectSortOrderPreference('municipality', null);
 
+  let root = createRoot(document.querySelector('#root'));
   const managerProps = {
     accountId,
     legacyClaimStatus: { status: 'none', projectCount: 0 },
@@ -89,7 +113,9 @@ async function initialize() {
     activeProjectId: null,
     transferError: '',
     transferNotice: '',
-    onClose() {},
+    onClose() {
+      root.render(null);
+    },
     onCreate() {},
     onOpen() {},
     onDelete() {},
@@ -98,7 +124,6 @@ async function initialize() {
     onImport() {},
     onImportPortfolio() {},
   };
-  let root = createRoot(document.querySelector('#root'));
   const mountProjectManager = (scope = accountId) => root.render(createElement(ProjectManager, {
     ...managerProps,
     accountId: scope,
@@ -109,6 +134,9 @@ async function initialize() {
     readPreference: (scope) => loadPropertyProjectSortOrderPreference(scope),
     preferenceKey: `realestatex.property-project-sort-order:${encodeURIComponent(accountId)}`,
     switchAccount: (scope) => mountProjectManager(scope),
+    reopen() {
+      mountProjectManager();
+    },
     readProjects: async () => (await storage.loadPropertyProjects())
       .filter((project) => projectIds.has(project.id))
       .sort((left, right) => left.id.localeCompare(right.id)),

@@ -53,28 +53,43 @@ function image(key, content, isConcept) {
 function crossTabProject(accountKey) {
   const projectId = 'privacy-cross-tab-shared-project';
   const label = accountKey === 'a' ? 'Account A' : 'Account B';
+  const purchasePrice = accountKey === 'a' ? 210000 : 315000;
   return {
     ...legacyProject,
     id: projectId,
     address: accountKey === 'a' ? '11 Private A Street' : '22 Private B Street',
     municipality: accountKey === 'a' ? 'Utrecht' : 'Leiden',
     projectName: `${label} private project`,
+    notes: `${label} confidential backup notes`,
+    purchasePrice,
+    estimatedValue: purchasePrice + 50000,
+    roiFields: { ...legacyProject.roiFields, purchasePrice, estimatedValue: purchasePrice + 50000 },
+    units: [{ id: `${accountKey}-private-unit`, label: `${label} unit`, area: accountKey === 'a' ? 61 : 84, value: purchasePrice + 50000, flipped: false }],
     originalKey: 'privacy-cross-tab-shared-source',
     resultKeys: { stage: 'privacy-cross-tab-shared-concept' },
     selectedResult: 'stage',
   };
 }
 
-function crossTabImage(key, marker, isConcept) {
+async function crossTabImage(key, marker, isConcept) {
   const color = marker.includes('account-a')
     ? (isConcept ? '#e06b45' : '#426f9c')
     : (isConcept ? '#a04c8e' : '#56816a');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" data-marker="${marker}"><rect width="12" height="12" fill="${color}"/></svg>`;
+  const canvas = document.createElement('canvas');
+  canvas.width = 12;
+  canvas.height = 12;
+  const context = canvas.getContext('2d');
+  assert(context, 'The browser could not create a canvas for the account-specific photo fixture.');
+  context.fillStyle = color;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((value) => value ? resolve(value) : reject(new Error('The browser could not encode the account-specific photo fixture.')), 'image/png');
+  });
   return {
     key,
-    blob: new Blob([svg], { type: 'image/svg+xml' }),
+    blob,
     label: isConcept ? marker : `${marker} source`,
-    mimeType: 'image/svg+xml',
+    mimeType: 'image/png',
     isConcept,
     disclaimer: isConcept ? 'AI-concept, not a factual representation.' : 'Source photo stored locally.',
     createdAt: legacyProject.updatedAt,
@@ -138,10 +153,10 @@ async function runCrossTabAccountScope() {
       const marker = `privacy-${key === 'a' ? 'account-a' : 'account-b'}`;
       await scopedStorage.savePropertyProjectWithImage(
         fixture,
-        crossTabImage(fixture.originalKey, `${marker}-source`, false),
+        await crossTabImage(fixture.originalKey, `${marker}-source`, false),
       );
       await scopedStorage.savePropertyImage(
-        crossTabImage(fixture.resultKeys.stage, `${marker}-concept`, true),
+        await crossTabImage(fixture.resultKeys.stage, `${marker}-concept`, true),
       );
     }
   }
@@ -166,6 +181,12 @@ async function runCrossTabAccountScope() {
         storage.loadPropertyImage(project.originalKey),
         storage.loadPropertyImage(project.resultKeys.stage),
       ]);
+      const toBase64 = async (blob) => {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return btoa(binary);
+      };
       return {
         projectId: storedProject?.id,
         projectName: storedProject?.projectName,
@@ -173,8 +194,23 @@ async function runCrossTabAccountScope() {
         municipality: storedProject?.municipality,
         originalKey: storedProject?.originalKey,
         conceptKey: storedProject?.resultKeys.stage,
-        sourceBytes: await source?.blob.text(),
-        conceptBytes: await concept?.blob.text(),
+        project: storedProject,
+        sourceBytesBase64: source ? await toBase64(source.blob) : undefined,
+        conceptBytesBase64: concept ? await toBase64(concept.blob) : undefined,
+        sourceLabel: source?.label,
+        conceptLabel: concept?.label,
+        sourceMimeType: source?.mimeType,
+        conceptMimeType: concept?.mimeType,
+        sourceIsConcept: source?.isConcept,
+        conceptIsConcept: concept?.isConcept,
+      };
+    },
+    exportOwnArchives: async () => {
+      const ownProject = await storage.loadPropertyProject(project.id);
+      if (!ownProject) throw new Error('The account-scoped exporter could not load its own project.');
+      return {
+        project: await storage.exportPropertyProject(ownProject),
+        portfolio: await storage.exportPropertyPortfolio([ownProject]),
       };
     },
     getNotificationCount: () => notificationCount,
@@ -254,6 +290,7 @@ async function run() {
     .map((element) => element.src)
     .filter((url) => url.startsWith('blob:'));
   assert(activeObjectUrls.every((url) => objectUrlsCreated.includes(url)), 'The displayed project images were not tracked as active object URLs.');
+  assert(activeObjectUrls.every((url) => !objectUrlsRevoked.includes(url)), 'Opening the Account A project revoked its own preview URLs before the account switch.');
 
   assert(typeof window.__setPropertyTestUser === 'function', 'The test auth fixture could not switch accounts.');
   window.__setPropertyTestUser(secondAccountId, null);
@@ -270,10 +307,78 @@ async function run() {
   assert(!(await accountB.loadPropertyProjects()).some((project) => project.projectName === legacyProject.projectName), 'Account B storage contains Account A projects after switching.');
   assert((await accountA.loadPropertyProjects()).some((project) => project.projectName === legacyProject.projectName), 'Switching accounts removed Account A project data.');
 
+  document.querySelector('[data-testid="button-close-projects"]')?.click();
+  window.__setPropertyTestUser(PROPERTY_STORAGE_TEST_ACCOUNT_ID, null);
+  await waitFor(() => {
+    const photos = Array.from(document.querySelectorAll('img')).filter((element) => element.src.startsWith('blob:'));
+    return photos.length >= 2;
+  }, 'Account A project photos to load again');
+  const emptyProject = {
+    ...legacyProject,
+    id: 'account-a-delayed-photo-empty-project',
+    projectName: 'Account A delayed-photo empty project',
+    originalKey: '',
+    resultKeys: {},
+    selectedResult: null,
+    updatedAt: new Date().toISOString(),
+  };
+  await accountA.savePropertyProject(emptyProject);
+  document.querySelector('[data-testid="button-open-projects"]').click();
+  await waitFor(() => document.querySelector(`[data-testid="button-open-project-${emptyProject.id}"]`), 'the empty Account A project to appear');
+  document.querySelector(`[data-testid="button-open-project-${emptyProject.id}"]`).click();
+  await waitFor(() => !document.querySelector('[data-testid="dialog-project-manager"]'), 'the empty Account A project to open');
+  document.querySelector('[data-testid="button-open-projects"]').click();
+  await waitFor(() => document.querySelector(`[data-testid="button-open-project-${claimedProject.id}"]`), 'Account A saved project to reopen');
+
+  const delayedPhotoRead = { paused: false, release: null, intercepted: false };
+  const nativeObjectStoreGet = IDBObjectStore.prototype.get;
+  IDBObjectStore.prototype.get = function(key, ...options) {
+    const request = nativeObjectStoreGet.call(this, key, ...options);
+    if (this.name === 'images' && key === claimedProject.originalKey && !delayedPhotoRead.intercepted) {
+      delayedPhotoRead.intercepted = true;
+      queueMicrotask(() => {
+        const onSuccess = request.onsuccess;
+        request.onsuccess = (event) => {
+          delayedPhotoRead.paused = true;
+          delayedPhotoRead.release = () => onSuccess.call(request, event);
+        };
+      });
+    }
+    return request;
+  };
+  const lateUrlStart = objectUrlsCreated.length;
+  const reopenButton = document.querySelector(`[data-testid="button-open-project-${claimedProject.id}"]`);
+  assert(reopenButton && !reopenButton.disabled, 'The saved Account A project was not available for reopening.');
+  reopenButton.click();
+  await waitFor(() => delayedPhotoRead.intercepted, `Account A image read to start (key: ${claimedProject.originalKey})`, 5000);
+  await waitFor(() => delayedPhotoRead.paused, 'Account A photo read to pause before returning');
+  assert(delayedPhotoRead.intercepted && delayedPhotoRead.release, 'The test did not pause the account-scoped photo read.');
+  window.__setPropertyTestUser(secondAccountId, null);
+  await waitFor(() => document.body.textContent.includes('Start met één listingfoto')
+    && Boolean(document.querySelector('[data-testid="button-open-projects"]'))
+    && !Array.from(document.querySelectorAll('input')).some((input) => input.value === emptyProject.projectName),
+  'Account B studio to load during the paused photo read');
+  delayedPhotoRead.release();
+  await waitFor(
+    () => objectUrlsCreated.length >= lateUrlStart + 2
+      && objectUrlsCreated.slice(lateUrlStart).every((url) => objectUrlsRevoked.includes(url)),
+    'late Account A preview URLs to be revoked',
+  );
+  IDBObjectStore.prototype.get = nativeObjectStoreGet;
+  const lateAccountUrls = objectUrlsCreated.slice(lateUrlStart);
+  assert(
+    !Array.from(document.querySelectorAll('img')).some((element) => lateAccountUrls.includes(element.src)),
+    'An Account A image appeared in Account B after the delayed read completed.',
+  );
+  assert(
+    lateAccountUrls.every((url) => objectUrlsRevoked.includes(url)),
+    'A temporary object URL created by the delayed Account A read was not revoked.',
+  );
+
   URL.createObjectURL = createNative;
   URL.revokeObjectURL = revokeNative;
   result.dataset.status = 'passed';
-  result.textContent = 'Passed: unclaimed legacy projects stayed hidden until the signed-in account explicitly claimed them; projects and image bytes remained isolated between accounts; and active image URLs were revoked on account switch.';
+  result.textContent = 'Passed: unclaimed projects stayed hidden until claimed; account project data and photos stayed isolated; rendered and delayed photo URLs were revoked on account switch.';
 }
 
 const fail = (error) => {

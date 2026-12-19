@@ -86,7 +86,7 @@ async function parseDeal(
       : CreateDealBody.shape.investmentAssumptions.parse(body.investmentAssumptions);
   const deal: DealRecord = {
     investmentAssumptions,
-    ...await checkLocation(property, Boolean(investmentAssumptions)),
+    ...await checkLocation(property, Boolean(investmentAssumptions), existing?.evidence),
     dealId: existing?.dealId ?? createId(),
     propertyId,
     title: stringField(body.title ?? existing?.title ?? property.adres, "title"),

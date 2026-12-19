@@ -260,7 +260,8 @@ router.patch(
     const scenario = scoreScenario({
       ...existing,
       ...parsed.data,
-      ...await checkLocation(property, Boolean((parsed.data.investmentAssumptions ?? existing.investmentAssumptions))),
+      propertyType: property.type, energyLabel: property.energielabel, woonoppervlak: property.woonoppervlak,
+      ...await checkLocation(property, Boolean((parsed.data.investmentAssumptions ?? existing.investmentAssumptions)), existing.evidence),
       ...(typeof parsed.data.title === "string"
         ? { title: parsed.data.title.trim() }
         : {}),

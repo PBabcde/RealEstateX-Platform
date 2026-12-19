@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { calculateRentalOverview } from '@workspace/api-client-react';
+import { ApiError, calculateRentalOverview, useDownloadPropertyReportPdf, useGetPropertyReport, getDownloadPropertyReportPdfQueryKey, getGetPropertyReportQueryKey } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useCalculateMortgage, useCalculateRentalOverview, useCalculateValuation, useCreateProperty, useDeleteProperty, useGetDailyMarketPulse, useGetDashboardSummary, useGetMarketTrends, useGetProperty, useGetPublicContributionLinks, useGetSuiteOverview, useListProperties, useUpdateProperty, getGetDailyMarketPulseQueryKey, getGetDashboardSummaryQueryKey, getGetMarketTrendsQueryKey, getGetPropertyQueryKey, getGetPublicContributionLinksQueryKey, getGetSuiteOverviewQueryKey, getListPropertiesQueryKey } from '@workspace/api-client-react';
 import type { DailyMarketPulse } from '@workspace/api-client-react';
-import { ArrowLeftRight, ArrowRight, BarChart3, Building2, Boxes, Calculator, ChevronDown, Check, CircleDollarSign, Edit3, Filter, Home, MapPin, Percent, Plus, Search, Sparkles, Trash2, TrendingUp, X, Radar, Zap } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, BarChart3, Building2, Boxes, Calculator, ChevronDown, Check, CircleDollarSign, Download, Edit3, FileText, Filter, Home, MapPin, Percent, Plus, Search, Sparkles, Trash2, TrendingUp, X, Radar, Zap } from 'lucide-react';
 import { EnergyXModule } from '@/components/energyx-module';
 import { AppShell } from '@/components/app-shell';
 import { CheckRow, EmptyBlock, ErrorBlock, formatDate, formatEuro, formatNumber, LoadingBlock, SectionHeading, StatusPill, SubmitButton, TrendValue } from '@/components/ui-elements';
@@ -113,6 +113,116 @@ function PropertyDialog({ propertyId, onClose }: { propertyId?: string; onClose:
   return <div className="fixed inset-0 z-50 grid place-items-center bg-[#101a2b]/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" data-testid="dialog-property"><div className="max-h-[92dvh] w-full max-w-xl overflow-auto rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-8"><div className="mb-6 flex items-start justify-between"><div><p className="mono text-[10px] uppercase tracking-[0.2em] text-[#c17b21]">{propertyId ? 'Object bewerken' : 'Nieuw object'}</p><h2 className="display mt-2 text-2xl font-bold tracking-[-0.05em]">{propertyId ? 'Werk de gegevens bij' : 'Breng een object in beeld'}</h2></div><button onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary" aria-label="Sluit dialoog" data-testid="button-close-property-dialog"><X size={18} /></button></div>{detail.isLoading && propertyId ? <LoadingBlock lines={6} /> : <form onSubmit={submit} className="space-y-4"><Field label="Adres (inclusief postcode en plaats voor de regiotoets)" value={form.adres} onChange={set('adres')} placeholder="Grote Markt 1, 4201 EA Gorinchem" required /><div className="grid gap-4 sm:grid-cols-2"><Field label="Type" value={form.type} onChange={set('type')} placeholder="Appartement" required /><Field label="Energielabel" value={form.energielabel} onChange={set('energielabel')} placeholder="A" required /></div><div className="grid gap-4 sm:grid-cols-3"><Field label="Bouwjaar" type="number" value={form.bouwjaar} onChange={set('bouwjaar')} placeholder="2018" required /><Field label="Woonoppervlak (m²)" type="number" value={form.woonoppervlak} onChange={set('woonoppervlak')} placeholder="82" required /><Field label="Perceel (m²)" type="number" value={form.perceel} onChange={set('perceel')} placeholder="—" /></div><Field label="Kenmerken" value={form.kenmerken} onChange={set('kenmerken')} placeholder="balkon, parkeerplaats, monument" />{(create.isError || update.isError) && <p className="text-xs font-semibold text-[#a4443b]" data-testid="status-form-error">Controleer de gegevens en probeer het opnieuw.</p>}{notice && <p className="flex items-center gap-2 text-xs font-semibold text-[#25806e]" data-testid="status-form-success"><Check size={14} />{notice}</p>}<div className="pt-2"><SubmitButton pending={pending}>{propertyId ? 'Wijzigingen opslaan' : 'Object toevoegen'}</SubmitButton></div></form>}</div></div>;
 }
 
+function reportErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return 'Je sessie is verlopen. Meld je opnieuw aan en probeer het rapport opnieuw te openen.';
+    if (error.status === 403) return 'Je hebt geen toegang tot dit objectrapport.';
+    if (error.status === 404) return 'Dit object is niet meer beschikbaar. Het is mogelijk verwijderd of verlopen.';
+    if (error.status === 400) return 'Het rapport kan niet worden gemaakt met de huidige objectgegevens. Werk het dossier bij en probeer het opnieuw.';
+  }
+  return 'Het rapport kon niet worden opgehaald. Controleer je verbinding en probeer het opnieuw.';
+}
+
+function PropertyReportDialog({ propertyId, onClose }: { propertyId: string; onClose: () => void }) {
+  const report = useGetPropertyReport(propertyId, {
+    query: { queryKey: getGetPropertyReportQueryKey(propertyId), retry: false, staleTime: 0 },
+  });
+  const pdf = useDownloadPropertyReportPdf(propertyId, {
+    query: { queryKey: getDownloadPropertyReportPdfQueryKey(propertyId), enabled: false, retry: false },
+  });
+  const [downloadError, setDownloadError] = useState('');
+  const [downloadNotice, setDownloadNotice] = useState('');
+
+  const downloadPdf = async () => {
+    setDownloadError('');
+    setDownloadNotice('');
+    const result = await pdf.refetch();
+    if (result.isError || !result.data) {
+      setDownloadError(reportErrorMessage(result.error));
+      return;
+    }
+
+    const url = URL.createObjectURL(result.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `realestatex-rapport-${propertyId.replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setDownloadNotice('De PDF is gedownload.');
+  };
+
+  const data = report.data;
+  return <div className="fixed inset-0 z-50 grid place-items-center bg-[#101a2b]/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="property-report-title" data-testid="dialog-property-report">
+    <div className="max-h-[92dvh] w-full max-w-2xl overflow-auto rounded-2xl border border-border bg-card shadow-xl">
+      <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5 sm:px-8">
+        <div><p className="mono text-[10px] uppercase tracking-[0.2em] text-[#c17b21]">Objectrapport</p><h2 id="property-report-title" className="display mt-2 text-2xl font-bold tracking-[-0.05em]">Actueel rapport</h2><p className="mt-1 text-xs text-muted-foreground">Opgehaald voor dit object · {data ? formatDate(String(data.generated_at)) : 'datum volgt'}</p></div>
+        <button onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary" aria-label="Sluit rapport" data-testid="button-close-property-report"><X size={18} /></button>
+      </div>
+
+      <div className="space-y-5 p-6 sm:p-8">
+        {report.isLoading ? <LoadingBlock lines={5} /> : report.isError ? <ErrorBlock message={reportErrorMessage(report.error)} onRetry={() => void report.refetch()} /> : data ? <>
+          <section className="rounded-2xl bg-primary p-5 text-primary-foreground sm:p-6" data-testid="panel-property-report-summary">
+            <p className="mono text-[10px] uppercase tracking-[0.16em] text-[#f0b956]">{data.property.address}{data.property.city ? ` · ${data.property.city}` : ''}</p>
+            <h3 className="display mt-3 text-xl font-bold">{data.recommendation}</h3>
+            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              <div><p className="text-[10px] text-primary-foreground/65">Energy Brain-score</p><p className="mono mt-1 text-2xl font-semibold">{data.energy_brain.score}<span className="text-sm text-primary-foreground/65">/100</span></p></div>
+              <div><p className="text-[10px] text-primary-foreground/65">Bruto huurrendement</p><p className="mono mt-1 text-2xl font-semibold">{data.profitability.gross_yield_percent == null ? '—' : `${data.profitability.gross_yield_percent.toFixed(1)}%`}</p></div>
+              <div><p className="text-[10px] text-primary-foreground/65">Energielabel</p><p className="mono mt-1 text-2xl font-semibold">{data.property.energy_label}</p></div>
+            </div>
+          </section>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <section className="rounded-xl border border-border p-4" data-testid="panel-property-report-energy">
+              <h3 className="text-sm font-bold">Energieadvies</h3>
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">{data.energy_brain.recommended_measure}</p>
+              <dl className="mt-4 space-y-3 text-xs">
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Geschatte investering</dt><dd className="font-semibold">{formatEuro(data.energy_brain.estimated_investment_eur)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Jaarlijkse besparing</dt><dd className="font-semibold">{formatEuro(data.energy_brain.estimated_annual_saving_eur)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Terugverdientijd</dt><dd className="font-semibold">{data.energy_brain.payback_years.toFixed(1)} jaar</dd></div>
+              </dl>
+            </section>
+            <section className="rounded-xl border border-border p-4" data-testid="panel-property-report-profitability">
+              <h3 className="text-sm font-bold">Rendementsbeeld</h3>
+              <p className="mt-2 text-xs font-semibold text-[#287b6a]">{data.profitability.classification}</p>
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">{data.profitability.note}</p>
+              <p className="mt-4 text-[10px] leading-4 text-muted-foreground">{data.profitability.basis}</p>
+            </section>
+            <section className="rounded-xl border border-border p-4" data-testid="panel-property-report-investment-policy">
+              <h3 className="text-sm font-bold">RealEstateX-beleidstoets</h3>
+              <p className={`mt-2 text-xs font-semibold ${data.investment_policy.eligible ? 'text-[#287b6a]' : 'text-[#a4443b]'}`} data-testid="status-property-report-investment-policy">
+                {data.investment_policy.status}
+              </p>
+              <dl className="mt-4 space-y-2 text-xs">
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Bruto BAR / grens</dt><dd className="font-semibold">{data.investment_policy.gross_bar_percent == null ? 'Niet toetsbaar' : `${data.investment_policy.gross_bar_percent.toFixed(2)}%`} / {data.investment_policy.minimum_gross_bar_percent}%</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">BAR na huurtoets</dt><dd className="font-semibold">{data.investment_policy.post_rent_review_gross_bar_percent == null ? 'Niet toetsbaar' : `${data.investment_policy.post_rent_review_gross_bar_percent.toFixed(2)}%`}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Totale investering</dt><dd className="font-semibold">{data.investment_policy.total_investment_eur == null ? 'Niet opgegeven' : formatEuro(data.investment_policy.total_investment_eur)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Regio</dt><dd className="font-semibold">{data.investment_policy.circle == null ? 'Geen geldige cirkel' : `Cirkel ${data.investment_policy.circle}`}</dd></div>
+              </dl>
+              <p className="mt-4 text-[10px] leading-4 text-muted-foreground">{data.investment_policy.basis}</p>
+              {data.investment_policy.region_verification && <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{data.investment_policy.region_verification}</p>}
+              {data.investment_policy.reasons.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-[10px] leading-4 text-muted-foreground">
+                {data.investment_policy.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}
+              </ul>}
+            </section>
+          </div>
+          <p className="rounded-xl bg-secondary/70 p-4 text-[11px] leading-5 text-muted-foreground" data-testid="text-property-report-disclaimer">{data.disclaimer}</p>
+        </> : <EmptyBlock title="Geen rapport beschikbaar" description="Er kwam geen rapportinformatie terug voor dit object." />}
+
+        {downloadError && <p className="text-xs font-semibold text-[#a4443b]" role="alert" data-testid="status-property-report-download-error">{downloadError}</p>}
+        {downloadNotice && <p className="text-xs font-semibold text-[#25806e]" role="status" data-testid="status-property-report-download-success">{downloadNotice}</p>}
+        <div className="flex flex-col-reverse gap-2 border-t border-border pt-5 sm:flex-row sm:justify-end">
+          <button onClick={onClose} className="rounded-xl border border-border px-4 py-3 text-xs font-bold hover:bg-secondary" data-testid="button-close-property-report-footer">Sluiten</button>
+          <button onClick={() => void downloadPdf()} disabled={!data || pdf.isFetching} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground disabled:cursor-wait disabled:opacity-60" data-testid="button-download-property-report-pdf">
+            <Download size={15} /> {pdf.isFetching ? 'PDF ophalen…' : 'Download rapport als PDF'}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
 function Properties() {
   const client = useQueryClient();
   const query = useListProperties({ query: { queryKey: getListPropertiesQueryKey() } });
@@ -121,9 +231,37 @@ function Properties() {
   const [dialog, setDialog] = useState<'add' | string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [energyx, setEnergyx] = useState<string | null>(null);
+  const [reportProperty, setReportProperty] = useState<string | null>(null);
   const filtered = useMemo(() => (query.data ?? []).filter((item) => `${item.adres} ${item.type} ${item.energielabel}`.toLowerCase().includes(search.toLowerCase())), [query.data, search]);
   const deleteItem = (id: string) => { remove.mutate({ propertyId: id }, { onSuccess: () => { client.invalidateQueries({ predicate: ({queryKey}) => /^\/api\/(properties|deals|training|enterprise|opportunities)(\/|$)/.test(String(queryKey[0])) }); client.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() }); setConfirm(null); } }); };
-  return <AppShell onAddProperty={() => setDialog('add')}><div className="animate-rise"><SectionHeading eyebrow="Portefeuille" title="Objecten" description="Een heldere lijst van alles wat je volgt — met de kerninformatie direct in beeld." action={<button onClick={() => setDialog('add')} className="flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground shadow-sm hover:-translate-y-0.5" data-testid="button-add-property"><Plus size={16} /> Object toevoegen</button>} /><div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 shadow-xs sm:flex-row"><div className="flex flex-1 items-center gap-3 rounded-xl bg-background px-3.5 py-2.5"><Search size={17} className="text-muted-foreground" /><input value={search} onChange={(e) => setSearch(e.target.value)} className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/60" placeholder="Zoek op adres, type of energielabel…" aria-label="Zoek objecten" data-testid="input-search-properties" /></div><button className="flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-muted-foreground hover:bg-secondary" data-testid="button-filter-properties"><Filter size={15} /> Filter <ChevronDown size={13} /></button><div className="hidden items-center px-2 text-xs text-muted-foreground sm:flex"><span className="mono mr-1 text-foreground">{filtered.length}</span> resultaten</div></div>{query.isLoading ? <LoadingBlock lines={6} /> : query.isError ? <ErrorBlock onRetry={() => query.refetch()} /> : filtered.length === 0 ? <EmptyBlock title={search ? 'Geen match gevonden' : 'Nog geen objecten'} description={search ? 'Probeer een ander adres, type of label.' : 'Voeg je eerste object toe en bouw je eigen vastgoedbeeld op.'} action={!search && <button onClick={() => setDialog('add')} className="rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground" data-testid="button-add-empty-property">Eerste object toevoegen</button>} /> : <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"><div className="hidden grid-cols-[1.4fr_0.8fr_0.6fr_0.65fr_0.4fr] gap-4 border-b border-border bg-background/70 px-5 py-3 md:grid"><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Object</p><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Type</p><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Oppervlak</p><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Label</p><span /></div>{filtered.map((item, index) => <div key={item.propertyId} className="grid gap-3 border-b border-border/70 px-4 py-4 last:border-0 sm:px-5 md:grid-cols-[1.4fr_0.8fr_0.6fr_0.65fr_0.4fr] md:items-center md:gap-4"><div className="flex items-center gap-3"><div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${index % 3 === 0 ? 'bg-[#e1f0ec] text-[#287b6a]' : index % 3 === 1 ? 'bg-[#faeedc] text-[#b56d19]' : 'bg-[#e4e9f2] text-[#435a7b]'}`}><Building2 size={17} /></div><div><p className="text-sm font-bold">{item.adres}</p><p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><MapPin size={10} /> {item.bouwjaar} · perceel {formatNumber(item.perceel)} m²</p></div></div><p className="text-xs text-muted-foreground md:text-foreground">{item.type}</p><p className="mono text-xs">{formatNumber(item.woonoppervlak)} m²</p><div><span className="rounded-lg bg-[#e3f3ee] px-2.5 py-1 text-[10px] font-bold text-[#207464]">{item.energielabel}</span></div><div className="flex justify-end gap-1"><button onClick={() => setEnergyx(item.propertyId)} title="EnergyX Verduurzamingsmodule" className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`EnergyX voor ${item.adres}`} data-testid={`button-energyx-${item.propertyId}`}><Zap size={15} /></button><button onClick={() => setDialog(item.propertyId)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Bewerk ${item.adres}`} data-testid={`button-edit-property-${item.propertyId}`}><Edit3 size={15} /></button><button onClick={() => setConfirm(item.propertyId)} className="rounded-lg p-2 text-muted-foreground hover:bg-[#fae7e3] hover:text-[#a4443b]" aria-label={`Verwijder ${item.adres}`} data-testid={`button-delete-property-${item.propertyId}`}><Trash2 size={15} /></button></div></div>)}</div>}</div>{energyx && <EnergyXModule propertyId={energyx} adres={filtered.find((p) => p.propertyId === energyx)?.adres ?? ''} onClose={() => setEnergyx(null)} />}{dialog && <PropertyDialog propertyId={dialog === 'add' ? undefined : dialog} onClose={() => setDialog(null)} />}{confirm && <div className="fixed inset-0 z-50 grid place-items-center bg-[#101a2b]/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" data-testid="dialog-delete-property"><div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl"><div className="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-[#fae7e3] text-[#a4443b]"><Trash2 size={19} /></div><h2 className="display text-xl font-bold">Object verwijderen?</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Dit object verdwijnt uit je portefeuille. Deze actie kan niet ongedaan worden gemaakt.</p><div className="mt-6 flex gap-3"><button onClick={() => setConfirm(null)} className="flex-1 rounded-xl border border-border px-4 py-3 text-xs font-bold hover:bg-secondary" data-testid="button-cancel-delete">Annuleren</button><button disabled={remove.isPending} onClick={() => deleteItem(confirm)} className="flex-1 rounded-xl bg-[#b34d43] px-4 py-3 text-xs font-bold text-white disabled:opacity-60" data-testid="button-confirm-delete">{remove.isPending ? 'Verwijderen…' : 'Verwijderen'}</button></div></div></div>}</AppShell>;
+
+  return <AppShell onAddProperty={() => setDialog('add')}>
+    <div className="animate-rise">
+      <SectionHeading eyebrow="Portefeuille" title="Objecten" description="Een heldere lijst van alles wat je volgt — met de kerninformatie direct in beeld." action={<button onClick={() => setDialog('add')} className="flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground shadow-sm hover:-translate-y-0.5" data-testid="button-add-property"><Plus size={16} /> Object toevoegen</button>} />
+      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 shadow-xs sm:flex-row">
+        <div className="flex flex-1 items-center gap-3 rounded-xl bg-background px-3.5 py-2.5"><Search size={17} className="text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/60" placeholder="Zoek op adres, type of energielabel…" aria-label="Zoek objecten" data-testid="input-search-properties" /></div>
+        <button className="flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-muted-foreground hover:bg-secondary" data-testid="button-filter-properties"><Filter size={15} /> Filter <ChevronDown size={13} /></button>
+        <div className="hidden items-center px-2 text-xs text-muted-foreground sm:flex"><span className="mono mr-1 text-foreground">{filtered.length}</span> resultaten</div>
+      </div>
+      {query.isLoading ? <LoadingBlock lines={6} /> : query.isError ? <ErrorBlock onRetry={() => void query.refetch()} /> : filtered.length === 0 ? <EmptyBlock title={search ? 'Geen match gevonden' : 'Nog geen objecten'} description={search ? 'Probeer een ander adres, type of label.' : 'Voeg je eerste object toe en bouw je eigen vastgoedbeeld op.'} action={!search && <button onClick={() => setDialog('add')} className="rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground" data-testid="button-add-empty-property">Eerste object toevoegen</button>} /> : <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+        <div className="hidden grid-cols-[1.4fr_0.8fr_0.6fr_0.65fr_auto] gap-4 border-b border-border bg-background/70 px-5 py-3 md:grid"><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Object</p><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Type</p><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Oppervlak</p><p className="mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Label</p><span /></div>
+        {filtered.map((item, index) => <div key={item.propertyId} className="grid gap-3 border-b border-border/70 px-4 py-4 last:border-0 sm:px-5 md:grid-cols-[1.4fr_0.8fr_0.6fr_0.65fr_auto] md:items-center md:gap-4">
+          <div className="flex items-center gap-3"><div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${index % 3 === 0 ? 'bg-[#e1f0ec] text-[#287b6a]' : index % 3 === 1 ? 'bg-[#faeedc] text-[#b56d19]' : 'bg-[#e4e9f2] text-[#435a7b]'}`}><Building2 size={17} /></div><div><p className="text-sm font-bold">{item.adres}</p><p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><MapPin size={10} /> {item.bouwjaar} · perceel {formatNumber(item.perceel)} m²</p></div></div>
+          <p className="text-xs text-muted-foreground md:text-foreground">{item.type}</p><p className="mono text-xs">{formatNumber(item.woonoppervlak)} m²</p><div><span className="rounded-lg bg-[#e3f3ee] px-2.5 py-1 text-[10px] font-bold text-[#207464]">{item.energielabel}</span></div>
+          <div className="flex flex-wrap justify-end gap-1">
+            <button onClick={() => setReportProperty(item.propertyId)} className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-[#287b6a] hover:bg-[#e1f0ec]" aria-label={`Open rapport voor ${item.adres}`} data-testid={`button-property-report-${item.propertyId}`}><FileText size={15} /><span>Rapport</span></button>
+            <button onClick={() => setEnergyx(item.propertyId)} title="EnergyX Verduurzamingsmodule" className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`EnergyX voor ${item.adres}`} data-testid={`button-energyx-${item.propertyId}`}><Zap size={15} /></button>
+            <button onClick={() => setDialog(item.propertyId)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Bewerk ${item.adres}`} data-testid={`button-edit-property-${item.propertyId}`}><Edit3 size={15} /></button>
+            <button onClick={() => setConfirm(item.propertyId)} className="rounded-lg p-2 text-muted-foreground hover:bg-[#fae7e3] hover:text-[#a4443b]" aria-label={`Verwijder ${item.adres}`} data-testid={`button-delete-property-${item.propertyId}`}><Trash2 size={15} /></button>
+          </div>
+        </div>)}
+      </div>}
+    </div>
+    {energyx && <EnergyXModule propertyId={energyx} adres={filtered.find((property) => property.propertyId === energyx)?.adres ?? ''} onClose={() => setEnergyx(null)} />}
+    {reportProperty && <PropertyReportDialog propertyId={reportProperty} onClose={() => setReportProperty(null)} />}
+    {dialog && <PropertyDialog propertyId={dialog === 'add' ? undefined : dialog} onClose={() => setDialog(null)} />}
+    {confirm && <div className="fixed inset-0 z-50 grid place-items-center bg-[#101a2b]/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" data-testid="dialog-delete-property"><div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl"><div className="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-[#fae7e3] text-[#a4443b]"><Trash2 size={19} /></div><h2 className="display text-xl font-bold">Object verwijderen?</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Dit object verdwijnt uit je portefeuille. Deze actie kan niet ongedaan worden gemaakt.</p><div className="mt-6 flex gap-3"><button onClick={() => setConfirm(null)} className="flex-1 rounded-xl border border-border px-4 py-3 text-xs font-bold hover:bg-secondary" data-testid="button-cancel-delete">Annuleren</button><button disabled={remove.isPending} onClick={() => deleteItem(confirm)} className="flex-1 rounded-xl bg-[#b34d43] px-4 py-3 text-xs font-bold text-white disabled:opacity-60" data-testid="button-confirm-delete">{remove.isPending ? 'Verwijderen…' : 'Verwijderen'}</button></div></div></div>}
+  </AppShell>;
 }
 
 function Calculators() {

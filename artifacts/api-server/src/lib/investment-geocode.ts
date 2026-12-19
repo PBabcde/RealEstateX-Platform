@@ -1,5 +1,5 @@
 import type { PropertyRecord } from "./realestatex-storage";
-import { propertyAddress, verifyRegion, type AddressEvidence } from '@workspace/investment-policy';
+import { addressEvidenceChanged, propertyAddress, verifyRegion, type AddressEvidence } from '@workspace/investment-policy';
 import { z } from 'zod';
 
 const bag = z.object({ response: z.object({numFound: z.number(), docs: z.array(z.object({
@@ -58,8 +58,16 @@ export function propertyRevision(p: Pick<PropertyRecord, 'propertyId' | 'adres' 
   return JSON.stringify([p.propertyId, p.adres, p.postcode, p.plaats, p.updatedAt]);
 }
 
-export async function checkLocation(property: PropertyRecord, enabled: boolean) {
+export async function checkLocation(property: PropertyRecord, enabled: boolean, previousEvidence?: AddressEvidence) {
   if (!enabled) return {address: undefined, evidence: undefined, propertyRevision: undefined};
   const address = propertyAddress(property);
-  return {address, evidence: await geocode(address), propertyRevision: propertyRevision(property)};
+  const evidence = await geocode(address);
+  const checkedEvidence: AddressEvidence = addressEvidenceChanged(previousEvidence, evidence)
+    ? {...evidence, status: 'changed'}
+    : evidence;
+  return {
+    address,
+    evidence: checkedEvidence,
+    propertyRevision: propertyRevision(property),
+  };
 }

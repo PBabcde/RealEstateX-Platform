@@ -231,8 +231,8 @@ function DealForm({ onCreated }: { onCreated: (dealId: string) => void }) {
             <input type="number" min="0" value={form.renovationCost} onChange={(event) => update("renovationCost")(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" />
           </label>
           <label className="text-xs font-semibold">
-            Huur p/m
-            <input type="number" min="0" value={form.monthlyRent} onChange={(event) => update("monthlyRent")(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" />
+            Kale huur p/m
+            <input type="number" min="0" step="0.01" value={form.monthlyRent} onChange={(event) => update("monthlyRent")(event.target.value)} className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm" />
           </label>
           <label className="text-xs font-semibold">
             Gemeente

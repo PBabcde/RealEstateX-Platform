@@ -12,6 +12,10 @@ function money(value: number | null): string {
   return value === null ? "Niet opgegeven" : euro.format(value);
 }
 
+function percent(value: number | null): string {
+  return value === null ? "Niet toetsbaar" : `${decimal.format(value)}%`;
+}
+
 export async function renderRealEstateReportPdf(report: PropertyReport): Promise<Buffer> {
   const document = new PDFDocument({
     size: "A4",
@@ -95,6 +99,43 @@ export async function renderRealEstateReportPdf(report: PropertyReport): Promise
   row("Berekeningsbasis", report.profitability.basis);
   paragraph(report.profitability.note, 9, muted);
 
+  document.moveDown(0.35);
+  document.fillColor(teal).font("Helvetica-Bold").fontSize(11)
+    .text("Afzonderlijke RealEstateX-beleidstoets", 52);
+  document.moveDown(0.35);
+  row("Beleidsuitkomst", report.investment_policy.status);
+  row(
+    "Bruto BAR / ondergrens",
+    `${percent(report.investment_policy.gross_bar_percent)} / ${decimal.format(report.investment_policy.minimum_gross_bar_percent)}%`,
+  );
+  row(
+    "BAR na huurtoets",
+    percent(report.investment_policy.post_rent_review_gross_bar_percent),
+  );
+  row("Totale investering", money(report.investment_policy.total_investment_eur));
+  row(
+    "Regio",
+    report.investment_policy.circle === null
+      ? "Geen geldige cirkel"
+      : `Cirkel ${report.investment_policy.circle}`,
+  );
+  if (report.investment_policy.region_verification) {
+    paragraph(report.investment_policy.region_verification, 9, muted);
+  }
+  if (report.investment_policy.source_deal_id) {
+    row("Gebruikte deal", report.investment_policy.source_deal_id);
+  }
+  paragraph(report.investment_policy.basis, 9, muted);
+  for (const reason of report.investment_policy.reasons) {
+    paragraph(`• ${reason}`, 9, muted);
+  }
+  paragraph(
+    "De marktclassificatie hierboven gebruikt marktwaarde; deze beleidsuitkomst gebruikt totale investering en de 7,5%-grens.",
+    9,
+    muted,
+  );
+
+  document.addPage();
   section("3. Energy Brain-analyse");
   row("Energy Brain-score", `${report.energy_brain.score} / 100`);
   row("Energie-indicatie", report.recommendation);
