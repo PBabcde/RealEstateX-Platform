@@ -93,6 +93,14 @@ newest `.dump` in the offsite location and exits non-zero with an alert when it
 is missing or too old. The operations/on-call owner is responsible for
 investigating a failed backup or freshness check and recording the incident.
 
+Run the safe, non-mutating restore-check before running backup or restore jobs
+to confirm whether `REALESTATEX_OFFSITE_BACKUP_DIR` is configured and its path
+is accessible (the check never logs the path value and never writes files):
+
+```bash
+pnpm --filter @workspace/scripts run realestatex:restore-check
+```
+
 Restore tests are destructive to their target. Always use a disposable
 PostgreSQL database and provide it as `RESTORE_DATABASE_URL`; the production
 `DATABASE_URL` is never used as the restore target:

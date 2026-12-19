@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes, randomInt } from "node:crypto";
 import { after, before, test } from "node:test";
 import { createRequire } from "node:module";
 import { DEFAULT_TENANT_ID } from "@workspace/db/schema";
@@ -11,10 +12,13 @@ let server;
 let base;
 let requestAddress = 1;
 const marker = `sales-test-${Date.now()}`;
-const oldAdminKey = process.env.ADMIN_ACCESS_KEY;
+const oldAdminPin = process.env.ADMIN_PIN;
 const oldSessionSecret = process.env.SESSION_SECRET;
+const testAdminPin = String(randomInt(1000, 10_000));
 
 before(async () => {
+  process.env.ADMIN_PIN = testAdminPin;
+  process.env.SESSION_SECRET = randomBytes(32).toString("hex");
   await initializeStartupTables(pool);
   const router = (await import("../artifacts/api-server/src/routes/index.ts")).default;
   const app = express();
@@ -32,8 +36,8 @@ after(async () => {
   await pool.query("DELETE FROM traffic_events WHERE session_id LIKE $1", [`${marker.replaceAll("-", "")}%`]);
   await new Promise((resolve) => server.close(resolve));
   await pool.end();
-  if (oldAdminKey === undefined) delete process.env.ADMIN_ACCESS_KEY;
-  else process.env.ADMIN_ACCESS_KEY = oldAdminKey;
+  if (oldAdminPin === undefined) delete process.env.ADMIN_PIN;
+  else process.env.ADMIN_PIN = oldAdminPin;
   if (oldSessionSecret === undefined) delete process.env.SESSION_SECRET;
   else process.env.SESSION_SECRET = oldSessionSecret;
 });
@@ -96,14 +100,12 @@ test("the anonymous calculator endpoints validate input and return results witho
   assert.ok(Math.abs(rentalResult.netYield - 4.263529411764706) < 0.000001);
 });
 
-test("admin access key creates a restricted session for account, sales and CRM", async () => {
-  process.env.ADMIN_ACCESS_KEY = "test-admin-key-with-at-least-32-characters";
-  process.env.SESSION_SECRET = oldSessionSecret ?? "test-session-secret-for-public-lead-capture";
+test("PIN admin creates a restricted session for account, sales and CRM", async () => {
   assert.deepEqual(await (await fetch(`${base}/admin-access/session`)).json(), { authenticated: false });
 
-  const invalid = await post("/admin-access/session", { key: "wrong-key" });
+  const invalid = await post("/admin/pin-login", { pin: "0000" });
   assert.equal(invalid.status, 401);
-  const login = await post("/admin-access/session", { key: process.env.ADMIN_ACCESS_KEY });
+  const login = await post("/admin/pin-login", { pin: testAdminPin });
   assert.equal(login.status, 201);
   const setCookie = login.headers.get("set-cookie");
   assert.ok(setCookie?.includes("HttpOnly") && setCookie.includes("SameSite=Strict"));
@@ -119,7 +121,6 @@ test("admin access key creates a restricted session for account, sales and CRM",
   assert.equal((await fetch(`${base}/admin/control-room`, { headers: { cookie } })).status, 200);
   await fetch(`${base}/admin-access/session`, { method: "DELETE", headers: { cookie } });
   assert.deepEqual(await (await fetch(`${base}/admin-access/session`)).json(), { authenticated: false });
-  process.env.SESSION_SECRET = oldSessionSecret ?? "test-session-secret-for-public-lead-capture";
 });
 
 test("duplicate email updates the existing lead and retains all lead sources", async () => {
@@ -155,41 +156,39 @@ test("concurrent email captures keep one lead, follow-up status and submission h
 });
 
 test("admin sessions reject forged, expired, cross-site and disabled access", async () => {
-  const previous = process.env.ADMIN_ACCESS_KEY;
-  process.env.ADMIN_ACCESS_KEY = "test-admin-key-with-at-least-32-characters";
   const { createHmac } = await import("node:crypto");
-  const secret = process.env.SESSION_SECRET || process.env.ADMIN_ACCESS_KEY;
+  const secret = process.env.SESSION_SECRET;
   const expiry = String(Math.floor(Date.now() / 1000) - 1);
   const signature = createHmac("sha256", secret)
-    .update(`realestatex-admin:${process.env.ADMIN_ACCESS_KEY}:${expiry}`).digest("hex");
+    .update(`realestatex-admin:${testAdminPin}:${expiry}`).digest("hex");
   for (const token of [`${expiry}.${signature}`, `${Math.floor(Date.now() / 1000) + 100}.${"0".repeat(64)}`]) {
     const cookie = `realestatex_admin_session=${token}`;
     assert.deepEqual(await (await fetch(`${base}/admin-access/session`, { headers: { cookie } })).json(), { authenticated: false });
     assert.equal((await fetch(`${base}/sales/leads`, { headers: { cookie } })).status, 401);
   }
-  const crossSite = await fetch(`${base}/admin-access/session`, {
+  const crossSite = await fetch(`${base}/admin/pin-login`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "cross-site" },
-    body: JSON.stringify({ key: process.env.ADMIN_ACCESS_KEY }),
+    body: JSON.stringify({ pin: testAdminPin }),
   });
   assert.equal(crossSite.status, 403);
-  const login = await post("/admin-access/session", { key: process.env.ADMIN_ACCESS_KEY });
+  const login = await post("/admin/pin-login", { pin: testAdminPin });
   const cookie = login.headers.get("set-cookie").split(";")[0];
   assert.equal((await fetch(`${base}/properties`, { headers: { cookie } })).status, 401);
-  delete process.env.ADMIN_ACCESS_KEY;
+  delete process.env.ADMIN_PIN;
   assert.deepEqual(await (await fetch(`${base}/admin-access/session`, { headers: { cookie } })).json(), { authenticated: false });
-  if (previous !== undefined) process.env.ADMIN_ACCESS_KEY = previous;
+  process.env.ADMIN_PIN = testAdminPin;
 });
 
 test("content drafting keeps partners separate, omits lead identifiers, and never writes generated text", async () => {
-  const previousAdminKey = process.env.ADMIN_ACCESS_KEY;
+  const previousAdminPin = process.env.ADMIN_PIN;
   const previousOpenAiUrl = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
   const previousOpenAiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  process.env.ADMIN_ACCESS_KEY = "test-admin-key-with-at-least-32-characters";
-  process.env.SESSION_SECRET ||= "test-session-secret-for-content-drafts";
-  process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "http://openai.mock/v1";
-  process.env.AI_INTEGRATIONS_OPENAI_API_KEY = "test-openai-key";
-  const login = await post("/admin-access/session", { key: process.env.ADMIN_ACCESS_KEY });
+  const testOpenAiKey = randomBytes(32).toString("hex");
+  process.env.ADMIN_PIN = testAdminPin;
+  process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "https://openai.mock/v1";
+  process.env.AI_INTEGRATIONS_OPENAI_API_KEY = testOpenAiKey;
+  const login = await post("/admin/pin-login", { pin: testAdminPin });
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const leadEmail = `${marker}-content@example.com`;
   const leadResponse = await post("/public/leads", {
@@ -246,12 +245,12 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
       body: JSON.stringify({ contentType: "homeowner_energy" }),
     });
     assert.equal(unconfigured.status, 503);
-    process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "http://openai.mock/v1";
-    process.env.AI_INTEGRATIONS_OPENAI_API_KEY = "test-openai-key";
+    process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "https://openai.mock/v1";
+    process.env.AI_INTEGRATIONS_OPENAI_API_KEY = testOpenAiKey;
     let capturedAiRequest;
     globalThis.fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.startsWith("http://openai.mock/")) {
+      if (url.startsWith("https://openai.mock/")) {
         capturedAiRequest = JSON.parse(String(init?.body ?? "{}"));
         return new Response(JSON.stringify({
           id: "chatcmpl-test",
@@ -329,8 +328,8 @@ test("content drafting keeps partners separate, omits lead identifiers, and neve
     }
   } finally {
     await fetch(`${base}/crm/contacts/${encodeURIComponent(partner.contactId)}`, { method: "DELETE", headers: { cookie } });
-    if (previousAdminKey === undefined) delete process.env.ADMIN_ACCESS_KEY;
-    else process.env.ADMIN_ACCESS_KEY = previousAdminKey;
+    if (previousAdminPin === undefined) delete process.env.ADMIN_PIN;
+    else process.env.ADMIN_PIN = previousAdminPin;
     if (previousOpenAiUrl === undefined) delete process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
     else process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = previousOpenAiUrl;
     if (previousOpenAiKey === undefined) delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
@@ -367,10 +366,9 @@ test("Sales & CRM endpoints reject signed-out requests", async () => {
 });
 
 test("admin login limit cannot be reset with caller-supplied forwarded addresses", async () => {
-  process.env.ADMIN_ACCESS_KEY = "test-admin-key-with-at-least-32-characters";
   let lastStatus;
   for (let attempt = 0; attempt < 11; attempt++) {
-    lastStatus = (await post("/admin-access/session", { key: "wrong" })).status;
+    lastStatus = (await post("/admin/pin-login", { pin: "0000" })).status;
     assert.ok(lastStatus === 401 || lastStatus === 429);
   }
   assert.equal(lastStatus, 429);

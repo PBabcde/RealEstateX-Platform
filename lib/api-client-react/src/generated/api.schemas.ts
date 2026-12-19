@@ -187,6 +187,15 @@ export interface HomepageCatchUpdate {
   isActive?: boolean;
 }
 
+export type NewsfeedPostArchiveStatus = typeof NewsfeedPostArchiveStatus[keyof typeof NewsfeedPostArchiveStatus];
+
+
+export const NewsfeedPostArchiveStatus = {
+  active: 'active',
+  archived: 'archived',
+  restored: 'restored',
+} as const;
+
 export interface NewsfeedPost {
   id: string;
   title: string;
@@ -199,6 +208,11 @@ export interface NewsfeedPost {
   isPublished: boolean;
   /** @nullable */
   publishedAt?: string | null;
+  archiveStatus: NewsfeedPostArchiveStatus;
+  /** @nullable */
+  archivedAt?: string | null;
+  /** @nullable */
+  restoredAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

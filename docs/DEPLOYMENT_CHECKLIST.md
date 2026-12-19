@@ -49,6 +49,9 @@ mechanism.
 - [ ] Configure `REALESTATEX_OFFSITE_BACKUP_DIR` on a separate durable storage
       location outside the application runtime; never use the workspace or
       container filesystem.
+- [ ] Run `pnpm --filter @workspace/scripts run realestatex:restore-check` to
+      verify `REALESTATEX_OFFSITE_BACKUP_DIR` is set and accessible without
+      logging its value or modifying data.
 - [ ] Schedule `realestatex:backup` at least daily and
       `realestatex:backup-freshness` at least hourly; alert on non-zero exit.
 - [ ] Confirm the 30-day offsite retention job is scheduled and logs removals.

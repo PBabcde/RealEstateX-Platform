@@ -88,10 +88,14 @@ const STARTUP_TABLE_STATEMENTS = [
     "source_url" text,
     "is_published" boolean NOT NULL DEFAULT false,
     "published_at" timestamptz,
+    "archived_at" timestamptz,
+    "restored_at" timestamptz,
     "created_at" timestamptz NOT NULL DEFAULT now(),
     "updated_at" timestamptz NOT NULL DEFAULT now(),
     "created_by" text
   )`,
+  `ALTER TABLE "newsfeed_posts" ADD COLUMN IF NOT EXISTS "archived_at" timestamptz`,
+  `ALTER TABLE "newsfeed_posts" ADD COLUMN IF NOT EXISTS "restored_at" timestamptz`,
   `CREATE INDEX IF NOT EXISTS "newsfeed_posts_publication_idx"
    ON "newsfeed_posts" ("is_published", "published_at")`,
   `CREATE TABLE IF NOT EXISTS "community_posts" (

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
 import { after, test } from "node:test";
 import express from "express";
+import { initializeStartupTables, pool } from "@workspace/db";
 
 const originalPin = process.env.ADMIN_PIN;
 const originalSecret = process.env.SESSION_SECRET;
-process.env.ADMIN_PIN = "4816";
+const testPin = String(randomInt(1000, 10_000));
+process.env.ADMIN_PIN = testPin;
 process.env.SESSION_SECRET = "homepage-management-test-session-secret-at-least-32";
 
 const [{ default: adminAccessRouter }, { default: homepageRouter, isValidIban }] = await Promise.all([
@@ -26,6 +29,7 @@ after(async () => {
   await new Promise((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
+  if (pool) await pool.end();
   if (originalPin === undefined) delete process.env.ADMIN_PIN;
   else process.env.ADMIN_PIN = originalPin;
   if (originalSecret === undefined) delete process.env.SESSION_SECRET;
@@ -44,6 +48,8 @@ test("homepage management and bank settings require the admin PIN session", asyn
     { path: "/admin/homepage/newsfeed", method: "POST", body: {} },
     { path: "/admin/homepage/newsfeed/not-a-uuid", method: "PATCH", body: {} },
     { path: "/admin/homepage/newsfeed/not-a-uuid", method: "DELETE" },
+    { path: "/admin/homepage/newsfeed/not-a-uuid/archive", method: "POST" },
+    { path: "/admin/homepage/newsfeed/not-a-uuid/restore", method: "POST" },
     { path: "/admin/community/posts/not-a-uuid", method: "PATCH", body: {} },
     { path: "/admin/community/posts/not-a-uuid", method: "DELETE" },
     { path: "/admin/business-settings", method: "PUT", body: {} },
@@ -60,7 +66,7 @@ test("homepage management and bank settings require the admin PIN session", asyn
   const login = await fetch(`${baseUrl}/admin/pin-login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ pin: "4816" }),
+    body: JSON.stringify({ pin: testPin }),
   });
   assert.equal(login.status, 201);
   const cookie = login.headers.get("set-cookie")?.split(";")[0];
@@ -100,4 +106,119 @@ test("manual invoice IBAN validation checks the normalized checksum", () => {
   assert.equal(isValidIban("NL91 ABNA 0417 1643 00"), true);
   assert.equal(isValidIban("NL91ABNA0417164301"), false);
   assert.equal(isValidIban("NL00BANK0123456789"), false);
+});
+
+test("PIN admin can archive idempotently and safely restore newsfeed items", async (t) => {
+  if (!pool) {
+    t.skip("DATABASE_URL not configured");
+    return;
+  }
+  await initializeStartupTables(pool);
+
+  const login = await fetch(`${baseUrl}/admin/pin-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: testPin }),
+  });
+  assert.equal(login.status, 201);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie);
+
+  const createdIds = [];
+  try {
+    const createPublished = await fetch(`${baseUrl}/admin/homepage/newsfeed`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        title: `Archieftest ${Date.now()}`,
+        summary: "Korte samenvatting voor de nieuwsarchiveringstest.",
+        content: "Volledige inhoud voor het testen van archiveren en herstellen.",
+        isPublished: true,
+      }),
+    });
+    assert.equal(createPublished.status, 201);
+    const post = await createPublished.json();
+    createdIds.push(post.id);
+    assert.equal(post.archiveStatus, "active");
+    assert.equal(post.archivedAt, null);
+    assert.equal(post.restoredAt, null);
+    assert.equal(post.isPublished, true);
+
+    // Unauthenticated archive/restore must still be rejected for a real UUID.
+    assert.equal(
+      (await fetch(`${baseUrl}/admin/homepage/newsfeed/${post.id}/archive`, { method: "POST" })).status,
+      403,
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/admin/homepage/newsfeed/${post.id}/restore`, { method: "POST" })).status,
+      403,
+    );
+
+    // Restoring a non-archived item is a safe no-op.
+    const restoreBeforeArchive = await fetch(`${baseUrl}/admin/homepage/newsfeed/${post.id}/restore`, {
+      method: "POST",
+      headers: { Cookie: cookie },
+    });
+    assert.equal(restoreBeforeArchive.status, 200);
+    const untouched = await restoreBeforeArchive.json();
+    assert.equal(untouched.archiveStatus, "active");
+    assert.equal(untouched.archivedAt, null);
+    assert.equal(untouched.restoredAt, null);
+
+    // Archive once -> archived status, timestamp set, hidden from public newsfeed.
+    const firstArchive = await fetch(`${baseUrl}/admin/homepage/newsfeed/${post.id}/archive`, {
+      method: "POST",
+      headers: { Cookie: cookie },
+    });
+    assert.equal(firstArchive.status, 200);
+    const archived = await firstArchive.json();
+    assert.equal(archived.archiveStatus, "archived");
+    assert.ok(typeof archived.archivedAt === "string" && !Number.isNaN(Date.parse(archived.archivedAt)));
+    assert.equal(archived.isPublished, false);
+
+    const publicWhileArchived = await (await fetch(`${baseUrl}/homepage/newsfeed`)).json();
+    assert.equal(publicWhileArchived.some((item) => item.id === post.id), false);
+
+    // Double archive -> idempotent, original archivedAt preserved.
+    const secondArchive = await fetch(`${baseUrl}/admin/homepage/newsfeed/${post.id}/archive`, {
+      method: "POST",
+      headers: { Cookie: cookie },
+    });
+    assert.equal(secondArchive.status, 200);
+    const archivedAgain = await secondArchive.json();
+    assert.equal(archivedAgain.archiveStatus, "archived");
+    assert.equal(archivedAgain.archivedAt, archived.archivedAt);
+
+    // Restore -> returns to active state with restored status and timestamp.
+    const restoredResponse = await fetch(`${baseUrl}/admin/homepage/newsfeed/${post.id}/restore`, {
+      method: "POST",
+      headers: { Cookie: cookie },
+    });
+    assert.equal(restoredResponse.status, 200);
+    const restored = await restoredResponse.json();
+    assert.equal(restored.archiveStatus, "restored");
+    assert.equal(restored.archivedAt, null);
+    assert.ok(typeof restored.restoredAt === "string" && !Number.isNaN(Date.parse(restored.restoredAt)));
+    assert.equal(restored.isPublished, true);
+
+    const publicAfterRestore = await (await fetch(`${baseUrl}/homepage/newsfeed`)).json();
+    assert.equal(publicAfterRestore.some((item) => item.id === post.id), true);
+
+    // Second restore on already restored/active item -> safe no-op, restoredAt preserved.
+    const restoreAgain = await fetch(`${baseUrl}/admin/homepage/newsfeed/${post.id}/restore`, {
+      method: "POST",
+      headers: { Cookie: cookie },
+    });
+    assert.equal(restoreAgain.status, 200);
+    const restoredAgain = await restoreAgain.json();
+    assert.equal(restoredAgain.archiveStatus, "restored");
+    assert.equal(restoredAgain.restoredAt, restored.restoredAt);
+  } finally {
+    for (const id of createdIds) {
+      await fetch(`${baseUrl}/admin/homepage/newsfeed/${id}`, {
+        method: "DELETE",
+        headers: { Cookie: cookie },
+      });
+    }
+  }
 });

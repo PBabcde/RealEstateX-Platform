@@ -428,6 +428,56 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /admin/homepage/newsfeed/{id}/archive:
+    post:
+      operationId: archiveHomepageNewsfeedPost
+      tags: [enterprise]
+      summary: Archive a homepage news post idempotently
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Archived homepage post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsfeedPost"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/homepage/newsfeed/{id}/restore:
+    post:
+      operationId: restoreHomepageNewsfeedPost
+      tags: [enterprise]
+      summary: Restore an archived homepage news post safely
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Active or restored homepage post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsfeedPost"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /admin/community/posts:
     get:
       operationId: listAdminCommunityPosts
@@ -2623,7 +2673,7 @@ components:
           type: boolean
     NewsfeedPost:
       type: object
-      required: [id, title, summary, content, isPublished, createdAt, updatedAt]
+      required: [id, title, summary, content, isPublished, archiveStatus, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2641,6 +2691,15 @@ components:
         isPublished:
           type: boolean
         publishedAt:
+          type: [string, "null"]
+          format: date-time
+        archiveStatus:
+          type: string
+          enum: [active, archived, restored]
+        archivedAt:
+          type: [string, "null"]
+          format: date-time
+        restoredAt:
           type: [string, "null"]
           format: date-time
         createdAt:
