@@ -171,3 +171,25 @@ test('manual, partial, modified, exceptional, stale or mismatched reports fail c
   const vl=assessInvestment({...base,evidence:{...evidence,source:'Vlaanderen',latitude:51.2}},assumptions);
   assert.equal(vl.circle,3); assert.equal(vl.rentReview.maximum,null);assert.match(vl.rentReview.status,/niet van toepassing/);
 });
+
+test('revoking one report reference blocks its deal assessment without blocking another report', () => {
+  const previous = process.env.WWS_REVOKED_REPORT_REFERENCES;
+  try {
+    process.env.WWS_REVOKED_REPORT_REFERENCES = " OTHER-123, TEST-123 ";
+    const revoked = assessInvestment(base, assumptions);
+    assert.equal(revoked.eligible, false);
+    assert.equal(revoked.rentReview.assessedRent, null);
+    assert.match(revoked.rentReview.missing.join(" "), /WWS-rapport TEST-123 is ingetrokken/);
+
+    const validAssumptions = {
+      ...assumptions,
+      rentCertificate: certificate({reference: "VALID-456"}),
+    };
+    const valid = assessInvestment(base, validAssumptions);
+    assert.equal(valid.eligible, true);
+    assert.equal(valid.rentReview.reference, "VALID-456");
+  } finally {
+    if (previous === undefined) delete process.env.WWS_REVOKED_REPORT_REFERENCES;
+    else process.env.WWS_REVOKED_REPORT_REFERENCES = previous;
+  }
+});

@@ -10,6 +10,8 @@ Peildatum = ingangsdatum van een nieuw regulier contract voor een Nederlandse ze
 
 RealEstateX gebruikt een eigen rapportcode, niet een code van de Huurcommissie. Configureer op de API alleen de **publieke** Ed25519-sleutel van de vertrouwde beoordelaar als `WWS_REVIEW_PUBLIC_KEY` (SPKI PEM met regeleinden). De privésleutel blijft uitsluitend bij die beoordelaar buiten dit project. Zonder vertrouwenssleutel of bij sleutelwisseling krijgen niet-verifieerbare rapporten geen GO.
 
+Trek een rapport in door de exacte `reference` op te nemen in `WWS_REVOKED_REPORT_REFERENCES`, als komma-gescheiden lijst. De API weigert dan die rapportcode bij dealbeoordelingen, promoties en rapporten/PDF's. Andere referenties blijven geldig. Houd deze lijst actueel na een verbouwing, meetfout of intrekking door de beoordelaar.
+
 De beoordelaar bewaart het bewijs onder een unieke rapportreferentie. Maak voor elke woning en peildatum een JSON-document met exact de onderstaande velden. Voorbeeldwaarden zijn fictief. De booleans betekenen *gecontroleerd*, ook bij afwezigheid van voorzieningen. Onderteken nooit bij ontbrekende controles, opslagen, afwijkende contracten of een niet-representatief dossier. Controleer ook gemeenschappelijke ruimten, verwarming en koeling, geldigheid energieprestatie, WOZ-beschikking en bijzondere voorzieningen. `area` en `label` moeten overeenkomen met het woningdossier; `bag` is de 16-cijferige nummeraanduiding, niet het verblijfsobject. Neem geen persoonsgegevens op. De code is leesbaar en wordt bij de aannames bewaard.
 
 ```json
@@ -33,4 +35,4 @@ const signature = sign(null, Buffer.from(body), readFileSync('reviewer.pem'));
 process.stdout.write(`${body}.${signature.toString('base64url')}\n`);
 ```
 
-Vul in de bestaande investeringstoets de kale huur exclusief servicekosten, ingangsdatum en code in. Controleer na opslaan de rapportreferentie, bron, maximum en herberekende bruto BAR. Vraag bij wijzigingen van de woning een nieuw rapport op. De app kent geen individuele intrekkingen en kan niet vaststellen dat de woning feitelijk is gewijzigd zonder een bijgewerkt dossier.
+Vul in de bestaande investeringstoets de kale huur exclusief servicekosten, ingangsdatum en code in. Controleer na opslaan de rapportreferentie, bron, maximum en herberekende bruto BAR. Vraag bij wijzigingen van de woning een nieuw rapport op en trek de oude rapportreferentie in via de API-configuratie. De app kan niet zelfstandig vaststellen dat de woning feitelijk is gewijzigd zonder een bijgewerkt dossier.

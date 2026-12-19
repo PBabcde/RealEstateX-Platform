@@ -19,6 +19,15 @@ const report = z.object({
   noExceptionsOrSurcharges: z.literal(true),
 }).strict();
 
+function revokedReportReferences(): Set<string> {
+  return new Set(
+    (process.env.WWS_REVOKED_REPORT_REFERENCES ?? "")
+      .split(",")
+      .map(reference => reference.trim())
+      .filter(Boolean),
+  );
+}
+
 export const verifyRentCertificate: VerifyProof = certificate => {
   const invalid = 'Geldig ondertekend en volledig WWS-rapport';
   const pem = process.env.WWS_REVIEW_PUBLIC_KEY;
@@ -31,6 +40,10 @@ export const verifyRentCertificate: VerifyProof = certificate => {
     if (key.asymmetricKeyType !== 'ed25519' || bytes.toString('base64url') !== signature ||
       !verify(null, Buffer.from(body!), key, bytes)) return invalid;
     const parsed = report.safeParse(JSON.parse(Buffer.from(body!, 'base64url').toString('utf8')));
-    return parsed.success ? parsed.data : invalid;
+    if (!parsed.success) return invalid;
+    if (revokedReportReferences().has(parsed.data.reference)) {
+      return `WWS-rapport ${parsed.data.reference} is ingetrokken`;
+    }
+    return parsed.data;
   } catch { return invalid; }
 };

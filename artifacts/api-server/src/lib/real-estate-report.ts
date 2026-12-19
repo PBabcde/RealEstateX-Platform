@@ -78,7 +78,7 @@ function investmentPolicy(deal?: DealRecord) {
     minimum_gross_bar_percent: MIN_GROSS_BAR,
     total_investment_eur: assessment.totalInvestment,
     basis: policyBasis,
-    reasons: assessment.reasons,
+    reasons: [...assessment.reasons, ...assessment.rentReview.missing],
     circle: assessment.circle,
     region_verification: assessment.regionVerification,
     policy_version: assessment.version,

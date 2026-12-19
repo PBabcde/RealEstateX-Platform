@@ -21,6 +21,7 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
   const propertyId = randomUUID();
   let server;
   const originalFetch = global.fetch;
+  const originalRevokedReferences = process.env.WWS_REVOKED_REPORT_REFERENCES;
   let offline = false;
   global.fetch = async (url, options) => {
     if (new URL(url).hostname !== 'api.pdok.nl') return originalFetch(url, options);
@@ -111,6 +112,30 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     assert.match(text, /Middenhuur/);
     assert.match(text, /PDOK\/BAG/);
     assert.match(text, /Hemelsbreed/);
+
+    process.env.WWS_REVOKED_REPORT_REFERENCES = "TEST-123";
+    const revokedDeal = await (await call(`/deals/${promoted.deal.dealId}`)).json();
+    assert.equal(revokedDeal.deal.score.assessment.eligible, false);
+    assert.match(revokedDeal.deal.score.assessment.rentReview.missing.join(" "), /WWS-rapport TEST-123 is ingetrokken/);
+    assert.equal((await call(`/training/scenarios/${id}/promote`, "POST", {})).status, 403);
+    const revokedSheet = await (await call(`/deals/${promoted.deal.dealId}/investor-ready-sheet`)).text();
+    assert.match(revokedSheet, /WWS-rapport TEST-123 is ingetrokken/);
+
+    const stillValid = await call("/deals", "POST", {
+      ...input,
+      title: "Other valid report",
+      investmentAssumptions: {
+        ...assumptions,
+        rentCertificate: certificate({bag: "0402200001578484", points: 160, reference: "VALID-456"}),
+      },
+    });
+    assert.equal(stillValid.status, 201);
+    const stillValidDeal = await stillValid.json();
+    assert.equal(stillValidDeal.score.assessment.eligible, true);
+    assert.equal(stillValidDeal.score.assessment.rentReview.reference, "VALID-456");
+
+    if (originalRevokedReferences === undefined) delete process.env.WWS_REVOKED_REPORT_REFERENCES;
+    else process.env.WWS_REVOKED_REPORT_REFERENCES = originalRevokedReferences;
     await pool.query("UPDATE properties SET adres='Onbekend' WHERE property_id=$1", [propertyId]);
     const stale = await (await call(`/deals/${promoted.deal.dealId}`)).json();
     assert.equal(stale.deal.score.assessment.eligible, false);
@@ -122,6 +147,8 @@ test("server recalculates legacy and forged approvals and keeps reports aligned"
     assert.doesNotMatch(staleReport, /Cirkel 2/);
   } finally {
     global.fetch = originalFetch;
+    if (originalRevokedReferences === undefined) delete process.env.WWS_REVOKED_REPORT_REFERENCES;
+    else process.env.WWS_REVOKED_REPORT_REFERENCES = originalRevokedReferences;
     if (server) await new Promise(resolve => server.close(resolve));
     await pool.end();
   }

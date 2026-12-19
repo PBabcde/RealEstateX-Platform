@@ -196,3 +196,33 @@ test("PDF contains all seven report sections and a valid PDF signature", async (
     assert.ok(approvedSource.includes(detail), `PDF missing policy detail: ${detail}`);
   }
 });
+
+test("property report and PDF show a revoked WWS reference without affecting other references", async () => {
+  const previous = process.env.WWS_REVOKED_REPORT_REFERENCES;
+  try {
+    process.env.WWS_REVOKED_REPORT_REFERENCES = "TEST-123";
+    const revokedDeal = assessedDeal();
+    const revokedReport = generateRealEstateReport(property(), revokedDeal);
+    assert.equal(revokedDeal.score.assessment.eligible, false);
+    assert.equal(revokedReport.investment_policy.eligible, false);
+    assert.match(revokedReport.investment_policy.reasons.join(" "), /WWS-rapport TEST-123 is ingetrokken/);
+    const revokedPdf = await renderRealEstateReportPdf(revokedReport);
+    const revokedSource = execFileSync("pdftotext", ["-", "-"], {
+      input: revokedPdf,
+      encoding: "utf8",
+    });
+    assert.ok(revokedSource.includes("WWS-rapport TEST-123 is ingetrokken"));
+
+    const validDeal = assessedDeal({
+      investmentAssumptions: {
+        ...assessedDeal().investmentAssumptions,
+        rentCertificate: certificate({reference: "VALID-456"}),
+      },
+    });
+    assert.equal(validDeal.score.assessment.eligible, true);
+    assert.equal(generateRealEstateReport(property(), validDeal).investment_policy.eligible, true);
+  } finally {
+    if (previous === undefined) delete process.env.WWS_REVOKED_REPORT_REFERENCES;
+    else process.env.WWS_REVOKED_REPORT_REFERENCES = previous;
+  }
+});
