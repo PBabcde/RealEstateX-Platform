@@ -9,7 +9,8 @@ import { createInvestorReadySheet } from "../artifacts/api-server/src/lib/invest
 import { analyseEnergy } from "../artifacts/api-server/src/lib/energy-analysis.ts";
 import { calculateRental } from "../artifacts/api-server/src/lib/realestatex-modules.ts";
 
-const assumptions = { rentStart:'2026-12-01', rentCertificate:certificate(), acquisitionCosts: 10000, heatPumpCosts: 9000, pvCosts: 6000,
+const assumptions = { rentContractSigned:'2026-11-20', rentStart:'2026-12-01', rentInitialAmount:1250,
+  rentAssessmentDate:'2026-12-01', rentChanges:[], rentCertificate:certificate(), acquisitionCosts: 10000, heatPumpCosts: 9000, pvCosts: 6000,
   heatPumpKw: 5, glassGlassPv: true, vacancyPercent: 10, annualOperatingCosts: 3000,
   region: "gorinchem", radiusKm: 60, distanceKm: 60 };
 const address = 'Grote Markt 1, 4201 EA Gorinchem';
@@ -18,13 +19,24 @@ const evidence = {address, status: 'matched', source:'PDOK', checkedAt:'2026-12-
 import { verifyRentCertificate } from '../artifacts/api-server/src/lib/rent-certificate.ts';
 const assessInvestment = (input, assumptions) => assess(input, assumptions, verifyRentCertificate);
 const base = { woonoppervlak:80, energyLabel:'A', address, evidence, askingPrice: 150000, renovationCost: 25000, monthlyRent: 1250 };
+const assumptionsForRent = (rent, overrides = {}) => {
+  const values = {...assumptions, ...overrides, rentInitialAmount: overrides.rentInitialAmount ?? rent, rentChanges: overrides.rentChanges ?? []};
+  values.rentCertificate = certificate({
+    date: values.rentAssessmentDate,
+    ...(overrides.points === undefined ? {} : {points:overrides.points}),
+    contractHistory:{signedDate:values.rentContractSigned,startDate:values.rentStart,
+      firstOccupancyDate:values.rentFirstOccupancy ?? '',
+      initialRent:values.rentInitialAmount,changes:values.rentChanges,evidenceReviewed:true},
+  });
+  return values;
+};
 test("exactly 7.5% gross passes even when net yield is lower; a cent below fails", () => {
   const result = assessInvestment(base, assumptions);
   assert.equal(result.totalInvestment, 200000);
   assert.equal(result.grossYieldPercent, 7.5);
   assert.equal(result.netYieldPercent, 5.25);
   assert.equal(result.eligible, true);
-  assert.equal(assessInvestment({...base, monthlyRent: 1249.99}, assumptions).eligible, false);
+  assert.equal(assessInvestment({...base, monthlyRent: 1249.99}, assumptionsForRent(1249.99)).eligible, false);
   assert.equal(assessInvestment(base, {...assumptions, vacancyPercent: 100}).eligible, true);
 });
 test('only source evidence for the current address counts; named areas override radius', () => {
@@ -141,7 +153,7 @@ test('combined and split dossier fields agree or fail closed', () => {
 });
 
 test('WWS cap rechecks the same denominator and rejects excess even above required BAR', () => {
-  const capped = {...assumptions, rentCertificate:certificate({points:186})};
+  const capped = assumptionsForRent(1250,{points:186});
   const result = assessInvestment(base,capped);
   assert.equal(result.eligible,false);
   assert.equal(result.rentReview.maximum,1228.07);
@@ -150,15 +162,76 @@ test('WWS cap rechecks the same denominator and rejects excess even above requir
   assert.equal(result.rentReview.regime,'Middenhuur');
   const cheaper = {...base, askingPrice:100000};
   assert.equal(assessInvestment(cheaper,capped).eligible,false);
-  assert.equal(assessInvestment({...cheaper,monthlyRent:1228.07},capped).eligible,true);
+  assert.equal(assessInvestment({...cheaper,monthlyRent:1228.07},assumptionsForRent(1228.07,{points:186})).eligible,true);
   for(const [points, monthlyRent, regime, maximum] of [[143,950,'Sociale huur',932.93],[144,932.93,'Sociale huur',939.73],
     [144,932.94,'Middenhuur',939.73],[187,1228.07,'Middenhuur',1234.92],[187,1228.08,'Vrije sector',null],[30,500,'Sociale huur',250.26]]) {
-    const r = assessInvestment({...base,monthlyRent},{...assumptions,rentCertificate:certificate({points})}).rentReview;
+    const r = assessInvestment({...base,monthlyRent},assumptionsForRent(monthlyRent,{points})).rentReview;
     assert.equal(r.regime,regime); assert.equal(r.maximum,maximum);
     assert.equal(r.assessedRent,Math.min(monthlyRent,maximum??Infinity));
   }
   const date='2027-01-01';
-  assert.equal(assessInvestment(base,{...assumptions,rentStart:date,rentCertificate:certificate({date,points:186})}).rentReview.maximum,1263.32);
+  assert.equal(assessInvestment(base,assumptionsForRent(1250,{points:186,rentContractSigned:'2026-12-20',rentStart:date,rentAssessmentDate:date})).rentReview.maximum,1263.32);
+});
+test('the signed-contract date selects the 1 July 2024 transition rule', () => {
+  const oldContract = assumptionsForRent(1000,{
+    points:144, rentContractSigned:'2024-06-30', rentStart:'2024-06-30',
+    rentInitialAmount:900, rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:1000,reason:'Indexatie volgens contract',evidenceReference:'HUUR-2025-01'}],
+  });
+  const newContract = assumptionsForRent(1000,{
+    points:144, rentContractSigned:'2024-07-01', rentStart:'2024-07-01',
+    rentInitialAmount:900, rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:1000,reason:'Indexatie volgens contract',evidenceReference:'HUUR-2025-01'}],
+  });
+  const before = assessInvestment({...base,monthlyRent:1000},oldContract).rentReview;
+  const onBoundary = assessInvestment({...base,monthlyRent:1000},newContract).rentReview;
+  assert.equal(before.regime,'Vrije sector');
+  assert.equal(before.maximum,null);
+  assert.equal(onBoundary.regime,'Middenhuur');
+  assert.equal(onBoundary.maximum,939.73);
+  assert.equal(onBoundary.status,'Boven maximum');
+  const datesStraddleCutoff = assumptionsForRent(1000,{
+    points:144, rentContractSigned:'2024-06-30', rentStart:'2024-07-01',
+    rentInitialAmount:900, rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:1000,reason:'Indexatie volgens contract',evidenceReference:'HUUR-2025-01'}],
+  });
+  const unresolved = assessInvestment({...base,monthlyRent:1000},datesStraddleCutoff).rentReview;
+  assert.equal(unresolved.assessedRent,null);
+  assert.match(unresolved.missing.join(' '),/afwijkende datums vragen juridische beoordeling/);
+});
+test('historical initial-rent boundaries and incomplete rent evidence fail closed', () => {
+  const cutoffRent = assumptionsForRent(1000,{
+    points:144, rentContractSigned:'2024-06-30', rentStart:'2024-06-30',
+    rentInitialAmount:879.66, rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:1000,reason:'Indexatie volgens contract',evidenceReference:'HUUR-2025-01'}],
+  });
+  const aboveCutoff = assumptionsForRent(1000,{
+    points:144, rentContractSigned:'2024-06-30', rentStart:'2024-06-30',
+    rentInitialAmount:879.67, rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:1000,reason:'Indexatie volgens contract',evidenceReference:'HUUR-2025-01'}],
+  });
+  const stillSocial = assessInvestment({...base,monthlyRent:1000},cutoffRent).rentReview;
+  assert.equal(stillSocial.maximum,939.73);
+  assert.equal(stillSocial.regime,'Sociale huur');
+  assert.equal(assessInvestment({...base,monthlyRent:1000},aboveCutoff).rentReview.maximum,null);
+  const missingHistory = assessInvestment({...base,monthlyRent:1000},{...cutoffRent,rentChanges:[]});
+  assert.equal(missingHistory.eligible,false);
+  assert.equal(missingHistory.rentReview.assessedRent,null);
+  assert.match(missingHistory.rentReview.missing.join(' '),/sluit aan op de oorspronkelijke huur/);
+  const noEvidenceReference = assumptionsForRent(1000,{
+    points:144, rentContractSigned:'2024-06-30', rentStart:'2024-06-30',
+    rentInitialAmount:879.66, rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:1000,reason:'Indexatie volgens contract',evidenceReference:''}],
+  });
+  assert.equal(assessInvestment({...base,monthlyRent:1000},noEvidenceReference).eligible,false);
+  const earlyNineties = assumptionsForRent(500,{
+    points:144, rentContractSigned:'1993-12-31', rentStart:'1993-12-31', rentFirstOccupancy:'1993-07-01',
+    rentInitialAmount:414.45,
+    rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:500,reason:'Indexatie volgens contract',evidenceReference:'HUUR-2025-01'}],
+  });
+  assert.equal(assessInvestment({...base,monthlyRent:500},earlyNineties).rentReview.regime,'Sociale huur');
+  const unsupported = assumptionsForRent(500,{
+    points:144, rentContractSigned:'1988-12-31', rentStart:'1988-12-31', rentFirstOccupancy:'1988-12-01',
+    rentInitialAmount:300,
+    rentChanges:[{effectiveDate:'2025-01-01',monthlyRent:500,reason:'Indexatie volgens contract',evidenceReference:'HUUR-2025-01'}],
+  });
+  const unsupportedReview = assessInvestment({...base,monthlyRent:500},unsupported).rentReview;
+  assert.equal(unsupportedReview.assessedRent,null);
+  assert.match(unsupportedReview.missing.join(' '),/vóór 1 juli 1989/);
 });
 test('manual, partial, modified, exceptional, stale or mismatched reports fail closed', () => {
   for (const rentCertificate of [undefined,'187',assumptions.rentCertificate+'x',...[
@@ -167,7 +240,10 @@ test('manual, partial, modified, exceptional, stale or mismatched reports fail c
     const r=assessInvestment(base,{...assumptions,rentCertificate,wwsPoints:200});
     assert.equal(r.eligible,false); assert.equal(r.rentReview.assessedRent,null); assert.ok(r.rentReview.missing.length);
   }
-  for(const date of ['2026-02-30','2025-12-01','2028-01-01']) assert.equal(assessInvestment(base,{...assumptions,rentStart:date,rentCertificate:certificate({date})}).eligible,false);
+  for(const date of ['2026-02-30','2025-12-01','2028-01-01']) {
+    const dated = assumptionsForRent(1250,{rentStart:date,rentAssessmentDate:date});
+    assert.equal(assessInvestment(base,dated).eligible,false);
+  }
   const vl=assessInvestment({...base,evidence:{...evidence,source:'Vlaanderen',latitude:51.2}},assumptions);
   assert.equal(vl.circle,3); assert.equal(vl.rentReview.maximum,null);assert.match(vl.rentReview.status,/niet van toepassing/);
 });

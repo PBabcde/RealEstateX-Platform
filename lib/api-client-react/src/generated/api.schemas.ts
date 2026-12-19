@@ -504,6 +504,23 @@ export interface AddressEvidence {
   longitude?: number;
 }
 
+export type InvestmentAssumptionsRentChangesItem = {
+  /** @maxLength 10 */
+  effectiveDate: string;
+  /** @exclusiveMinimum 0 */
+  monthlyRent: number;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  reason: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  evidenceReference: string;
+};
+
 export interface InvestmentAssumptions {
   /** @minimum 0 */
   acquisitionCosts: number;
@@ -527,7 +544,17 @@ export interface InvestmentAssumptions {
      */
   radiusKm: number;
   /** @maxLength 10 */
+  rentContractSigned?: string;
+  /** @maxLength 10 */
   rentStart?: string;
+  /** @maxLength 10 */
+  rentFirstOccupancy?: string;
+  /** @exclusiveMinimum 0 */
+  rentInitialAmount?: number;
+  /** @maxLength 10 */
+  rentAssessmentDate?: string;
+  /** @maxItems 100 */
+  rentChanges?: InvestmentAssumptionsRentChangesItem[];
   /** @maxLength 4096 */
   rentCertificate?: string;
 }

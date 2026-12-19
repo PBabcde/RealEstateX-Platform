@@ -5,6 +5,7 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { InvestmentAssumptionsRentChangesItem } from './investmentAssumptionsRentChangesItem';
 
 export interface InvestmentAssumptions {
   /** @minimum 0 */
@@ -29,7 +30,17 @@ export interface InvestmentAssumptions {
      */
   radiusKm: number;
   /** @maxLength 10 */
+  rentContractSigned?: string;
+  /** @maxLength 10 */
   rentStart?: string;
+  /** @maxLength 10 */
+  rentFirstOccupancy?: string;
+  /** @exclusiveMinimum 0 */
+  rentInitialAmount?: number;
+  /** @maxLength 10 */
+  rentAssessmentDate?: string;
+  /** @maxItems 100 */
+  rentChanges?: InvestmentAssumptionsRentChangesItem[];
   /** @maxLength 4096 */
   rentCertificate?: string;
 }

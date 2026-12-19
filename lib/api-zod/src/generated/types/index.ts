@@ -123,6 +123,7 @@ export * from './innovationRecommendation';
 export * from './investmentAddress';
 export * from './investmentAssessment';
 export * from './investmentAssumptions';
+export * from './investmentAssumptionsRentChangesItem';
 export * from './investorInput';
 export * from './investorInputRiskProfile';
 export * from './investorMatch';

@@ -3011,7 +3011,22 @@ components:
         vacancyPercent: { type: number, minimum: 0, maximum: 100 }
         annualOperatingCosts: { type: number, minimum: 0 }
         radiusKm: { type: number, minimum: 50, maximum: 60 }
+        rentContractSigned: { type: string, maxLength: 10 }
         rentStart: { type: string, maxLength: 10 }
+        rentFirstOccupancy: { type: string, maxLength: 10 }
+        rentInitialAmount: { type: number, exclusiveMinimum: 0 }
+        rentAssessmentDate: { type: string, maxLength: 10 }
+        rentChanges:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [effectiveDate, monthlyRent, reason, evidenceReference]
+            properties:
+              effectiveDate: { type: string, maxLength: 10 }
+              monthlyRent: { type: number, exclusiveMinimum: 0 }
+              reason: { type: string, minLength: 1, maxLength: 300 }
+              evidenceReference: { type: string, minLength: 1, maxLength: 120 }
         rentCertificate: { type: string, maxLength: 4096 }
     RentReview:
       type: object

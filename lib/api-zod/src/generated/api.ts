@@ -1640,7 +1640,25 @@ export const listDealsResponseOneInvestmentAssumptionsAnnualOperatingCostsMin = 
 export const listDealsResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const listDealsResponseOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const listDealsResponseOneInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const listDealsResponseOneInvestmentAssumptionsRentStartMax = 10;
+
+export const listDealsResponseOneInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const listDealsResponseOneInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const listDealsResponseOneInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const listDealsResponseOneInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const listDealsResponseOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const listDealsResponseOneInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const listDealsResponseOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const listDealsResponseOneInvestmentAssumptionsRentChangesMax = 100;
 
 export const listDealsResponseOneInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -1678,7 +1696,17 @@ export const ListDealsResponseItem = zod.object({
   "vacancyPercent": zod.number().min(listDealsResponseOneInvestmentAssumptionsVacancyPercentMin).max(listDealsResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(listDealsResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(listDealsResponseOneInvestmentAssumptionsRadiusKmMin).max(listDealsResponseOneInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(listDealsResponseOneInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(listDealsResponseOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(listDealsResponseOneInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(listDealsResponseOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(listDealsResponseOneInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(listDealsResponseOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
@@ -1769,7 +1797,25 @@ export const createDealBodyInvestmentAssumptionsAnnualOperatingCostsMin = 0;
 export const createDealBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const createDealBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const createDealBodyInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const createDealBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const createDealBodyInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const createDealBodyInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const createDealBodyInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const createDealBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const createDealBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const createDealBodyInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const createDealBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const createDealBodyInvestmentAssumptionsRentChangesMax = 100;
 
 export const createDealBodyInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -1793,7 +1839,17 @@ export const CreateDealBody = zod.object({
   "vacancyPercent": zod.number().min(createDealBodyInvestmentAssumptionsVacancyPercentMin).max(createDealBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(createDealBodyInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(createDealBodyInvestmentAssumptionsRadiusKmMin).max(createDealBodyInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(createDealBodyInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(createDealBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(createDealBodyInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(createDealBodyInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(createDealBodyInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(createDealBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(createDealBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(createDealBodyInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(createDealBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(createDealBodyInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(createDealBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
@@ -1823,7 +1879,25 @@ export const createDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin =
 export const createDealResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const createDealResponseOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const createDealResponseOneInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const createDealResponseOneInvestmentAssumptionsRentStartMax = 10;
+
+export const createDealResponseOneInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const createDealResponseOneInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const createDealResponseOneInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const createDealResponseOneInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const createDealResponseOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const createDealResponseOneInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const createDealResponseOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const createDealResponseOneInvestmentAssumptionsRentChangesMax = 100;
 
 export const createDealResponseOneInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -1861,7 +1935,17 @@ export const CreateDealResponse = zod.object({
   "vacancyPercent": zod.number().min(createDealResponseOneInvestmentAssumptionsVacancyPercentMin).max(createDealResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(createDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(createDealResponseOneInvestmentAssumptionsRadiusKmMin).max(createDealResponseOneInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(createDealResponseOneInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(createDealResponseOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(createDealResponseOneInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(createDealResponseOneInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(createDealResponseOneInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(createDealResponseOneInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(createDealResponseOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(createDealResponseOneInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(createDealResponseOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(createDealResponseOneInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(createDealResponseOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
@@ -1958,7 +2042,25 @@ export const getDealResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin 
 export const getDealResponseDealOneInvestmentAssumptionsRadiusKmMin = 50;
 export const getDealResponseDealOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const getDealResponseDealOneInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const getDealResponseDealOneInvestmentAssumptionsRentStartMax = 10;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const getDealResponseDealOneInvestmentAssumptionsRentChangesMax = 100;
 
 export const getDealResponseDealOneInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -1997,7 +2099,17 @@ export const GetDealResponse = zod.object({
   "vacancyPercent": zod.number().min(getDealResponseDealOneInvestmentAssumptionsVacancyPercentMin).max(getDealResponseDealOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(getDealResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(getDealResponseDealOneInvestmentAssumptionsRadiusKmMin).max(getDealResponseDealOneInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(getDealResponseDealOneInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(getDealResponseDealOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(getDealResponseDealOneInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(getDealResponseDealOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(getDealResponseDealOneInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(getDealResponseDealOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
@@ -2123,7 +2235,25 @@ export const updateDealBodyInvestmentAssumptionsAnnualOperatingCostsMin = 0;
 export const updateDealBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const updateDealBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const updateDealBodyInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const updateDealBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const updateDealBodyInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const updateDealBodyInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const updateDealBodyInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const updateDealBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const updateDealBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const updateDealBodyInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const updateDealBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const updateDealBodyInvestmentAssumptionsRentChangesMax = 100;
 
 export const updateDealBodyInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -2147,7 +2277,17 @@ export const UpdateDealBody = zod.object({
   "vacancyPercent": zod.number().min(updateDealBodyInvestmentAssumptionsVacancyPercentMin).max(updateDealBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(updateDealBodyInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(updateDealBodyInvestmentAssumptionsRadiusKmMin).max(updateDealBodyInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(updateDealBodyInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(updateDealBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(updateDealBodyInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(updateDealBodyInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(updateDealBodyInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(updateDealBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(updateDealBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(updateDealBodyInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(updateDealBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(updateDealBodyInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(updateDealBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
@@ -2177,7 +2317,25 @@ export const updateDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin =
 export const updateDealResponseOneInvestmentAssumptionsRadiusKmMin = 50;
 export const updateDealResponseOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const updateDealResponseOneInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const updateDealResponseOneInvestmentAssumptionsRentStartMax = 10;
+
+export const updateDealResponseOneInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const updateDealResponseOneInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const updateDealResponseOneInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const updateDealResponseOneInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const updateDealResponseOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const updateDealResponseOneInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const updateDealResponseOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const updateDealResponseOneInvestmentAssumptionsRentChangesMax = 100;
 
 export const updateDealResponseOneInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -2215,7 +2373,17 @@ export const UpdateDealResponse = zod.object({
   "vacancyPercent": zod.number().min(updateDealResponseOneInvestmentAssumptionsVacancyPercentMin).max(updateDealResponseOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(updateDealResponseOneInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(updateDealResponseOneInvestmentAssumptionsRadiusKmMin).max(updateDealResponseOneInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(updateDealResponseOneInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(updateDealResponseOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(updateDealResponseOneInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(updateDealResponseOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(updateDealResponseOneInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(updateDealResponseOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
@@ -2701,7 +2869,25 @@ export const trainingListScenariosResponseInvestmentAssumptionsAnnualOperatingCo
 export const trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingListScenariosResponseInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingListScenariosResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingListScenariosResponseInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingListScenariosResponseInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -2753,7 +2939,17 @@ export const TrainingListScenariosResponseItem = zod.object({
   "vacancyPercent": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsVacancyPercentMin).max(trainingListScenariosResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMin).max(trainingListScenariosResponseInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingListScenariosResponseInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingListScenariosResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingListScenariosResponseInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingListScenariosResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingListScenariosResponseInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingListScenariosResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
@@ -2867,7 +3063,25 @@ export const trainingCreateScenarioBodyInvestmentAssumptionsAnnualOperatingCosts
 export const trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingCreateScenarioBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingCreateScenarioBodyInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingCreateScenarioBodyInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -2891,7 +3105,17 @@ export const TrainingCreateScenarioBody = zod.object({
   "vacancyPercent": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsVacancyPercentMin).max(trainingCreateScenarioBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioBodyInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingCreateScenarioBodyInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingCreateScenarioBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingCreateScenarioBodyInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingCreateScenarioBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
@@ -2912,7 +3136,25 @@ export const trainingCreateScenarioResponseInvestmentAssumptionsAnnualOperatingC
 export const trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingCreateScenarioResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingCreateScenarioResponseInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingCreateScenarioResponseInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -2964,7 +3206,17 @@ export const TrainingCreateScenarioResponse = zod.object({
   "vacancyPercent": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingCreateScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingCreateScenarioResponseInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingCreateScenarioResponseInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingCreateScenarioResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingCreateScenarioResponseInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingCreateScenarioResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
@@ -3071,7 +3323,25 @@ export const trainingGetScenarioResponseInvestmentAssumptionsAnnualOperatingCost
 export const trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingGetScenarioResponseInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingGetScenarioResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingGetScenarioResponseInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingGetScenarioResponseInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -3123,7 +3393,17 @@ export const TrainingGetScenarioResponse = zod.object({
   "vacancyPercent": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingGetScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingGetScenarioResponseInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingGetScenarioResponseInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingGetScenarioResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingGetScenarioResponseInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingGetScenarioResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
@@ -3242,7 +3522,25 @@ export const trainingUpdateScenarioBodyInvestmentAssumptionsAnnualOperatingCosts
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingUpdateScenarioBodyInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -3265,7 +3563,17 @@ export const TrainingUpdateScenarioBody = zod.object({
   "vacancyPercent": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsVacancyPercentMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioBodyInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingUpdateScenarioBodyInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingUpdateScenarioBodyInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingUpdateScenarioBodyInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 })
@@ -3286,7 +3594,25 @@ export const trainingUpdateScenarioResponseInvestmentAssumptionsAnnualOperatingC
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingUpdateScenarioResponseInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -3338,7 +3664,17 @@ export const TrainingUpdateScenarioResponse = zod.object({
   "vacancyPercent": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsVacancyPercentMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMin).max(trainingUpdateScenarioResponseInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingUpdateScenarioResponseInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingUpdateScenarioResponseInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingUpdateScenarioResponseInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
@@ -3445,7 +3781,25 @@ export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsAnnualO
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -3498,7 +3852,25 @@ export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsAnnualOp
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -3541,7 +3913,17 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "vacancyPercent": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsVacancyPercentMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingPromoteScenarioResponseScenarioInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),
@@ -3638,7 +4020,17 @@ export const TrainingPromoteScenarioResponse = zod.object({
   "vacancyPercent": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsVacancyPercentMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMin).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingPromoteScenarioResponseDealOneInvestmentAssumptionsRentCertificateMax).optional()
 }).optional()
 }).and(zod.object({
@@ -3741,7 +4133,25 @@ export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptio
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin = 50;
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax = 60;
 
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentContractSignedMax = 10;
+
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentStartMax = 10;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentFirstOccupancyMax = 10;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentInitialAmountExclusiveMin = 0;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentAssessmentDateMax = 10;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemEffectiveDateMax = 10;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin = 0;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemReasonMax = 300;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemEvidenceReferenceMax = 120;
+
+export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesMax = 100;
 
 export const trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentCertificateMax = 4096;
 
@@ -3812,7 +4222,17 @@ export const TrainingRefreshScenarioSentimentResponse = zod.object({
   "vacancyPercent": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsVacancyPercentMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsVacancyPercentMax),
   "annualOperatingCosts": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsAnnualOperatingCostsMin),
   "radiusKm": zod.number().min(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMin).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRadiusKmMax),
+  "rentContractSigned": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentContractSignedMax).optional(),
   "rentStart": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentStartMax).optional(),
+  "rentFirstOccupancy": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentFirstOccupancyMax).optional(),
+  "rentInitialAmount": zod.number().gt(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentInitialAmountExclusiveMin).optional(),
+  "rentAssessmentDate": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentAssessmentDateMax).optional(),
+  "rentChanges": zod.array(zod.object({
+  "effectiveDate": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemEffectiveDateMax),
+  "monthlyRent": zod.number().gt(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemMonthlyRentExclusiveMin),
+  "reason": zod.string().min(1).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemReasonMax),
+  "evidenceReference": zod.string().min(1).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesItemEvidenceReferenceMax)
+})).max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentChangesMax).optional(),
   "rentCertificate": zod.string().max(trainingRefreshScenarioSentimentResponseScenarioInvestmentAssumptionsRentCertificateMax).optional()
 }).optional(),
   "status": zod.enum(['DRAFT', 'READY', 'PROMOTED']),

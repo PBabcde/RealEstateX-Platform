@@ -5,8 +5,9 @@ import { ADDRESS_EVIDENCE_VALIDITY_DAYS, BASELINE_HEAT_PUMP_KW } from "@workspac
 export const emptyInvestmentAssumptions = (): InvestmentAssumptions => ({
   acquisitionCosts: 0, heatPumpCosts: 0, pvCosts: 0, heatPumpKw: BASELINE_HEAT_PUMP_KW,
   glassGlassPv: true, vacancyPercent: 0, annualOperatingCosts: 0,
-  radiusKm: 60,
+  radiusKm: 60, rentChanges: [],
 });
+type RentChange = NonNullable<InvestmentAssumptions["rentChanges"]>[number];
 
 /** Extra fields inside existing deal/scenario forms, not a new screen. */
 export function InvestmentFields({ value, onChange, address = "" }: {
@@ -37,16 +38,47 @@ export function InvestmentFields({ value, onChange, address = "" }: {
     </div>
     <PropertyAddressCheck key={address} address={address} radiusKm={current.radiusKm} />
     <label className="flex gap-2 text-xs"><input type="checkbox" checked={current.glassGlassPv} onChange={event => change({ glassGlassPv: event.target.checked })} /> Glas-op-glas-zonnepanelen opgenomen in de afzonderlijke PV-kosten.</label>
-    <details className="space-y-2 border-t pt-3 text-xs" open={Boolean(current.rentCertificate || current.rentStart)}>
-      <summary className="cursor-pointer font-semibold">Nederland · WWS en kale aanvangshuur</summary>
-      <p>Alleen nieuwe contracten in 2026 of 2027 voor zelfstandige woningen zonder opslagen of uitzonderingen. Vlaanderen valt hierbuiten.</p>
-      <label className="block font-semibold">Ingangsdatum (peildatum)
+    <details className="space-y-2 border-t pt-3 text-xs" open={Boolean(current.rentCertificate || current.rentStart || current.rentContractSigned)}>
+      <summary className="cursor-pointer font-semibold">Nederland · WWS en contracthuur</summary>
+      <p>Vul de datum van ondertekening, ingangsdatum en oorspronkelijke kale aanvangshuur in. Ondertekening bepaalt of de Wet betaalbare huur geldt; de ingangsdatum bepaalt de historische liberalisatiegrens. Gebruik alleen zelfstandige woningen zonder opslagen of uitzonderingen.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block font-semibold">Contract ondertekend op
+          <input type="date" className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" value={current.rentContractSigned ?? ''} onChange={e => change({rentContractSigned:e.target.value})} />
+        </label>
+        <label className="block font-semibold">Contract ingegaan op
         <input type="date" className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" value={current.rentStart ?? ''} onChange={e => change({rentStart:e.target.value})} />
-      </label>
+        </label>
+        <label className="block font-semibold">Oorspronkelijke kale aanvangshuur (€ / maand)
+          <input type="number" min="0.01" step="0.01" className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" value={current.rentInitialAmount ?? ''} onChange={e => change({rentInitialAmount:e.target.value === '' ? undefined : Number(e.target.value)})} />
+        </label>
+        {current.rentStart && current.rentStart < '1994-01-01' && <label className="block font-semibold">Eerste bewoning van de woning
+          <input type="date" className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" value={current.rentFirstOccupancy ?? ''} onChange={e => change({rentFirstOccupancy:e.target.value})} />
+        </label>}
+        <label className="block font-semibold sm:col-span-2">WWS-peildatum
+          <input type="date" className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2" value={current.rentAssessmentDate ?? ''} onChange={e => change({rentAssessmentDate:e.target.value})} />
+          <span className="font-normal text-muted-foreground">De onafhankelijke beoordelaar toetst de woning op deze datum.</span>
+        </label>
+      </div>
+      <div className="space-y-2 rounded-lg bg-secondary/40 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-semibold">Onderbouwde wijzigingen sinds de aanvangshuur</p>
+          <button type="button" className="rounded-lg border border-input px-2 py-1 font-semibold" onClick={() => change({rentChanges:[...(current.rentChanges ?? []), {effectiveDate:'',monthlyRent:0,reason:'',evidenceReference:''}]})}>Wijziging toevoegen</button>
+        </div>
+        {(current.rentChanges ?? []).map((item, index) => {
+          const update = (patch: Partial<RentChange>) => change({rentChanges:(current.rentChanges ?? []).map((entry, i) => i === index ? {...entry, ...patch} : entry)});
+          return <div key={index} className="grid gap-2 rounded-lg border border-border bg-background p-2 sm:grid-cols-2" data-testid={`rent-change-${index}`}>
+            <label className="font-semibold">Ingangsdatum<input type="date" className="mt-1 w-full rounded-lg border border-input px-3 py-2 font-normal" value={item.effectiveDate} onChange={e => update({effectiveDate:e.target.value})} /></label>
+            <label className="font-semibold">Kale huur na wijziging (€ / maand)<input type="number" min="0.01" step="0.01" className="mt-1 w-full rounded-lg border border-input px-3 py-2 font-normal" value={item.monthlyRent || ''} onChange={e => update({monthlyRent:e.target.value === '' ? 0 : Number(e.target.value)})} /></label>
+            <label className="font-semibold">Reden<input maxLength={300} className="mt-1 w-full rounded-lg border border-input px-3 py-2 font-normal" value={item.reason} onChange={e => update({reason:e.target.value})} placeholder="Bijvoorbeeld contractuele indexatie" /></label>
+            <label className="font-semibold">Referentie naar bewijs<input maxLength={120} className="mt-1 w-full rounded-lg border border-input px-3 py-2 font-normal" value={item.evidenceReference} onChange={e => update({evidenceReference:e.target.value})} placeholder="Bijvoorbeeld document- of dossiernummer" /></label>
+            <button type="button" className="justify-self-start font-semibold text-destructive underline sm:col-span-2" onClick={() => change({rentChanges:(current.rentChanges ?? []).filter((_, i) => i !== index)})}>Wijziging verwijderen</button>
+          </div>;
+        })}
+      </div>
       <label className="block font-semibold">Ondertekende rapportcode van de WWS-beoordelaar
         <textarea rows={2} maxLength={4096} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 font-normal" value={current.rentCertificate ?? ''} onChange={e => change({rentCertificate:e.target.value.trim()})} />
       </label>
-      <p>Laat de beoordelaar de <a className="underline" target="_blank" rel="noreferrer" href="https://www.huurcommissie.nl/support/huurprijscheck">Huurprijscheck</a> controleren. Handmatige punten en een losse pdf volstaan niet. Zonder bewijs kun je opslaan, maar niet doorgaan.</p>
+      <p>Laat de beoordelaar de <a className="underline" target="_blank" rel="noreferrer" href="https://www.huurcommissie.nl/support/huurprijscheck">Huurprijscheck</a> en de contractstukken en huurwijzigingen controleren. Handmatige punten en een losse pdf volstaan niet. Zonder ondertekend bewijs kun je opslaan, maar niet doorgaan. <a className="underline" target="_blank" rel="noreferrer" href="https://www.huurcommissie.nl/support/beleidsboeken/waarderingsstelsel-zelfstandige-woonruimte/bijlage-2-overzicht-van-huurliberalisatiegrenzen">Bekijk de historische liberalisatiegrenzen</a>.</p>
     </details>
     <p className="text-xs text-muted-foreground">De 5 kW-baseline vervangt geen dimensionering door een installateur. Deze toets is geen WWS- of juridische goedkeuring.</p>
   </fieldset>;
@@ -68,7 +100,7 @@ export function InvestmentResult({ assessment }: { assessment?: InvestmentAssess
       </p>}
     {rent && <div className="mt-2 space-y-1 break-words border-t pt-2">
       <p className="font-semibold">Huurtoets: {rent.status}</p>
-      <p>Peildatum: {rent.date || 'ontbreekt'} · Bron: {rent.source.startsWith('https://') ? <a className="underline" href={rent.source} target="_blank" rel="noreferrer">{rent.source}</a> : rent.source}</p>
+      <p>WWS-peildatum: {rent.date || 'ontbreekt'} · Bron: {rent.source.startsWith('https://') ? <a className="underline" href={rent.source} target="_blank" rel="noreferrer">{rent.source}</a> : rent.source}</p>
       {rent.missing.length > 0 && <p>Ontbreekt of ongeldig: {rent.missing.join('; ')}.</p>}
       {rent.assessedRent !== null && <>
         <p>{rent.regime} · {rent.points} punten · Rapport {rent.reference}</p>

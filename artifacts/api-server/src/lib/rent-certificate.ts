@@ -5,7 +5,7 @@ import type { VerifyProof } from '@workspace/investment-policy';
 // The independent reviewer certifies the final WWS result, including rounding and WOZ cap.
 // Neither deal input nor the indicative calculator is a trusted source of points.
 const report = z.object({
-  scope: z.literal('NL-WWS-new-independent-standard-v1'),
+  scope: z.literal('NL-WWS-independent-standard-v2'),
   reference: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{2,63}$/),
   bag: z.string().regex(/^\d{16}$/),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -17,6 +17,19 @@ const report = z.object({
   kitchen: z.literal(true), sanitary: z.literal(true), outdoor: z.literal(true),
   parking: z.literal(true), shared: z.literal(true), wozCap: z.literal(true),
   noExceptionsOrSurcharges: z.literal(true),
+  contractHistory: z.object({
+    signedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    firstOccupancyDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('')]),
+    initialRent: z.number().positive().finite(),
+    changes: z.array(z.object({
+      effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      monthlyRent: z.number().positive().finite(),
+      reason: z.string().trim().min(1).max(300),
+      evidenceReference: z.string().trim().min(1).max(120),
+    }).strict()).max(100),
+    evidenceReviewed: z.literal(true),
+  }).strict(),
 }).strict();
 
 function revokedReportReferences(): Set<string> {

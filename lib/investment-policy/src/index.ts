@@ -1,11 +1,11 @@
-import { reviewRent, type RentInput, type VerifyProof } from './rent-review.ts';
-export type { VerifyProof } from './rent-review.ts';
+import { reviewRent, type RentInput, type RentChange, type VerifyProof } from './rent-review.ts';
+export type { RentChange, RentContractHistory, VerifyProof } from './rent-review.ts';
 import { verifyRegion } from "./geography.ts";
 export * from "./geography.ts";
 export const MIN_GROSS_BAR = 7.5;
 export const BASELINE_HEAT_PUMP_KW = 5;
 export const BASELINE_HEAT_PUMP_COST = 9000; // Indicative installed cost, not a supplier quote.
-export const POLICY_VERSION = "gross-bar-5kw-three-circles-geo-wws-v2";
+export const POLICY_VERSION = "gross-bar-5kw-three-circles-geo-wws-v3";
 
 /** Costs exclude one another. Subsidies, future value and savings never reduce the BAR denominator. */
 export interface InvestmentAssumptions {
@@ -17,7 +17,12 @@ export interface InvestmentAssumptions {
   vacancyPercent: number;
   annualOperatingCosts: number;
   radiusKm: number;
+  rentContractSigned?: string;
   rentStart?: string;
+  rentFirstOccupancy?: string;
+  rentInitialAmount?: number;
+  rentAssessmentDate?: string;
+  rentChanges?: RentChange[];
   rentCertificate?: string;
 }
 
@@ -65,7 +70,13 @@ export function assessInvestment(base: RentInput & { askingPrice: number; renova
     if (circle === null) reasons.push("Geen geldige cirkel: Gorinchem 50–60 km, Gooi/Randstad-transitiezone of Vlaanderen.");
     if (returns && !returns.yieldEligible) reasons.push("Bruto BAR ligt onder 7,5%.");
   }
-  const review = reviewRent(base, circle, assumptions?.rentStart, assumptions?.rentCertificate, verify);
+  const review = reviewRent(base, circle, assumptions?.rentAssessmentDate, assumptions?.rentCertificate, verify, {
+    signedDate: assumptions?.rentContractSigned,
+    startDate: assumptions?.rentStart,
+    firstOccupancyDate: assumptions?.rentFirstOccupancy,
+    initialRent: assumptions?.rentInitialAmount,
+    changes: assumptions?.rentChanges,
+  });
   const annual = review.assessedRent === null ? null : review.assessedRent * 12;
   const grossBar = returns && annual !== null ? annual / returns.totalInvestment * 100 : null;
   const barPassed = returns && annual !== null ? annual >= returns.totalInvestment * MIN_GROSS_BAR / 100 : null;
