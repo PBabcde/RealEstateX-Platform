@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { checkOffsiteBackupDirectory } from "./offsite-backup-check";
 
 const execFileAsync = promisify(execFile);
 const workspaceRoot = path.resolve(
@@ -461,6 +462,17 @@ async function main(): Promise<void> {
     await checkFreshness();
     return;
   }
+  if (command === "restore-check") {
+    const result = await checkOffsiteBackupDirectory(process.env, {
+      workspaceRoot,
+      backupDirectory,
+    });
+    console.log(JSON.stringify(result));
+    if (result.status !== "ok") {
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (command === "restore-test") {
     await restoreTest(process.argv[3]);
     return;
@@ -470,7 +482,7 @@ async function main(): Promise<void> {
     return;
   }
   throw new Error(
-    "Usage: realestatex-ops.ts [backup|prune|freshness-check|restore-test|release-restore-test <backup-file>]",
+    "Usage: realestatex-ops.ts [backup|prune|freshness-check|restore-check|restore-test|release-restore-test <backup-file>]",
   );
 }
 

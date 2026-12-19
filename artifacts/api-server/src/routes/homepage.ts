@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   businessSettingsTable,
   communityPostsTable,
@@ -46,9 +46,22 @@ const newsResponseFields = {
   sourceUrl: newsfeedPostsTable.sourceUrl,
   isPublished: newsfeedPostsTable.isPublished,
   publishedAt: newsfeedPostsTable.publishedAt,
+  archivedAt: newsfeedPostsTable.archivedAt,
+  restoredAt: newsfeedPostsTable.restoredAt,
   createdAt: newsfeedPostsTable.createdAt,
   updatedAt: newsfeedPostsTable.updatedAt,
 };
+
+function formatNewsPost<T extends { archivedAt: Date | null; restoredAt: Date | null }>(post: T) {
+  return {
+    ...post,
+    archiveStatus: post.archivedAt
+      ? ("archived" as const)
+      : post.restoredAt
+        ? ("restored" as const)
+        : ("active" as const),
+  };
+}
 
 function safeUrl(value: string | null | undefined): boolean {
   if (!value) return true;
@@ -142,11 +155,11 @@ router.get("/homepage/newsfeed", async (req, res): Promise<void> => {
     const posts = await db
       .select(newsResponseFields)
       .from(newsfeedPostsTable)
-      .where(eq(newsfeedPostsTable.isPublished, true))
+      .where(and(eq(newsfeedPostsTable.isPublished, true), isNull(newsfeedPostsTable.archivedAt)))
       .orderBy(desc(newsfeedPostsTable.publishedAt), desc(newsfeedPostsTable.createdAt))
       .limit(8);
     res.setHeader("Cache-Control", "no-store");
-    res.json(posts);
+    res.json(posts.map(formatNewsPost));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -320,7 +333,12 @@ router.get("/admin/homepage/newsfeed", async (req, res): Promise<void> => {
   if (!adminActor(req, res)) return;
   try {
     const { db } = requireDb();
-    res.json(await db.select(newsResponseFields).from(newsfeedPostsTable).orderBy(desc(newsfeedPostsTable.updatedAt)).limit(100));
+    const posts = await db
+      .select(newsResponseFields)
+      .from(newsfeedPostsTable)
+      .orderBy(desc(newsfeedPostsTable.updatedAt))
+      .limit(100);
+    res.json(posts.map(formatNewsPost));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -349,7 +367,7 @@ router.post("/admin/homepage/newsfeed", async (req, res): Promise<void> => {
         createdBy: actorId,
       })
       .returning(newsResponseFields);
-    res.status(201).json(post);
+    res.status(201).json(formatNewsPost(post!));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -382,17 +400,93 @@ router.patch("/admin/homepage/newsfeed/:id", async (req, res): Promise<void> => 
       return;
     }
     const now = new Date();
-    const isPublished = parsed.data.isPublished ?? existing.isPublished;
+    const isPublished = existing.archivedAt ? false : (parsed.data.isPublished ?? existing.isPublished);
     const [updated] = await db
       .update(newsfeedPostsTable)
       .set({
         ...parsed.data,
-        publishedAt: isPublished ? existing.publishedAt ?? now : null,
+        isPublished,
+        publishedAt: isPublished ? existing.publishedAt ?? now : (existing.archivedAt ? existing.publishedAt : null),
         updatedAt: now,
       })
       .where(eq(newsfeedPostsTable.id, req.params.id))
       .returning(newsResponseFields);
-    res.json(updated);
+    res.json(formatNewsPost(updated!));
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.post("/admin/homepage/newsfeed/:id/archive", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig bericht-ID." });
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [existing] = await db
+      .select(newsResponseFields)
+      .from(newsfeedPostsTable)
+      .where(eq(newsfeedPostsTable.id, req.params.id))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Nieuwsbericht niet gevonden." });
+      return;
+    }
+    if (existing.archivedAt) {
+      res.json(formatNewsPost(existing));
+      return;
+    }
+    const now = new Date();
+    const [archived] = await db
+      .update(newsfeedPostsTable)
+      .set({
+        archivedAt: now,
+        isPublished: false,
+        updatedAt: now,
+      })
+      .where(eq(newsfeedPostsTable.id, req.params.id))
+      .returning(newsResponseFields);
+    res.json(formatNewsPost(archived!));
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.post("/admin/homepage/newsfeed/:id/restore", async (req, res): Promise<void> => {
+  if (!adminActor(req, res)) return;
+  if (!validId(req.params.id)) {
+    res.status(400).json({ error: "Ongeldig bericht-ID." });
+    return;
+  }
+  try {
+    const { db } = requireDb();
+    const [existing] = await db
+      .select(newsResponseFields)
+      .from(newsfeedPostsTable)
+      .where(eq(newsfeedPostsTable.id, req.params.id))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Nieuwsbericht niet gevonden." });
+      return;
+    }
+    if (!existing.archivedAt) {
+      res.json(formatNewsPost(existing));
+      return;
+    }
+    const now = new Date();
+    const [restored] = await db
+      .update(newsfeedPostsTable)
+      .set({
+        archivedAt: null,
+        restoredAt: now,
+        isPublished: existing.publishedAt !== null,
+        updatedAt: now,
+      })
+      .where(eq(newsfeedPostsTable.id, req.params.id))
+      .returning(newsResponseFields);
+    res.json(formatNewsPost(restored!));
   } catch (error) {
     unavailable(req, res, error);
   }

@@ -28,6 +28,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/realestatex_source
       RESTORE_ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       REALESTATEX_BACKUP_DIR: ${{ github.workspace }}/.tmp/realestatex-backups
+      REALESTATEX_OFFSITE_BACKUP_DIR: ${{ vars.REALESTATEX_OFFSITE_BACKUP_DIR }}
       REALESTATEX_STORAGE_PATH: ${{ github.workspace }}/artifacts/api-server/storage/realestateX
 
     steps:
@@ -53,6 +54,9 @@ jobs:
 
       - name: Import release fixture
         run: pnpm --filter @workspace/scripts run realestatex:migrate
+
+      - name: Check offsite backup configuration
+        run: pnpm --filter @workspace/scripts run realestatex:restore-check
 
       - name: Create newest backup
         run: pnpm --filter @workspace/scripts run realestatex:backup

@@ -1878,6 +1878,154 @@ export const useDeleteHomepageNewsfeedPost = <TError = ErrorType<ForbiddenRespon
       return useMutation(getDeleteHomepageNewsfeedPostMutationOptions(options));
     }
 
+export const getArchiveHomepageNewsfeedPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/homepage/newsfeed/${id}/archive`
+}
+
+/**
+ * @summary Archive a homepage news post idempotently
+ */
+export const archiveHomepageNewsfeedPost = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<NewsfeedPost> => {
+
+  return customFetch<NewsfeedPost>(getArchiveHomepageNewsfeedPostUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getArchiveHomepageNewsfeedPostMutationKey = () => ['archiveHomepageNewsfeedPost'] as const;
+
+export const getArchiveHomepageNewsfeedPostMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveHomepageNewsfeedPost>>, TError,ArchiveHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveHomepageNewsfeedPost>>, TError,ArchiveHomepageNewsfeedPostMutationVariables, TContext> => {
+
+const mutationKey = getArchiveHomepageNewsfeedPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveHomepageNewsfeedPost>>, ArchiveHomepageNewsfeedPostMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  archiveHomepageNewsfeedPost(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveHomepageNewsfeedPostMutationResult = NonNullable<Awaited<ReturnType<typeof archiveHomepageNewsfeedPost>>>
+
+    export type ArchiveHomepageNewsfeedPostMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>
+    export type ArchiveHomepageNewsfeedPostMutationVariables = {id: string}
+
+    /**
+ * @summary Archive a homepage news post idempotently
+ */
+export const useArchiveHomepageNewsfeedPost = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveHomepageNewsfeedPost>>, TError,ArchiveHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof archiveHomepageNewsfeedPost>>,
+        TError,
+        ArchiveHomepageNewsfeedPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getArchiveHomepageNewsfeedPostMutationOptions(options));
+    }
+
+export const getRestoreHomepageNewsfeedPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/homepage/newsfeed/${id}/restore`
+}
+
+/**
+ * @summary Restore an archived homepage news post safely
+ */
+export const restoreHomepageNewsfeedPost = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<NewsfeedPost> => {
+
+  return customFetch<NewsfeedPost>(getRestoreHomepageNewsfeedPostUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRestoreHomepageNewsfeedPostMutationKey = () => ['restoreHomepageNewsfeedPost'] as const;
+
+export const getRestoreHomepageNewsfeedPostMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreHomepageNewsfeedPost>>, TError,RestoreHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreHomepageNewsfeedPost>>, TError,RestoreHomepageNewsfeedPostMutationVariables, TContext> => {
+
+const mutationKey = getRestoreHomepageNewsfeedPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreHomepageNewsfeedPost>>, RestoreHomepageNewsfeedPostMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  restoreHomepageNewsfeedPost(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreHomepageNewsfeedPostMutationResult = NonNullable<Awaited<ReturnType<typeof restoreHomepageNewsfeedPost>>>
+
+    export type RestoreHomepageNewsfeedPostMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>
+    export type RestoreHomepageNewsfeedPostMutationVariables = {id: string}
+
+    /**
+ * @summary Restore an archived homepage news post safely
+ */
+export const useRestoreHomepageNewsfeedPost = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreHomepageNewsfeedPost>>, TError,RestoreHomepageNewsfeedPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof restoreHomepageNewsfeedPost>>,
+        TError,
+        RestoreHomepageNewsfeedPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRestoreHomepageNewsfeedPostMutationOptions(options));
+    }
+
 export const getListAdminCommunityPostsUrl = () => {
 
 

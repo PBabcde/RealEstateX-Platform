@@ -127,7 +127,11 @@ const COACH_CONTEXT_UNAVAILABLE_NOTICE =
   "Ik kon de documentbronnen tijdelijk niet ophalen. Dit antwoord gebruikt daarom geen interne documenten en is indicatief.";
 const COACH_RESPONSE_MAX_CHARS = 6_000;
 
-export function addCoachContextUnavailableNotice(answer: string): string {
+export function addCoachContextUnavailableNotice(
+  answer: string,
+  availability: CoachContextAvailability,
+): string {
+  if (availability !== "unavailable") return answer;
   return `${COACH_CONTEXT_UNAVAILABLE_NOTICE}\n\n${answer}`.slice(
     0,
     COACH_RESPONSE_MAX_CHARS,

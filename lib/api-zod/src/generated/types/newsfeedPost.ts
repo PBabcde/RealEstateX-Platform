@@ -5,6 +5,7 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { NewsfeedPostArchiveStatus } from './newsfeedPostArchiveStatus';
 
 export interface NewsfeedPost {
   id: string;
@@ -18,6 +19,11 @@ export interface NewsfeedPost {
   isPublished: boolean;
   /** @nullable */
   publishedAt?: Date | null;
+  archiveStatus: NewsfeedPostArchiveStatus;
+  /** @nullable */
+  archivedAt?: Date | null;
+  /** @nullable */
+  restoredAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

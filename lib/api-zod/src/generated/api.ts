@@ -204,6 +204,9 @@ export const GetHomepageNewsfeedResponseItem = zod.object({
   "sourceUrl": zod.string().nullish(),
   "isPublished": zod.boolean(),
   "publishedAt": zod.coerce.date().nullish(),
+  "archiveStatus": zod.enum(['active', 'archived', 'restored']),
+  "archivedAt": zod.coerce.date().nullish(),
+  "restoredAt": zod.coerce.date().nullish(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
@@ -407,6 +410,9 @@ export const ListAdminHomepageNewsfeedResponseItem = zod.object({
   "sourceUrl": zod.string().nullish(),
   "isPublished": zod.boolean(),
   "publishedAt": zod.coerce.date().nullish(),
+  "archiveStatus": zod.enum(['active', 'archived', 'restored']),
+  "archivedAt": zod.coerce.date().nullish(),
+  "restoredAt": zod.coerce.date().nullish(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
@@ -447,6 +453,9 @@ export const CreateHomepageNewsfeedPostResponse = zod.object({
   "sourceUrl": zod.string().nullish(),
   "isPublished": zod.boolean(),
   "publishedAt": zod.coerce.date().nullish(),
+  "archiveStatus": zod.enum(['active', 'archived', 'restored']),
+  "archivedAt": zod.coerce.date().nullish(),
+  "restoredAt": zod.coerce.date().nullish(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
@@ -490,6 +499,9 @@ export const UpdateHomepageNewsfeedPostResponse = zod.object({
   "sourceUrl": zod.string().nullish(),
   "isPublished": zod.boolean(),
   "publishedAt": zod.coerce.date().nullish(),
+  "archiveStatus": zod.enum(['active', 'archived', 'restored']),
+  "archivedAt": zod.coerce.date().nullish(),
+  "restoredAt": zod.coerce.date().nullish(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
@@ -503,6 +515,54 @@ export const DeleteHomepageNewsfeedPostParams = zod.object({
 })
 
 export const DeleteHomepageNewsfeedPostResponse = zod.void()
+
+
+/**
+ * @summary Archive a homepage news post idempotently
+ */
+export const ArchiveHomepageNewsfeedPostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const ArchiveHomepageNewsfeedPostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "content": zod.string(),
+  "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().nullish(),
+  "isPublished": zod.boolean(),
+  "publishedAt": zod.coerce.date().nullish(),
+  "archiveStatus": zod.enum(['active', 'archived', 'restored']),
+  "archivedAt": zod.coerce.date().nullish(),
+  "restoredAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Restore an archived homepage news post safely
+ */
+export const RestoreHomepageNewsfeedPostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const RestoreHomepageNewsfeedPostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "content": zod.string(),
+  "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().nullish(),
+  "isPublished": zod.boolean(),
+  "publishedAt": zod.coerce.date().nullish(),
+  "archiveStatus": zod.enum(['active', 'archived', 'restored']),
+  "archivedAt": zod.coerce.date().nullish(),
+  "restoredAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
 
 
 /**

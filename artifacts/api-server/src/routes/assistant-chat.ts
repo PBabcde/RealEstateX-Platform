@@ -185,14 +185,13 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
     );
     failureStage = "response_validation";
     const response = PostAssistantCoachMessageResponse.parse(generated.result);
-    res.json(
-      generated.availability === "unavailable"
-        ? {
-            ...response,
-            answer: addCoachContextUnavailableNotice(response.answer),
-          }
-        : response,
-    );
+    res.json({
+      ...response,
+      answer: addCoachContextUnavailableNotice(
+        response.answer,
+        generated.availability,
+      ),
+    });
   } catch (error) {
     const fields = {
       ...coachRequestFailureLogFields(error, process.env, sensitiveValues),

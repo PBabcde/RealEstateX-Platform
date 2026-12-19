@@ -8,6 +8,7 @@ import {
   getListAdminCommunityPostsQueryKey,
   getListAdminHomepageCatchItemsQueryKey,
   getListAdminHomepageNewsfeedQueryKey,
+  useArchiveHomepageNewsfeedPost,
   useCreateHomepageCatchOfTheDay,
   useCreateHomepageNewsfeedPost,
   useDeleteCommunityPost,
@@ -18,6 +19,7 @@ import {
   useListAdminHomepageCatchItems,
   useListAdminHomepageNewsfeed,
   useModerateCommunityPost,
+  useRestoreHomepageNewsfeedPost,
   useUpdateBusinessSettings,
   useUpdateHomepageCatchOfTheDay,
   useUpdateHomepageNewsfeedPost,
@@ -58,6 +60,13 @@ function euro(value: number | null | undefined): string {
   return new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
 }
 
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short" }).format(parsed);
+}
+
 export function HomepageManagement() {
   const queryClient = useQueryClient();
   const refreshContent = async () => {
@@ -83,6 +92,8 @@ export function HomepageManagement() {
   const deleteCatch = useDeleteHomepageCatchOfTheDay({ mutation: { onSuccess: refreshContent } });
   const createNews = useCreateHomepageNewsfeedPost({ mutation: { onSuccess: refreshContent } });
   const updateNews = useUpdateHomepageNewsfeedPost({ mutation: { onSuccess: refreshContent } });
+  const archiveNews = useArchiveHomepageNewsfeedPost({ mutation: { onSuccess: refreshContent } });
+  const restoreNews = useRestoreHomepageNewsfeedPost({ mutation: { onSuccess: refreshContent } });
   const deleteNews = useDeleteHomepageNewsfeedPost({ mutation: { onSuccess: refreshContent } });
   const moderateCommunity = useModerateCommunityPost({ mutation: { onSuccess: refreshContent } });
   const deleteCommunity = useDeleteCommunityPost({ mutation: { onSuccess: refreshContent } });
@@ -253,9 +264,41 @@ export function HomepageManagement() {
               : newsPosts.isError ? <p className="text-xs text-destructive" role="alert">Berichten konden niet worden geladen.</p>
                 : newsPosts.data?.length ? newsPosts.data.map((post) => (
                   <article key={post.id} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between" data-testid="admin-news-item">
-                    <div><p className="text-sm font-bold">{post.title}</p><p className="mt-1 text-[11px] text-muted-foreground">{post.isPublished ? "Gepubliceerd" : "Concept"} · {post.summary}</p></div>
-                    <div className="flex gap-2">
+                    <div>
+                      <p className="text-sm font-bold">{post.title}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {post.archiveStatus === "archived"
+                          ? `Gearchiveerd${post.archivedAt ? ` (${formatDateTime(post.archivedAt)})` : ""}`
+                          : post.archiveStatus === "restored"
+                            ? `${post.isPublished ? "Gepubliceerd" : "Concept"} · Hersteld${post.restoredAt ? ` (${formatDateTime(post.restoredAt)})` : ""}`
+                            : (post.isPublished ? "Gepubliceerd" : "Concept")}
+                        {" · "}
+                        {post.summary}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
                       <button type="button" onClick={() => editNews(post)} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold">Bewerken</button>
+                      {post.archiveStatus === "archived" ? (
+                        <button
+                          type="button"
+                          disabled={restoreNews.isPending}
+                          onClick={() => restoreNews.mutate({ id: post.id }, { onError: (error) => setNewsError(errorText(error)) })}
+                          className="rounded-lg border border-[#287b6a]/40 px-3 py-2 text-[11px] font-bold text-[#287b6a] disabled:opacity-60"
+                          data-testid="button-restore-news"
+                        >
+                          Herstellen
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={archiveNews.isPending}
+                          onClick={() => archiveNews.mutate({ id: post.id }, { onError: (error) => setNewsError(errorText(error)) })}
+                          className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold disabled:opacity-60"
+                          data-testid="button-archive-news"
+                        >
+                          Archiveren
+                        </button>
+                      )}
                       <button type="button" onClick={() => { if (window.confirm(`Verwijder "${post.title}"?`)) deleteNews.mutate({ id: post.id }, { onError: (error) => setNewsError(errorText(error)) }); }} className="rounded-lg border border-destructive/30 px-3 py-2 text-[11px] font-bold text-destructive">Verwijderen</button>
                     </div>
                   </article>

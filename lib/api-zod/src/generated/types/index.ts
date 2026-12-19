@@ -139,6 +139,7 @@ export * from './neighborhoodTrend';
 export * from './neighborhoodTrendDirection';
 export * from './netRoi';
 export * from './newsfeedPost';
+export * from './newsfeedPostArchiveStatus';
 export * from './newsfeedPostInput';
 export * from './newsfeedPostUpdate';
 export * from './notFoundResponse';
