@@ -45,6 +45,7 @@ export * from './communityModerationInputStatus';
 export * from './communityPost';
 export * from './communityPostInput';
 export * from './communityPostStatus';
+export * from './conflictResponse';
 export * from './contributionLink';
 export * from './contributionLinkAmountEur';
 export * from './contributionLinkPlatform';

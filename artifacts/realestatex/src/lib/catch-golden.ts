@@ -30,6 +30,7 @@ export interface CatchCandidateFacts {
   floorAreaSqm?: number | null;
   unitCount?: number | null;
   ownerUseAreaSqm?: number | null;
+  remainderUse?: "rent_or_sell" | null;
   monthlyRent?: number | null;
   grossYieldPercent?: number | null;
   wwsPoints?: number | null;
@@ -39,6 +40,70 @@ export interface CatchCandidateFacts {
   vacancyStatus?: YesNoStatus;
   energyLabel?: string | null;
   availabilityTiming?: string | null;
+}
+
+export interface GoldenCatchRecord extends CatchCandidateFacts {
+  id: string;
+  title: string;
+  isActive: boolean;
+  publishedAt?: string | null;
+  sourceLabel?: string | null;
+}
+
+export interface RankedGoldenCatch<T extends GoldenCatchRecord = GoldenCatchRecord> {
+  candidate: T;
+  match: MatchScore;
+}
+
+export type GoldenCatchFilter = "all" | "matches" | "review";
+export type RagDisplayState = "idle" | "loading" | "found" | "empty" | "error";
+export type TransformSplitSignalFilter = "all" | "signal" | "no_signal" | "unknown";
+export type GoldenCriterionFilter = "all" | "match" | "mismatch" | "unknown" | "not_configured";
+
+export interface CatchListFilters {
+  text: string;
+  location: string;
+  maxBudget: number | null;
+  propertyType: string;
+  transformSignal: TransformSplitSignalFilter;
+  includeUnknown: boolean;
+}
+
+export interface GoldenMatchFilters {
+  minimumScore: number | null;
+  location: GoldenCriterionFilter;
+  budget: GoldenCriterionFilter;
+  strategy: GoldenCriterionFilter;
+  ownUseArea: GoldenCriterionFilter;
+  offeringType: GoldenCriterionFilter;
+  includeUnknown: boolean;
+}
+
+export function createEmptyCatchListFilters(): CatchListFilters {
+  return { text: "", location: "", maxBudget: null, propertyType: "", transformSignal: "all", includeUnknown: false };
+}
+
+export function createEmptyGoldenMatchFilters(): GoldenMatchFilters {
+  return {
+    minimumScore: null,
+    location: "all",
+    budget: "all",
+    strategy: "all",
+    ownUseArea: "all",
+    offeringType: "all",
+    includeUnknown: false,
+  };
+}
+
+export const GOLDEN_OFFER_GUARDRAIL =
+  "Geen contact met verkoper of makelaar en geen bod zonder onderbouwde cijfers, vergunningcheck én Eli’s expliciete goedkeuring.";
+
+export function canContactOrOffer(checks: {
+  figuresVerified: boolean;
+  permitChecked: boolean;
+  eliApproved: boolean;
+}): boolean {
+  return checks.figuresVerified && checks.permitChecked && checks.eliApproved;
 }
 
 export type MatchStatus = "match" | "mismatch" | "unknown" | "not_configured" | "data_available";
@@ -141,18 +206,17 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
     criteria.push(criterion("strategy", "Transformatie/splitsing", "not_configured", 0, "Strategie niet ingevuld."));
   } else {
     const text = normalize(`${candidate.propertyType ?? ""} ${candidate.summary ?? ""}`);
-    const explicitPotential = /\b(transform|transformatie|splits|herindel|herbestem)\w*/u.test(text) ||
-      (knownNumber(candidate.floorAreaSqm) && candidate.floorAreaSqm >= 250) ||
-      (knownNumber(candidate.unitCount) && candidate.unitCount >= 3);
     const explicitNoPotential = /\b(geen|niet)\s+(splits|transform|herbestem)\w*/u.test(text);
-    const hasMeasuredSize = knownNumber(candidate.floorAreaSqm) || knownNumber(candidate.unitCount);
+    const explicitPotential = /\b(transform|transformatie|splits|herindel|herbestem)\w*/u.test(text);
+    const status = explicitNoPotential ? "mismatch" : explicitPotential ? "match" : "unknown";
     criteria.push(criterion(
       "strategy",
       "Groot pand voor transformatie",
-      explicitPotential ? "match" : explicitNoPotential || hasMeasuredSize ? "mismatch" : "unknown",
+      status,
       20,
-      explicitPotential ? "Ingevoerde kenmerken noemen transformatie/splitsing of voldoen aan de maatindicatie." :
-        explicitNoPotential || hasMeasuredSize ? "De ingevoerde kenmerken tonen geen opgegeven transformatie-indicatie." : "De omschrijving bevat geen expliciete transformatie-indicatie; potentieel blijft onbekend.",
+      explicitNoPotential ? "De ingevoerde omschrijving noemt expliciet geen transformatie/splitsing." :
+        explicitPotential ? "De ingevoerde omschrijving noemt transformatie/splitsing; haalbaarheid is niet getoetst." :
+        "Er is geen expliciete transformatie-informatie; potentieel blijft onbekend.",
     ));
   }
 
@@ -170,7 +234,37 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
 
   criteria.push(optionalCriterion("minimum-area", "Minimale grootte", profile.minAreaSqm, knownNumber(candidate.floorAreaSqm), knownNumber(candidate.floorAreaSqm) && knownNumber(profile.minAreaSqm) && candidate.floorAreaSqm >= profile.minAreaSqm, 10, "Oppervlakte vergeleken met de ingevulde ondergrens."));
   criteria.push(optionalCriterion("minimum-units", "Minimale eenheden", profile.minUnitCount, knownNumber(candidate.unitCount), knownNumber(candidate.unitCount) && knownNumber(profile.minUnitCount) && candidate.unitCount >= profile.minUnitCount, 10, "Eenheden vergeleken met de ingevulde ondergrens."));
-  criteria.push(optionalCriterion("own-use-area", "Ruimte eigen gebruik", profile.ownUseAreaSqm, knownNumber(candidate.ownerUseAreaSqm), knownNumber(candidate.ownerUseAreaSqm) && knownNumber(profile.ownUseAreaSqm) && candidate.ownerUseAreaSqm >= profile.ownUseAreaSqm, 10, "Beschikbare ruimte vergeleken met de ingevulde wens."));
+  const ownerUseArea = candidate.ownerUseAreaSqm;
+  const ownUseAreaKnown = knownNumber(ownerUseArea);
+  const ownUseMatches = ownUseAreaKnown && (
+    profile.ownUseAreaSqm != null
+      ? ownerUseArea >= profile.ownUseAreaSqm
+      : profile.partialOwnUse
+        ? ownerUseArea > 0
+        : ownerUseArea === 0
+  );
+  criteria.push(criterion(
+    "own-use-area",
+    "Ruimte eigen gebruik",
+    ownUseAreaKnown ? ownUseMatches ? "match" : "mismatch" : "unknown",
+    10,
+    ownUseAreaKnown
+      ? profile.ownUseAreaSqm != null
+        ? "Ingevoerde ruimte vergeleken met de gewenste eigen gebruiksoppervlakte."
+        : profile.partialOwnUse
+          ? "Ingevoerde eigen gebruiksruimte is aanwezig; de gewenste omvang is nog niet ingevuld."
+          : "Ingevoerde eigen gebruiksruimte is niet aanwezig."
+      : "Ruimte voor eigen gebruik is onbekend; telt niet positief mee.",
+  ));
+  criteria.push(optionalCriterion(
+    "remainder-use",
+    "Restgebruik verhuren/verkopen",
+    profile.remainderUse,
+    candidate.remainderUse != null,
+    candidate.remainderUse === profile.remainderUse,
+    5,
+    "Restgebruik is alleen bekend als het expliciet voor deze kandidaat is ingevoerd.",
+  ));
   criteria.push(optionalCriterion("transaction", "Voorkeur huur/koop", profile.transactionPreference, Boolean(candidate.offeringType), candidate.offeringType === profile.transactionPreference, 5, "Aanbod vergeleken met de ingevulde voorkeur."));
   criteria.push(optionalCriterion("gross-yield", "Bruto BAR", profile.minimumGrossYieldPercent, knownNumber(candidate.grossYieldPercent), knownNumber(candidate.grossYieldPercent) && knownNumber(profile.minimumGrossYieldPercent) && candidate.grossYieldPercent >= profile.minimumGrossYieldPercent, 10, "Ingevoerde bruto BAR vergeleken; geen nettorendement of goedkeuring."));
 
@@ -210,6 +304,189 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
     possiblePoints,
     criteria,
   };
+}
+
+function publishedTime(value: string | null | undefined): number {
+  if (!value) return 0;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : 0;
+}
+
+export function rankGoldenCatches<T extends GoldenCatchRecord>(
+  catches: readonly T[],
+  profile: GoldenWishProfile,
+): RankedGoldenCatch<T>[] {
+  return catches
+    .filter((candidate) => candidate.isActive)
+    .map((candidate) => ({ candidate, match: scoreGoldenMatch(profile, candidate) }))
+    .sort((left, right) =>
+      (right.match.score ?? -1) - (left.match.score ?? -1) ||
+      publishedTime(right.candidate.publishedAt) - publishedTime(left.candidate.publishedAt) ||
+      (left.candidate.id < right.candidate.id ? -1 : left.candidate.id > right.candidate.id ? 1 : 0),
+    )
+    .slice(0, 3);
+}
+
+function matchDisposition(match: MatchScore): "matches" | "review" {
+  const relevant = match.criteria.filter((criterion) => criterion.status !== "not_configured");
+  const needsReview = relevant.some((criterion) => criterion.status === "mismatch" || criterion.status === "unknown");
+  return needsReview ? "review" : "matches";
+}
+
+export function filterGoldenCatches<T extends GoldenCatchRecord>(
+  ranked: readonly RankedGoldenCatch<T>[],
+  query: string,
+  filter: GoldenCatchFilter = "all",
+): RankedGoldenCatch<T>[] {
+  const normalizedQuery = normalize(query);
+  return ranked.filter(({ candidate, match }) => {
+    const searchText = normalize([
+      candidate.title,
+      candidate.location ?? "",
+      candidate.summary ?? "",
+      candidate.propertyType ?? "",
+      candidate.sourceLabel ?? "",
+    ].join(" "));
+    if (normalizedQuery && !searchText.includes(normalizedQuery)) return false;
+    return filter === "all" || matchDisposition(match) === filter;
+  });
+}
+
+export function getTransformSplitSignal(candidate: CatchCandidateFacts): "signal" | "no_signal" | "unknown" {
+  const strategyCriterion = scoreGoldenMatch(createDefaultGoldenProfile(), candidate).criteria.find((criterion) => criterion.key === "strategy");
+  if (strategyCriterion?.status === "match") return "signal";
+  if (strategyCriterion?.status === "mismatch") return "no_signal";
+  return "unknown";
+}
+
+export function filterCatchRecords<T extends CatchCandidateFacts & {
+  title?: string;
+  sourceLabel?: string | null;
+}>(
+  catches: readonly T[],
+  filters: CatchListFilters,
+): T[] {
+  const text = normalize(filters.text);
+  const location = normalize(filters.location);
+  const propertyType = normalize(filters.propertyType);
+  return catches.filter((candidate) => {
+    const searchable = normalize([
+      candidate.title ?? "",
+      candidate.location ?? "",
+      candidate.summary ?? "",
+      candidate.propertyType ?? "",
+      candidate.sourceLabel ?? "",
+    ].join(" "));
+    if (text && !searchable.includes(text)) return false;
+
+    if (location) {
+      const knownLocation = Boolean(candidate.location?.trim());
+      if (!knownLocation && !filters.includeUnknown) return false;
+      if (knownLocation && !normalize(candidate.location ?? "").includes(location)) return false;
+    }
+
+    if (filters.maxBudget != null) {
+      const knownPrice = knownNumber(candidate.askingPrice);
+      if (!knownPrice && !filters.includeUnknown) return false;
+      if (knownPrice && candidate.askingPrice! > filters.maxBudget) return false;
+    }
+
+    if (propertyType) {
+      const knownType = Boolean(candidate.propertyType?.trim());
+      if (!knownType && !filters.includeUnknown) return false;
+      if (knownType && !normalize(candidate.propertyType ?? "").includes(propertyType)) return false;
+    }
+
+    if (filters.transformSignal !== "all") {
+      const signal = getTransformSplitSignal(candidate);
+      if (filters.transformSignal === "unknown") {
+        if (signal !== "unknown") return false;
+      } else if (signal !== filters.transformSignal && !(signal === "unknown" && filters.includeUnknown)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+const MATCH_CRITERION_KEYS: Record<Exclude<keyof GoldenMatchFilters, "minimumScore" | "includeUnknown">, string> = {
+  location: "location",
+  budget: "budget",
+  strategy: "strategy",
+  ownUseArea: "own-use-area",
+  offeringType: "transaction",
+};
+
+export function filterGoldenMatches<T extends GoldenCatchRecord>(
+  ranked: readonly RankedGoldenCatch<T>[],
+  filters: GoldenMatchFilters,
+): RankedGoldenCatch<T>[] {
+  const positiveCriteria = Object.entries(MATCH_CRITERION_KEYS)
+    .filter(([filterKey]) => filters[filterKey as keyof typeof MATCH_CRITERION_KEYS] === "match")
+    .map(([, criterionKey]) => criterionKey);
+  const activeCriteria = Object.entries(MATCH_CRITERION_KEYS)
+    .filter(([filterKey]) => filters[filterKey as keyof typeof MATCH_CRITERION_KEYS] !== "all")
+    .map(([filterKey, criterionKey]) => [criterionKey, filters[filterKey as keyof typeof MATCH_CRITERION_KEYS]] as const);
+
+  return ranked.filter(({ match }) => {
+    if (filters.minimumScore != null) {
+      if (match.score == null) {
+        if (!filters.includeUnknown) return false;
+      } else if (match.score < filters.minimumScore) {
+        const reviewOnly = filters.includeUnknown &&
+          match.criteria.some((item) => item.status === "unknown") &&
+          !match.criteria.some((item) => item.status === "mismatch");
+        if (!reviewOnly) return false;
+      }
+    }
+    for (const [criterionKey, wanted] of activeCriteria) {
+      const actual = match.criteria.find((criterion) => criterion.key === criterionKey)?.status ?? "unknown";
+      if (wanted === "unknown") {
+        if (actual !== "unknown") return false;
+      } else if (wanted === "not_configured") {
+        if (actual !== "not_configured") return false;
+      } else if (actual !== wanted && !(actual === "unknown" && filters.includeUnknown && (wanted === "match" || wanted === "mismatch"))) {
+        return false;
+      }
+    }
+    if (positiveCriteria.some((criterionKey) => !match.criteria.some((item) => item.key === criterionKey && item.status === "match"))) {
+      if (!filters.includeUnknown || !positiveCriteria.some((criterionKey) => match.criteria.some((item) => item.key === criterionKey && item.status === "unknown"))) return false;
+    }
+    return true;
+  });
+}
+
+export function searchCatchRecords<T extends {
+  id: string;
+  title: string;
+  location?: string | null;
+  summary?: string | null;
+  propertyType?: string | null;
+  sourceLabel?: string | null;
+}>(
+  catches: readonly T[],
+  query: string,
+): T[] {
+  const normalizedQuery = normalize(query);
+  if (!normalizedQuery) return [...catches];
+  return catches.filter((candidate) => normalize([
+    candidate.title,
+    candidate.location ?? "",
+    candidate.summary ?? "",
+    candidate.propertyType ?? "",
+    candidate.sourceLabel ?? "",
+  ].join(" ")).includes(normalizedQuery));
+}
+
+export function mapRagDisplayState(input: {
+  loading?: boolean;
+  error?: unknown;
+  result?: { citations?: readonly unknown[] } | null;
+}): RagDisplayState {
+  if (input.error) return "error";
+  if (input.loading) return "loading";
+  if (!input.result) return "idle";
+  return input.result.citations?.length ? "found" : "empty";
 }
 
 export function parseGoldenProfile(raw: string | null): GoldenWishProfile | null {

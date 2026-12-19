@@ -5,9 +5,11 @@ import {
   type HomepageCatch,
   type HomepageCatchInput,
   type HomepageCatchUpdate,
+  type RetrievalResponse,
   getGetBusinessSettingsQueryKey,
   getGetHomepageCatchOfTheDayQueryKey,
   getGetHomepageNewsfeedQueryKey,
+  getListHomepageCatchesQueryKey,
   getListAdminCommunityPostsQueryKey,
   getListAdminHomepageCatchItemsQueryKey,
   getListAdminHomepageNewsfeedQueryKey,
@@ -23,15 +25,25 @@ import {
   useListAdminHomepageNewsfeed,
   useModerateCommunityPost,
   useRestoreHomepageNewsfeedPost,
+  useRetrieveAssistantContext,
   useUpdateBusinessSettings,
   useUpdateHomepageCatchOfTheDay,
   useUpdateHomepageNewsfeedPost,
 } from "@workspace/api-client-react";
 import { AppShell } from "@/components/app-shell";
+import { CatchListFilterControls } from "@/components/homepage-modules";
 import { Form } from "@/components/ui/form";
 import { useForm } from "react-hook-form";
 import { Link } from "wouter";
-import { createDefaultGoldenProfile, scoreGoldenMatch } from "@/lib/catch-golden";
+import {
+  createEmptyCatchListFilters,
+  createDefaultGoldenProfile,
+  filterCatchRecords,
+  getTransformSplitSignal,
+  mapRagDisplayState,
+  scoreGoldenMatch,
+  type CatchListFilters,
+} from "@/lib/catch-golden";
 
 const inputClass = "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm";
 const panelClass = "rounded-2xl border border-border bg-card p-5 sm:p-6";
@@ -55,6 +67,9 @@ const emptyNewsDraft: NewsDraft = {
 };
 
 function errorText(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409) {
+    return "Maximaal drie catches kunnen tegelijk gepubliceerd zijn. Unpublish een item voordat je een andere publiceert.";
+  }
   if (error instanceof ApiError && error.data && typeof error.data === "object") {
     const message = (error.data as { error?: unknown }).error;
     if (typeof message === "string") return message;
@@ -168,34 +183,62 @@ function CatchScorecard({ values }: { values: CatchFormValues }) {
 
 function CatchAdminSection() {
   const queryClient = useQueryClient();
-  const catchItems = useListAdminHomepageCatchItems();
+  const catchItems = useListAdminHomepageCatchItems({
+    query: { retry: false, queryKey: getListAdminHomepageCatchItemsQueryKey() },
+  });
   const form = useForm<CatchFormValues>({ defaultValues: emptyCatchValues });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [catchError, setCatchError] = useState("");
   const [catchSaved, setCatchSaved] = useState("");
+  const [catchFilters, setCatchFilters] = useState<CatchListFilters>(createEmptyCatchListFilters());
   const refresh = async () => Promise.all([
     queryClient.invalidateQueries({ queryKey: getGetHomepageCatchOfTheDayQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getListAdminHomepageCatchItemsQueryKey() }),
+    queryClient.invalidateQueries({ queryKey: getListHomepageCatchesQueryKey() }),
   ]);
   const createCatch = useCreateHomepageCatchOfTheDay({ mutation: { onSuccess: refresh } });
   const updateCatch = useUpdateHomepageCatchOfTheDay({ mutation: { onSuccess: refresh } });
   const deleteCatch = useDeleteHomepageCatchOfTheDay({ mutation: { onSuccess: refresh } });
   const values = form.watch();
+  const visibleCatchItems = filterCatchRecords(catchItems.data ?? [], catchFilters);
   const isPending = createCatch.isPending || updateCatch.isPending;
 
-  function submit(values: CatchFormValues) {
+  async function submit(values: CatchFormValues) {
     setCatchError(""); setCatchSaved("");
     const data = catchPayload(values);
     if (Object.values(data).some((value) => typeof value === "number" && !Number.isFinite(value))) {
       setCatchError("Een numeriek veld bevat geen geldig getal."); return;
     }
-    const done = () => { setEditingId(null); form.reset(emptyCatchValues); setCatchSaved("Concept opgeslagen. Publiceren is een aparte handeling."); };
-    const fail = (error: unknown) => setCatchError(errorText(error));
-    if (editingId) {
-      const updateData = catchUpdatePayload(values);
-      updateCatch.mutate({ id: editingId, data: updateData }, { onSuccess: done, onError: fail });
-    } else {
-      createCatch.mutate({ data }, { onSuccess: done, onError: fail });
+    try {
+      if (editingId) {
+        await updateCatch.mutateAsync({ id: editingId, data: catchUpdatePayload(values) });
+      } else {
+        await createCatch.mutateAsync({ data });
+      }
+      setEditingId(null);
+      form.reset(emptyCatchValues);
+      setCatchSaved(editingId ? "Wijzigingen opgeslagen." : "Concept opgeslagen. Publiceren is een aparte handeling.");
+    } catch (error) {
+      setCatchError(errorText(error));
+    }
+  }
+
+  async function togglePublication(item: HomepageCatch) {
+    setCatchError("");
+    try {
+      await updateCatch.mutateAsync({ id: item.id, data: { isActive: !item.isActive } });
+    } catch (error) {
+      setCatchError(errorText(error));
+    }
+  }
+
+  async function deleteItem(item: HomepageCatch) {
+    if (!window.confirm(`Verwijder "${item.title}" definitief?`)) return;
+    setCatchError("");
+    try {
+      await deleteCatch.mutateAsync({ id: item.id });
+    } catch (error) {
+      setCatchError(errorText(error));
     }
   }
 
@@ -239,18 +282,63 @@ function CatchAdminSection() {
         </div>
       </form>
     </Form>
-    <div className="mt-6 space-y-2">
+    <div className="mt-6"><p className="mb-2 text-xs font-semibold">Zoek en filter concepten en gepubliceerde items</p><CatchListFilterControls filters={catchFilters} onChange={setCatchFilters} testIdPrefix="admin-catch" /></div>
+    <div className="mt-3 space-y-2">
       {catchItems.isLoading ? <div className="skeleton h-16 rounded-xl" role="status" aria-label="Catch-items laden" />
         : catchItems.isError ? <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-xs text-destructive" role="alert">Kansen konden niet worden geladen. <button onClick={() => catchItems.refetch()} className="font-bold underline" data-testid="button-retry-catch-list">Opnieuw proberen</button></div>
-          : catchItems.data?.length ? catchItems.data.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between" data-testid={`admin-catch-item-${item.id}`}>
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-bold">{item.title}</p><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${item.isActive ? "bg-[#e1eee3] text-[#287b6a]" : "bg-muted text-muted-foreground"}`} data-testid={`status-catch-${item.id}`}>{item.isActive ? "Gepubliceerd" : "Concept"}</span></div><p className="mt-1 text-[11px] text-muted-foreground">{item.location} · {item.askingPrice == null ? "Prijs onbekend" : euro(item.askingPrice)} · {item.grossYieldPercent == null ? "BAR onbekend" : `${item.grossYieldPercent}% BAR`} · {item.publishedAt ? `Gepubliceerd ${formatDateTime(item.publishedAt)}` : "Nog niet gepubliceerd"}</p></div>
+          : visibleCatchItems.length ? visibleCatchItems.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between" data-testid={`admin-catch-item-${item.id}`}>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-bold">{item.title || "Titel onbekend"}</p><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${item.isActive ? "bg-[#e1eee3] text-[#287b6a]" : "bg-muted text-muted-foreground"}`} data-testid={`status-catch-${item.id}`}>{item.isActive ? "Gepubliceerd" : "Concept"}</span></div><p className="mt-1 text-[11px] text-muted-foreground">{item.location || "Locatie onbekend"} · {item.propertyType || "Type onbekend"} · {item.askingPrice == null ? "Prijs onbekend" : euro(item.askingPrice)} · {item.grossYieldPercent == null ? "BAR onbekend" : `${item.grossYieldPercent}% BAR`} · Golden-matchscore {scoreGoldenMatch(createDefaultGoldenProfile(), item).score ?? "—"}/100 · Transformatie/splitsing: {getTransformSplitSignal(item) === "signal" ? "omschrijving noemt dit" : getTransformSplitSignal(item) === "no_signal" ? "expliciet uitgesloten" : "onbekend"} · {item.publishedAt ? `Gepubliceerd ${formatDateTime(item.publishedAt)}` : "Nog niet gepubliceerd"}</p></div>
             <div className="flex shrink-0 flex-wrap gap-2">
               <button type="button" onClick={() => edit(item)} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold" data-testid={`button-edit-catch-${item.id}`}>Bewerken</button>
-              <button type="button" disabled={updateCatch.isPending} onClick={() => { setCatchError(""); updateCatch.mutate({ id: item.id, data: { isActive: !item.isActive } }, { onError: (error) => setCatchError(errorText(error)) }); }} className={`rounded-lg border px-3 py-2 text-[11px] font-bold disabled:opacity-60 ${item.isActive ? "border-[#d9bdb4] text-[#8c5146]" : "border-[#b9d2c2] text-[#287b6a]"}`} data-testid={`button-toggle-catch-${item.id}`}>{item.isActive ? "Unpublish" : "Publiceren"}</button>
-              <button type="button" onClick={() => { if (window.confirm(`Verwijder "${item.title}" definitief?`)) deleteCatch.mutate({ id: item.id }, { onError: (error) => setCatchError(errorText(error)) }); }} className="rounded-lg border border-destructive/30 px-3 py-2 text-[11px] font-bold text-destructive" data-testid={`button-delete-catch-${item.id}`}>Verwijderen</button>
+              <button type="button" disabled={updateCatch.isPending} onClick={() => void togglePublication(item)} className={`rounded-lg border px-3 py-2 text-[11px] font-bold disabled:opacity-60 ${item.isActive ? "border-[#d9bdb4] text-[#8c5146]" : "border-[#b9d2c2] text-[#287b6a]"}`} data-testid={`button-toggle-catch-${item.id}`}>{item.isActive ? "Unpublish" : "Publiceren"}</button>
+              <button type="button" disabled={deleteCatch.isPending} onClick={() => void deleteItem(item)} className="rounded-lg border border-destructive/30 px-3 py-2 text-[11px] font-bold text-destructive disabled:opacity-60" data-testid={`button-delete-catch-${item.id}`}>Verwijderen</button>
             </div>
-          </article>) : <p className="rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">Nog geen Catch-kandidaten. Een nieuw item wordt als concept bewaard.</p>}
+          </article>) : catchItems.data?.length ? <p className="rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">Geen catch gevonden voor deze zoekopdracht.</p> : <p className="rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">Nog geen Catch-kandidaten. Een nieuw item wordt als concept bewaard.</p>}
     </div>
+  </section>;
+}
+
+function RagSourceScan() {
+  const form = useForm<{ query: string }>({ defaultValues: { query: "" } });
+  const retrieval = useRetrieveAssistantContext();
+  const [result, setResult] = useState<RetrievalResponse | null>(null);
+  const [error, setError] = useState(false);
+
+  async function scan(values: { query: string }) {
+    setError(false);
+    setResult(null);
+    try {
+      const response = await retrieval.mutateAsync({ data: { query: values.query.trim(), topK: 6 } });
+      setResult(response);
+    } catch {
+      setError(true);
+    }
+  }
+
+  const displayState = mapRagDisplayState({ loading: retrieval.isPending, error, result });
+  return <section className={panelClass} aria-labelledby="rag-source-scan-title" data-testid="section-rag-source-scan">
+    <div className="max-w-3xl">
+      <p className="mono text-[10px] uppercase tracking-[.16em] text-[#708493]">Bronnen · tenant-scoped</p>
+      <h2 id="rag-source-scan-title" className="display mt-1 text-xl font-bold">Bronnen scannen</h2>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">Zoek in de bestaande, aan deze werkruimte gekoppelde documentbronnen. Hieronder tonen we uitsluitend citaties die de retrieval-API teruggeeft; dit is geen live web- of Funda-scan.</p>
+    </div>
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(scan)} className="mt-4 flex flex-col gap-3 sm:flex-row" data-testid="form-rag-source-scan">
+        <label className="flex-1 text-xs font-semibold">Zoekvraag
+          <input required minLength={1} maxLength={1000} className={inputClass} placeholder="Bijvoorbeeld: welke bron behandelt de splitsingsvoorwaarden?" {...form.register("query")} data-testid="input-rag-query" />
+        </label>
+        <button type="submit" disabled={retrieval.isPending} className="min-h-10 self-end rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60" data-testid="button-rag-scan">{retrieval.isPending ? "Bronnen scannen…" : "Bronnen scannen"}</button>
+      </form>
+    </Form>
+    {displayState === "loading" && <div className="mt-4 space-y-2" role="status" aria-label="Bronnen laden"><div className="skeleton h-14 rounded-xl" /><div className="skeleton h-14 rounded-xl" /></div>}
+    {displayState === "error" && <p className="mt-4 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-xs text-destructive" role="alert" data-testid="status-rag-unavailable">De bronnenservice is niet beschikbaar. Er zijn geen citaties om te tonen; probeer het later opnieuw.</p>}
+    {displayState === "empty" && <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-xs leading-5 text-muted-foreground" role="status" data-testid="status-rag-empty">Deze zoekactie heeft geen citaties teruggegeven. Er zijn geen bronnen om voor deze vraag te tonen.</p>}
+    {displayState === "found" && result && <div className="mt-4 space-y-2" data-testid="list-rag-citations">
+      {result.citations.map((citation) => <article key={citation.citationId} className="rounded-xl border border-border bg-background p-4" data-testid={`rag-citation-${citation.citationId}`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-xs font-bold">{citation.filename}</h3><span className="mono text-[10px] text-muted-foreground">Relevantie {citation.score.toLocaleString("nl-NL", { maximumFractionDigits: 3 })}</span></div>
+        <blockquote className="mt-2 border-l-2 border-[#287b6a]/40 pl-3 text-xs leading-5 text-muted-foreground">“{citation.quote}”</blockquote>
+      </article>)}
+    </div>}
   </section>;
 }
 
@@ -355,6 +443,7 @@ export function HomepageManagement() {
         </header>
 
         <CatchAdminSection />
+        <RagSourceScan />
 
         <section className={panelClass} aria-labelledby="news-admin-title">
           <h2 id="news-admin-title" className="display text-xl font-bold">Nieuwsfeed</h2>

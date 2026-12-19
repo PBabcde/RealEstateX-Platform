@@ -1,17 +1,29 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Check, CircleHelp, ShieldCheck, Trash2 } from "lucide-react";
-import { useGetHomepageCatchOfTheDay } from "@workspace/api-client-react";
+import {
+  type HomepageCatch,
+  getListHomepageCatchesQueryKey,
+  useListHomepageCatches,
+} from "@workspace/api-client-react";
 import { Form } from "@/components/ui/form";
 import { useForm } from "react-hook-form";
 import {
   clearGoldenProfile,
   createDefaultGoldenProfile,
+  createEmptyGoldenMatchFilters,
+  filterGoldenMatches,
+  filterGoldenCatches,
   GOLDEN_PROFILE_STORAGE_KEY,
   parseGoldenProfile,
+  rankGoldenCatches,
   saveGoldenProfile,
-  scoreGoldenMatch,
+  GOLDEN_OFFER_GUARDRAIL,
   type GoldenWishProfile,
+  type GoldenCriterionFilter,
+  type GoldenMatchFilters,
+  type GoldenCatchFilter,
+  type RankedGoldenCatch,
 } from "@/lib/catch-golden";
 
 type ProfileFormValues = {
@@ -94,13 +106,18 @@ const statusCopy = {
 };
 
 export function GoldenProfilePage() {
-  const candidateQuery = useGetHomepageCatchOfTheDay();
+  const candidateQuery = useListHomepageCatches({
+    query: { retry: false, queryKey: getListHomepageCatchesQueryKey() },
+  });
   const form = useForm<ProfileFormValues>({ defaultValues: profileValues(createDefaultGoldenProfile()) });
   const { reset } = form;
   const [consent, setConsent] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [hydrated, setHydrated] = useState(false);
+  const [catchSearch, setCatchSearch] = useState("");
+  const [catchFilter, setCatchFilter] = useState<GoldenCatchFilter>("all");
+  const [matchFilters, setMatchFilters] = useState<GoldenMatchFilters>(createEmptyGoldenMatchFilters());
 
   useEffect(() => {
     const stored = parseGoldenProfile(window.localStorage.getItem(GOLDEN_PROFILE_STORAGE_KEY));
@@ -111,27 +128,12 @@ export function GoldenProfilePage() {
     setHydrated(true);
   }, [reset]);
 
-  const candidate = candidateQuery.data;
   const liveProfile = toProfile(form.watch());
-  const match = candidate ? scoreGoldenMatch(liveProfile, {
-    location: candidate.location,
-    askingPrice: candidate.askingPrice,
-    propertyType: candidate.propertyType,
-    summary: candidate.summary,
-    offeringType: candidate.offeringType,
-    floorAreaSqm: candidate.floorAreaSqm,
-    unitCount: candidate.unitCount,
-    ownerUseAreaSqm: candidate.ownerUseAreaSqm,
-    monthlyRent: candidate.monthlyRent,
-    grossYieldPercent: candidate.grossYieldPercent,
-    wwsPoints: candidate.wwsPoints,
-    permitStatus: candidate.permitStatus,
-    renovationCost: candidate.renovationCost,
-    monumentStatus: candidate.monumentStatus,
-    vacancyStatus: candidate.vacancyStatus,
-    energyLabel: candidate.energyLabel,
-    availabilityTiming: candidate.availabilityTiming ?? null,
-  }) : null;
+  const rankedCatches = rankGoldenCatches(candidateQuery.data ?? [], liveProfile);
+  const visibleCatches = filterGoldenMatches(
+    filterGoldenCatches(rankedCatches, catchSearch, catchFilter),
+    matchFilters,
+  );
 
   function save(values: ProfileFormValues) {
     const next = toProfile(values);
@@ -197,41 +199,33 @@ export function GoldenProfilePage() {
           </article>
 
           <article className="rounded-2xl border border-[#d6e1d9] bg-[#edf3ee] p-5 sm:p-7" data-testid="card-candidate-match">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div><p className="mono text-[10px] uppercase tracking-[.15em] text-[#5e7e69]">Gepubliceerde kandidaat</p><h2 className="display mt-2 text-2xl font-bold tracking-[-.04em]">{candidateQuery.isLoading ? "Kandidaat laden…" : candidate?.title ?? (candidateQuery.isError ? "Match tijdelijk niet beschikbaar" : "Nog geen Catch gepubliceerd")}</h2></div>
-              {match?.score != null && <div className="rounded-xl border border-[#cbd9ce] bg-[#fbfcfa] px-4 py-2 text-right"><span className="mono text-2xl font-bold text-[#34765d]">{match.score}</span><span className="text-xs text-[#718276]"> / 100</span></div>}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div><p className="mono text-[10px] uppercase tracking-[.15em] text-[#5e7e69]">Gepubliceerd · maximaal drie items</p><h2 className="display mt-2 text-2xl font-bold tracking-[-.04em]">Matches voor dit profiel</h2><p className="mt-1 text-xs text-[#668071]">Gerangschikt op matchscore; onbekende kenmerken blijven zichtbaar en tellen niet mee als punten.</p></div>
             </div>
-            {candidateQuery.isLoading ? <div className="skeleton mt-5 h-24 rounded-xl" role="status" aria-label="Match laden" />
-              : candidateQuery.isError ? <div className="mt-4 rounded-xl border border-[#dfc8bd] bg-[#faf2ed] p-4 text-sm text-[#805b4a]" role="alert"><p>De kandidaat kan nu niet worden geladen.</p><button onClick={() => candidateQuery.refetch()} className="mt-2 font-bold underline" data-testid="button-retry-candidate">Opnieuw proberen</button></div>
-                : candidate && match ? <>
-                  <p className="mt-1 text-xs font-semibold text-[#668071]">{candidate.location} · handmatig samengesteld · {candidate.publishedAt ? new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" }).format(new Date(candidate.publishedAt)) : "publicatiedatum onbekend"}</p>
-                  <p className="mt-3 text-sm leading-6 text-[#53695a]">{candidate.summary}</p>
-                  <div className="mt-4 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
-                    <Fact label="Vraagprijs" value={candidate.askingPrice == null ? "Onbekend" : euro.format(candidate.askingPrice)} />
-                    <Fact label="Aanbodtype" value={candidate.offeringType ?? "Onbekend"} />
-                    <Fact label="Bruto BAR" value={candidate.grossYieldPercent == null ? "Onbekend" : `${candidate.grossYieldPercent.toLocaleString("nl-NL")}%`} />
-                    <Fact label="Oppervlakte" value={candidate.floorAreaSqm == null ? "Onbekend" : `${candidate.floorAreaSqm} m²`} />
-                    <Fact label="Eenheden" value={candidate.unitCount == null ? "Onbekend" : String(candidate.unitCount)} />
-                    <Fact label="Energielabel" value={candidate.energyLabel || "Onbekend"} />
-                    <Fact label="Maandhuur" value={candidate.monthlyRent == null ? "Onbekend" : euro.format(candidate.monthlyRent)} />
-                    <Fact label="WWS-punten" value={candidate.wwsPoints == null ? "Onbekend" : `${candidate.wwsPoints} · handmatig ingevoerd`} />
-                    <Fact label="Vergunning" value={candidate.permitStatus == null ? "Onbekend / niet gecontroleerd" : `${candidate.permitStatus} · door beheer ingevoerd`} />
-                    <Fact label="Verbouwkosten" value={candidate.renovationCost == null ? "Onbekend" : euro.format(candidate.renovationCost)} />
-                    <Fact label="Monument" value={candidate.monumentStatus == null ? "Onbekend" : candidate.monumentStatus === "yes" ? "Ja · ingevoerd" : "Nee · ingevoerd"} />
-                    <Fact label="Leegstand" value={candidate.vacancyStatus == null ? "Onbekend" : candidate.vacancyStatus === "yes" ? "Ja · ingevoerd" : "Nee · ingevoerd"} />
-                    <Fact label="Beschikbaarheid" value={candidate.availabilityTiming ?? "Onbekend"} />
-                  </div>
-                  <details className="mt-4 rounded-xl border border-[#d6e1d9] bg-[#f8faf7] p-4" open>
-                    <summary className="cursor-pointer text-xs font-bold">Transparante scorekaart · {match.earnedPoints} van {match.possiblePoints} mogelijke punten</summary>
-                    <ul className="mt-3 space-y-2">
-                      {match.criteria.map((criterion) => <li key={criterion.key} className="flex items-start justify-between gap-3 border-t border-[#e5ebe6] pt-2 text-xs" data-testid={`criterion-${criterion.key}`}>
-                        <span><strong>{criterion.label}</strong><span className="block mt-0.5 leading-5 text-[#708078]">{criterion.detail}</span></span>
-                        <span className={`shrink-0 rounded-full px-2 py-1 font-bold ${criterion.status === "match" || criterion.status === "data_available" ? "bg-[#dcebe0] text-[#34765d]" : criterion.status === "mismatch" ? "bg-[#f5e5dc] text-[#8a6047]" : "bg-[#e8ece9] text-[#68766e]"}`}>{statusCopy[criterion.status]}</span>
-                      </li>)}
-                    </ul>
-                    <p className="mt-3 text-[10px] leading-4 text-[#748078]">Indicatieve vergelijking van ingevoerde gegevens; geen taxatie, vergunningsoordeel, rendementsadvies of due diligence.</p>
-                  </details>
-                </> : <p className="mt-4 rounded-xl border border-dashed border-[#cbd9ce] p-4 text-sm leading-6 text-[#617568]">Er is geen gepubliceerde kandidaat om mee te vergelijken. Er zijn geen live Funda- of marktkoppelingen.</p>}
+            {!candidateQuery.isLoading && !candidateQuery.isError && (candidateQuery.data?.length ?? 0) > 0 && <div className="mt-4 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-[#617568]">Zoek in gepubliceerde kansen<input value={catchSearch} onChange={(event) => setCatchSearch(event.target.value)} className={fieldClass} placeholder="Titel, locatie, omschrijving…" data-testid="input-golden-catch-search" /></label>
+                <label className="text-xs font-semibold text-[#617568]">Algemene matchfilter<select value={catchFilter} onChange={(event) => setCatchFilter(event.target.value as GoldenCatchFilter)} className={fieldClass} data-testid="select-golden-catch-filter"><option value="all">Alle kansen</option><option value="matches">Zonder bekende afwijking</option><option value="review">Afwijking of onbekend</option></select></label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="text-xs font-semibold text-[#617568]">Minimale matchscore (0–100)<input type="number" min="0" max="100" value={matchFilters.minimumScore ?? ""} onChange={(event) => setMatchFilters({ ...matchFilters, minimumScore: event.target.value.trim() ? Number(event.target.value) : null })} className={fieldClass} data-testid="input-golden-minimum-score" /></label>
+                <CriterionFilter label="Locatie" value={matchFilters.location} onChange={(location) => setMatchFilters({ ...matchFilters, location })} testId="golden-filter-location" className={fieldClass} />
+                <CriterionFilter label="Budget" value={matchFilters.budget} onChange={(budget) => setMatchFilters({ ...matchFilters, budget })} testId="golden-filter-budget" className={fieldClass} />
+                <CriterionFilter label="Transformatie / splitsing" value={matchFilters.strategy} onChange={(strategy) => setMatchFilters({ ...matchFilters, strategy })} testId="golden-filter-strategy" className={fieldClass} />
+                <CriterionFilter label="Ruimte eigen gebruik" value={matchFilters.ownUseArea} onChange={(ownUseArea) => setMatchFilters({ ...matchFilters, ownUseArea })} testId="golden-filter-own-use-area" className={fieldClass} />
+                <CriterionFilter label="Aanbodtype huur/koop" value={matchFilters.offeringType} onChange={(offeringType) => setMatchFilters({ ...matchFilters, offeringType })} testId="golden-filter-offering-type" className={fieldClass} />
+              </div>
+              <label className="flex items-start gap-2 rounded-xl border border-[#dce4dc] bg-[#f8faf7] p-3 text-xs leading-5 text-[#617568]">
+                <input type="checkbox" checked={matchFilters.includeUnknown} onChange={(event) => setMatchFilters({ ...matchFilters, includeUnknown: event.target.checked })} className="mt-1 accent-[#34765d]" data-testid="checkbox-golden-include-unknown" />
+                Neem ook onbekende/review-items op wanneer een gekozen positieve filter niet met beschikbare gegevens te controleren is. Ze tellen niet als matchpunten.
+              </label>
+            </div>}
+            {candidateQuery.isLoading || !hydrated ? <div className="mt-5 space-y-3" role="status" aria-label="Matches laden"><div className="skeleton h-36 rounded-xl" /><div className="skeleton h-36 rounded-xl" /></div>
+              : candidateQuery.isError ? <div className="mt-4 rounded-xl border border-[#dfc8bd] bg-[#faf2ed] p-4 text-sm text-[#805b4a]" role="alert"><p>Gepubliceerde kansen konden niet worden geladen.</p><button onClick={() => candidateQuery.refetch()} className="mt-2 font-bold underline" data-testid="button-retry-candidate">Opnieuw proberen</button></div>
+                : rankedCatches.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-[#cbd9ce] p-4 text-sm leading-6 text-[#617568]">Er zijn geen gepubliceerde kansen om te vergelijken. Er worden geen live Funda- of marktkoppelingen gebruikt.</p>
+                  : visibleCatches.length ? <div className="mt-4 space-y-4" data-testid="list-golden-matches">
+                    {visibleCatches.map((entry) => <GoldenCatchCard key={entry.candidate.id} entry={entry} />)}
+                  </div> : <p className="mt-4 rounded-xl border border-dashed border-[#cbd9ce] p-4 text-sm leading-6 text-[#617568]">Geen gepubliceerde kansen voldoen aan deze zoek- en matchfilters.</p>}
           </article>
         </section>
 
@@ -270,7 +264,7 @@ export function GoldenProfilePage() {
 
         <aside className="mt-5 flex gap-3 rounded-2xl border border-[#d9c9b8] bg-[#f6f0e7] p-5 text-[#574b3d]" data-testid="notice-offer-guardrail">
           <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#8c704a]" />
-          <p className="text-xs leading-5"><strong className="text-sm">Beslisgrens</strong><br />Geen contact met verkoper of makelaar en geen bod zonder onderbouwde cijfers, vergunningcheck én Eli’s expliciete goedkeuring.</p>
+          <p className="text-xs leading-5"><strong className="text-sm">Beslisgrens</strong><br />{GOLDEN_OFFER_GUARDRAIL}</p>
         </aside>
         <footer className="mt-8 border-t border-[#dce2e0] pt-5 text-xs text-[#74818b]"><Link href="/" className="font-semibold text-[#526b79] underline underline-offset-4" data-testid="link-profile-public-site">Terug naar de publieke RealEstateX-site</Link><span className="mx-2">·</span>Geen live aanbodfeed. Kandidaatdata kan onvolledig zijn.</footer>
       </div>
@@ -278,6 +272,66 @@ export function GoldenProfilePage() {
   );
 }
 
+function GoldenCatchCard({ entry }: { entry: RankedGoldenCatch<HomepageCatch> }) {
+  const { candidate, match } = entry;
+  return <article className="rounded-xl border border-[#d5e1d8] bg-[#fbfcfa] p-4" data-testid={`card-golden-match-${candidate.id}`}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h3 className="display text-lg font-bold text-[#24384a]">{candidate.title || "Titel onbekend"}</h3><p className="mt-1 text-xs font-semibold text-[#667c6d]">{candidate.location || "Locatie onbekend"} · {candidate.propertyType ?? "Type onbekend"} · {candidate.publishedAt ? new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" }).format(new Date(candidate.publishedAt)) : "publicatiedatum onbekend"}</p></div>
+      <div className="rounded-lg border border-[#d3dfd5] bg-white px-3 py-1.5 text-right"><span className="mono text-xl font-bold text-[#34765d]">{match.score ?? "—"}</span><span className="text-[10px] text-[#718276]"> / 100</span><p className="text-[9px] text-[#718276]">{match.earnedPoints}/{match.possiblePoints} punten</p></div>
+    </div>
+    <p className="mt-3 text-sm leading-6 text-[#53695a]">{candidate.summary || "Omschrijving onbekend."}</p>
+    <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-semibold text-[#667c6d]">
+      <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">{candidate.sourceLabel ? `Bron: ${candidate.sourceLabel} · niet gecontroleerd` : "Bronlabel niet opgegeven"}</span>
+      <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">{candidate.permitStatus == null ? "Vergunning onbekend / niet gecontroleerd" : `Vergunningstatus ${candidate.permitStatus} · ingevoerd`}</span>
+    </div>
+    <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+      <Fact label="Vraagprijs" value={candidate.askingPrice == null ? "Onbekend" : euro.format(candidate.askingPrice)} />
+      <Fact label="Aanbodtype" value={candidate.offeringType ?? "Onbekend"} />
+      <Fact label="Bruto BAR" value={candidate.grossYieldPercent == null ? "Onbekend" : `${candidate.grossYieldPercent.toLocaleString("nl-NL")}%`} />
+      <Fact label="Oppervlakte" value={candidate.floorAreaSqm == null ? "Onbekend" : `${candidate.floorAreaSqm} m²`} />
+      <Fact label="Eenheden" value={candidate.unitCount == null ? "Onbekend" : String(candidate.unitCount)} />
+      <Fact label="Energielabel" value={candidate.energyLabel || "Onbekend"} />
+      <Fact label="Eigen gebruik" value={candidate.ownerUseAreaSqm == null ? "Onbekend" : `${candidate.ownerUseAreaSqm} m²`} />
+      <Fact label="Maandhuur" value={candidate.monthlyRent == null ? "Onbekend" : euro.format(candidate.monthlyRent)} />
+      <Fact label="WWS-punten" value={candidate.wwsPoints == null ? "Onbekend · niet gevalideerd" : `${candidate.wwsPoints} · handmatig ingevoerd`} />
+      <Fact label="Renovatiekosten" value={candidate.renovationCost == null ? "Onbekend" : euro.format(candidate.renovationCost)} />
+      <Fact label="Monument" value={candidate.monumentStatus == null ? "Onbekend" : candidate.monumentStatus === "yes" ? "Ja · ingevoerd" : "Nee · ingevoerd"} />
+      <Fact label="Leegstand" value={candidate.vacancyStatus == null ? "Onbekend" : candidate.vacancyStatus === "yes" ? "Ja · ingevoerd" : "Nee · ingevoerd"} />
+      <Fact label="Beschikbaarheid" value={candidate.availabilityTiming ?? "Onbekend"} />
+    </div>
+    <details className="mt-3 rounded-lg border border-[#d6e1d9] bg-[#f8faf7] p-3" open>
+      <summary className="cursor-pointer text-xs font-bold">Scorekaart: {match.earnedPoints} van {match.possiblePoints} mogelijke punten</summary>
+      <ul className="mt-2 space-y-2">{match.criteria.map((criterion) => <li key={criterion.key} className="flex items-start justify-between gap-3 border-t border-[#e5ebe6] pt-2 text-[10px]" data-testid={`criterion-${candidate.id}-${criterion.key}`}>
+        <span><strong>{criterion.label}</strong><span className="block mt-0.5 leading-4 text-[#708078]">{criterion.detail}</span></span>
+        <span className={`shrink-0 rounded-full px-2 py-1 font-bold ${criterion.status === "match" ? "bg-[#dcebe0] text-[#34765d]" : criterion.status === "mismatch" ? "bg-[#f5e5dc] text-[#8a6047]" : "bg-[#e8ece9] text-[#68766e]"}`}>{criterion.status === "data_available" ? "Invoer · 0 punten" : statusCopy[criterion.status]}</span>
+      </li>)}</ul>
+      <p className="mt-3 text-[10px] leading-4 text-[#748078]">Indicatieve vergelijking; geen taxatie, vergunningsoordeel, rendementsadvies of due diligence. Onbekend telt niet positief mee.</p>
+    </details>
+  </article>;
+}
+
+function CriterionFilter({
+  label,
+  value,
+  onChange,
+  testId,
+  className,
+}: {
+  label: string;
+  value: GoldenCriterionFilter;
+  onChange: (next: GoldenCriterionFilter) => void;
+  testId: string;
+  className: string;
+}) {
+  return <label className="text-xs font-semibold text-[#617568]">{label}<select value={value} onChange={(event) => onChange(event.target.value as GoldenCriterionFilter)} className={className} data-testid={`select-${testId}`}>
+    <option value="all">Alle statussen</option>
+    <option value="match">Match</option>
+    <option value="mismatch">Afwijking</option>
+    <option value="unknown">Onbekend / review</option>
+    <option value="not_configured">Niet ingesteld</option>
+  </select></label>;
+}
+
 function Fact({ label, value }: { label: string; value: string }) {
-  return <p className="rounded-lg border border-[#d6e1d9] bg-[#f8faf7] px-3 py-2" data-testid={`fact-${label.toLowerCase().replaceAll(" ", "-")}`}><span className="text-[#738078]">{label}</span><br /><strong className="text-[#33483b]">{value}</strong></p>;
+  return <p className="rounded-lg border border-[#d6e1d9] bg-white px-3 py-2" data-testid={`fact-${label.toLowerCase().replaceAll(" ", "-")}`}><span className="text-[#738078]">{label}</span><br /><strong className="text-[#33483b]">{value}</strong></p>;
 }

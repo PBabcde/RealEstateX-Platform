@@ -71,12 +71,14 @@ type ChatSession = {
 const router: IRouter = Router();
 router.use((req, res, next) => {
   const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
-  if (coachRoute && isAdminAccessSession(req)) { next(); return; }
+  const retrievalRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/retrieve";
+  if ((coachRoute || retrievalRoute) && isAdminAccessSession(req)) { next(); return; }
   requireAuthentication(req, res, next);
 });
 router.use((req, res, next) => {
   const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
-  if (coachRoute && isAdminAccessSession(req)) {
+  const retrievalRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/retrieve";
+  if ((coachRoute || retrievalRoute) && isAdminAccessSession(req)) {
     const identity = adminAccessIdentity();
     req.enterpriseContext = {
       actorId: identity.actorId,
@@ -369,18 +371,32 @@ router.post("/assistant/retrieve", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error.message });
     return;
   }
-  const passages = await retrieveDocuments(
-    req.dbUser!.id,
-    body.data.query,
-    req.enterpriseContext!.tenantId,
-    body.data.topK,
+  const adminIdentity = isAdminAccessSession(req) ? adminAccessIdentity() : undefined;
+  const ownerId = req.dbUser?.id ?? adminIdentity?.actorId;
+  const tenantId = req.enterpriseContext?.tenantId ?? adminIdentity?.tenantId;
+  if (!ownerId || !tenantId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const context = await retrieveCoachContext(() =>
+    retrieveDocuments(ownerId, body.data.query, tenantId, body.data.topK),
   );
+  const diagnostics = coachContextLogFields(context, storageMode);
+  if (context.availability === "unavailable") {
+    req.log?.warn(diagnostics, "Assistant document retrieval unavailable");
+    res.status(503).json({
+      error: "De documentbronnen zijn tijdelijk niet bereikbaar. Probeer het later opnieuw.",
+      code: "RAG_RETRIEVAL_UNAVAILABLE",
+    });
+    return;
+  }
+  req.log?.info(diagnostics, "Assistant document retrieval completed");
   res.json(
     RetrieveAssistantContextResponse.parse({
       status: "ok",
-      passages,
-      citations: citationsFor(passages),
-      missingSources: passages.length === 0,
+      passages: context.passages,
+      citations: citationsFor(context.passages),
+      missingSources: context.availability === "empty",
     }),
   );
 });

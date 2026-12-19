@@ -206,6 +206,39 @@ export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
 
 
 /**
+ * @summary Read up to three explicitly published homepage properties
+ */
+export const ListHomepageCatchesResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "location": zod.string(),
+  "propertyType": zod.string().nullish(),
+  "askingPrice": zod.number().nullish(),
+  "grossYieldPercent": zod.number().nullish(),
+  "energyLabel": zod.string().nullish(),
+  "offeringType": zod.union([zod.literal('koop'),zod.literal('huur'),zod.literal(null)]).nullish(),
+  "floorAreaSqm": zod.number().nullish(),
+  "unitCount": zod.number().int().nullish(),
+  "ownerUseAreaSqm": zod.number().nullish(),
+  "monthlyRent": zod.number().nullish(),
+  "wwsPoints": zod.number().int().nullish(),
+  "permitStatus": zod.union([zod.literal('not_checked'),zod.literal('checked'),zod.literal('not_required'),zod.literal('blocked'),zod.literal(null)]).nullish(),
+  "renovationCost": zod.number().nullish(),
+  "monumentStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
+  "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
+  "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
+  "sourceLabel": zod.string().nullish(),
+  "publishedAt": zod.coerce.date().nullish(),
+  "detailUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListHomepageCatchesResponse = zod.array(ListHomepageCatchesResponseItem)
+
+
+/**
  * @summary Read published homepage news and insights
  */
 export const GetHomepageNewsfeedResponseItem = zod.object({

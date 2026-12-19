@@ -46,6 +46,7 @@ import type {
   CommunityModerationInput,
   CommunityPost,
   CommunityPostInput,
+  ConflictResponse,
   ContributionLinksResponse,
   ControlRoomSnapshot,
   CrmActivityInput,
@@ -903,6 +904,83 @@ export function useGetHomepageCatchOfTheDay<TData = Awaited<ReturnType<typeof ge
 
 
 
+export const getListHomepageCatchesUrl = () => {
+
+
+
+
+  return `/api/homepage/catches`
+}
+
+/**
+ * @summary Read up to three explicitly published homepage properties
+ */
+export const listHomepageCatches = async ( options?: Parameters<typeof customFetch>[1]): Promise<HomepageCatch[]> => {
+
+  return customFetch<HomepageCatch[]>(getListHomepageCatchesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListHomepageCatchesQueryKey = () => {
+    return [
+    `/api/homepage/catches`
+    ] as const;
+    }
+
+
+export const getListHomepageCatchesQueryOptions = <TData = Awaited<ReturnType<typeof listHomepageCatches>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listHomepageCatches>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListHomepageCatchesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listHomepageCatches>>> = ({ signal }) => listHomepageCatches({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listHomepageCatches>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListHomepageCatchesQueryResult = NonNullable<Awaited<ReturnType<typeof listHomepageCatches>>>
+export type ListHomepageCatchesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read up to three explicitly published homepage properties
+ */
+
+export function useListHomepageCatches<TData = Awaited<ReturnType<typeof listHomepageCatches>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listHomepageCatches>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListHomepageCatchesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetHomepageNewsfeedUrl = () => {
 
 
@@ -1430,7 +1508,7 @@ return customFetch<HomepageCatch>(getUpdateHomepageCatchOfTheDayUrl(id),
 
 export const getUpdateHomepageCatchOfTheDayMutationKey = () => ['updateHomepageCatchOfTheDay'] as const;
 
-export const getUpdateHomepageCatchOfTheDayMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+export const getUpdateHomepageCatchOfTheDayMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>, TError,UpdateHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>, TError,UpdateHomepageCatchOfTheDayMutationVariables, TContext> => {
 
@@ -1459,13 +1537,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateHomepageCatchOfTheDayMutationResult = NonNullable<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>>
     export type UpdateHomepageCatchOfTheDayMutationBody = BodyType<HomepageCatchUpdate>
-    export type UpdateHomepageCatchOfTheDayMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>
+    export type UpdateHomepageCatchOfTheDayMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>
     export type UpdateHomepageCatchOfTheDayMutationVariables = {id: string;data: BodyType<HomepageCatchUpdate>}
 
     /**
  * @summary Edit or activate/deactivate a featured property
  */
-export const useUpdateHomepageCatchOfTheDay = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+export const useUpdateHomepageCatchOfTheDay = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>, TError,UpdateHomepageCatchOfTheDayMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateHomepageCatchOfTheDay>>,
@@ -4515,7 +4593,7 @@ return customFetch<RetrievalResponse>(getRetrieveAssistantContextUrl(),
 
 export const getRetrieveAssistantContextMutationKey = () => ['retrieveAssistantContext'] as const;
 
-export const getRetrieveAssistantContextMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+export const getRetrieveAssistantContextMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ServiceUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retrieveAssistantContext>>, TError,RetrieveAssistantContextMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof retrieveAssistantContext>>, TError,RetrieveAssistantContextMutationVariables, TContext> => {
 
@@ -4544,13 +4622,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type RetrieveAssistantContextMutationResult = NonNullable<Awaited<ReturnType<typeof retrieveAssistantContext>>>
     export type RetrieveAssistantContextMutationBody = BodyType<RetrievalInput>
-    export type RetrieveAssistantContextMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse>
+    export type RetrieveAssistantContextMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ServiceUnavailableResponse>
     export type RetrieveAssistantContextMutationVariables = {data: BodyType<RetrievalInput>}
 
     /**
  * @summary Retrieve tenant-scoped passages with source citations
  */
-export const useRetrieveAssistantContext = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+export const useRetrieveAssistantContext = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ServiceUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retrieveAssistantContext>>, TError,RetrieveAssistantContextMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof retrieveAssistantContext>>,

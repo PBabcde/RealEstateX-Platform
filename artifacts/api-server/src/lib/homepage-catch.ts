@@ -1,3 +1,5 @@
+export const MAX_PUBLISHED_HOMEPAGE_CATCHES = 3;
+
 export function buildHomepageCatchDraft<T extends Record<string, unknown>>(input: T, actorId: string) {
   return {
     ...input,
@@ -5,6 +7,13 @@ export function buildHomepageCatchDraft<T extends Record<string, unknown>>(input
     publishedAt: null,
     createdBy: actorId,
   };
+}
+
+export function canPublishHomepageCatch(
+  activeCount: number,
+  isAlreadyActive: boolean,
+): boolean {
+  return isAlreadyActive || activeCount < MAX_PUBLISHED_HOMEPAGE_CATCHES;
 }
 
 export function buildHomepageCatchPublicationPatch(

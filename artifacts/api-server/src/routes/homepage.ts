@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   businessSettingsTable,
   communityPostsTable,
@@ -19,7 +19,12 @@ import {
   UpdateHomepageNewsfeedPostBody,
 } from "@workspace/api-zod";
 import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
-import { buildHomepageCatchDraft, buildHomepageCatchPublicationPatch } from "../lib/homepage-catch";
+import {
+  buildHomepageCatchDraft,
+  buildHomepageCatchPublicationPatch,
+  canPublishHomepageCatch,
+  MAX_PUBLISHED_HOMEPAGE_CATCHES,
+} from "../lib/homepage-catch";
 
 const router: IRouter = Router();
 const SETTINGS_ID = "manual-invoice";
@@ -163,6 +168,22 @@ router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
   }
 });
 
+router.get("/homepage/catches", async (req, res): Promise<void> => {
+  try {
+    const { db } = requireDb();
+    const items = await db
+      .select(catchResponseFields)
+      .from(homepageCatchTable)
+      .where(eq(homepageCatchTable.isActive, true))
+      .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
+      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(items);
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
 router.get("/homepage/newsfeed", async (req, res): Promise<void> => {
   try {
     const { db } = requireDb();
@@ -299,12 +320,18 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
       if (parsed.data.isActive) {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
         const [existing] = await tx
-          .select({ id: homepageCatchTable.id })
+          .select({ id: homepageCatchTable.id, isActive: homepageCatchTable.isActive })
           .from(homepageCatchTable)
           .where(eq(homepageCatchTable.id, req.params.id))
           .limit(1);
         if (!existing) return undefined;
-        await tx.update(homepageCatchTable).set({ isActive: false, updatedAt: new Date() });
+        const [active] = await tx
+          .select({ activeCount: count() })
+          .from(homepageCatchTable)
+          .where(eq(homepageCatchTable.isActive, true));
+        if (!canPublishHomepageCatch(active?.activeCount ?? 0, existing.isActive)) {
+          return { limitReached: true as const };
+        }
       }
       const publicationPatch = buildHomepageCatchPublicationPatch(parsed.data.isActive, new Date());
       const [item] = await tx
@@ -312,13 +339,24 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
         .set({ ...parsed.data, ...publicationPatch, updatedAt: new Date() })
         .where(eq(homepageCatchTable.id, req.params.id))
         .returning(catchResponseFields);
-      return item;
+      return { item };
     });
     if (!updated) {
       res.status(404).json({ error: "Catch of the Day niet gevonden." });
       return;
     }
-    res.json(updated);
+    if ("limitReached" in updated) {
+      res.status(409).json({
+        error: "Er kunnen maximaal drie gepubliceerde catches tegelijk actief zijn.",
+        code: "MAX_PUBLISHED_CATCHES",
+      });
+      return;
+    }
+    if (!updated.item) {
+      res.status(404).json({ error: "Catch of the Day niet gevonden." });
+      return;
+    }
+    res.json(updated.item);
   } catch (error) {
     unavailable(req, res, error);
   }

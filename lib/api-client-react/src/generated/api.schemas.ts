@@ -2472,6 +2472,11 @@ export type UnauthorizedResponse = ErrorResponse;
 export type ForbiddenResponse = ErrorResponse;
 
 /**
+ * The requested state conflicts with a publication limit
+ */
+export type ConflictResponse = ErrorResponse;
+
+/**
  * A required service is not configured or temporarily unavailable
  */
 export type ServiceUnavailableResponse = ErrorResponse;
