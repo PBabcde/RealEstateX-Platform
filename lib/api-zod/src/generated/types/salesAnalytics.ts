@@ -8,15 +8,23 @@
 import type { SalesAnalyticsEventCountsItem } from './salesAnalyticsEventCountsItem';
 import type { SalesAnalyticsLast24h } from './salesAnalyticsLast24h';
 import type { SalesAnalyticsRecentItem } from './salesAnalyticsRecentItem';
+import type { SalesAnalyticsSourceStatus } from './salesAnalyticsSourceStatus';
 import type { SalesAnalyticsToolsItem } from './salesAnalyticsToolsItem';
 import type { SalesAnalyticsTopPagesItem } from './salesAnalyticsTopPagesItem';
 
 export interface SalesAnalytics {
   last24h: SalesAnalyticsLast24h;
-  activeSessions: number;
-  eventCounts: SalesAnalyticsEventCountsItem[];
-  contributionClicks: number;
-  topPages: SalesAnalyticsTopPagesItem[];
-  tools: SalesAnalyticsToolsItem[];
-  recent: SalesAnalyticsRecentItem[];
+  /** @nullable */
+  activeSessions: number | null;
+  /** @nullable */
+  eventCounts: SalesAnalyticsEventCountsItem[] | null;
+  /** @nullable */
+  contributionClicks: number | null;
+  /** @nullable */
+  topPages: SalesAnalyticsTopPagesItem[] | null;
+  /** @nullable */
+  tools: SalesAnalyticsToolsItem[] | null;
+  /** @nullable */
+  recent: SalesAnalyticsRecentItem[] | null;
+  sourceStatus: SalesAnalyticsSourceStatus;
 }

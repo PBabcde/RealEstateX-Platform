@@ -2227,8 +2227,10 @@ export interface PublicTrafficEventInput {
 }
 
 export type SalesAnalyticsLast24h = {
-  pageViews: number;
-  sessions: number;
+  /** @nullable */
+  pageViews: number | null;
+  /** @nullable */
+  sessions: number | null;
 };
 
 export type SalesAnalyticsEventCountsItem = {
@@ -2256,14 +2258,87 @@ export type SalesAnalyticsRecentItem = {
   timestamp: string;
 };
 
+export type SalesAnalyticsSourceStatusLast24h = typeof SalesAnalyticsSourceStatusLast24h[keyof typeof SalesAnalyticsSourceStatusLast24h];
+
+
+export const SalesAnalyticsSourceStatusLast24h = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusActiveSessions = typeof SalesAnalyticsSourceStatusActiveSessions[keyof typeof SalesAnalyticsSourceStatusActiveSessions];
+
+
+export const SalesAnalyticsSourceStatusActiveSessions = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusEventCounts = typeof SalesAnalyticsSourceStatusEventCounts[keyof typeof SalesAnalyticsSourceStatusEventCounts];
+
+
+export const SalesAnalyticsSourceStatusEventCounts = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusContributionClicks = typeof SalesAnalyticsSourceStatusContributionClicks[keyof typeof SalesAnalyticsSourceStatusContributionClicks];
+
+
+export const SalesAnalyticsSourceStatusContributionClicks = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusTopPages = typeof SalesAnalyticsSourceStatusTopPages[keyof typeof SalesAnalyticsSourceStatusTopPages];
+
+
+export const SalesAnalyticsSourceStatusTopPages = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusTools = typeof SalesAnalyticsSourceStatusTools[keyof typeof SalesAnalyticsSourceStatusTools];
+
+
+export const SalesAnalyticsSourceStatusTools = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusRecent = typeof SalesAnalyticsSourceStatusRecent[keyof typeof SalesAnalyticsSourceStatusRecent];
+
+
+export const SalesAnalyticsSourceStatusRecent = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatus = {
+  last24h: SalesAnalyticsSourceStatusLast24h;
+  activeSessions: SalesAnalyticsSourceStatusActiveSessions;
+  eventCounts: SalesAnalyticsSourceStatusEventCounts;
+  contributionClicks: SalesAnalyticsSourceStatusContributionClicks;
+  topPages: SalesAnalyticsSourceStatusTopPages;
+  tools: SalesAnalyticsSourceStatusTools;
+  recent: SalesAnalyticsSourceStatusRecent;
+};
+
 export interface SalesAnalytics {
   last24h: SalesAnalyticsLast24h;
-  activeSessions: number;
-  eventCounts: SalesAnalyticsEventCountsItem[];
-  contributionClicks: number;
-  topPages: SalesAnalyticsTopPagesItem[];
-  tools: SalesAnalyticsToolsItem[];
-  recent: SalesAnalyticsRecentItem[];
+  /** @nullable */
+  activeSessions: number | null;
+  /** @nullable */
+  eventCounts: SalesAnalyticsEventCountsItem[] | null;
+  /** @nullable */
+  contributionClicks: number | null;
+  /** @nullable */
+  topPages: SalesAnalyticsTopPagesItem[] | null;
+  /** @nullable */
+  tools: SalesAnalyticsToolsItem[] | null;
+  /** @nullable */
+  recent: SalesAnalyticsRecentItem[] | null;
+  sourceStatus: SalesAnalyticsSourceStatus;
 }
 
 export interface DocumentInput {

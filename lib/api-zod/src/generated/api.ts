@@ -4353,30 +4353,39 @@ export const SalesGetContentOptionsResponse = zod.object({
  */
 export const GetSalesAnalyticsResponse = zod.object({
   "last24h": zod.object({
-  "pageViews": zod.number().int(),
-  "sessions": zod.number().int()
+  "pageViews": zod.number().int().nullable(),
+  "sessions": zod.number().int().nullable()
 }),
-  "activeSessions": zod.number().int(),
+  "activeSessions": zod.number().int().nullable(),
   "eventCounts": zod.array(zod.object({
   "eventType": zod.string(),
   "platform": zod.string().nullish(),
   "count": zod.number().int()
-})),
-  "contributionClicks": zod.number().int(),
+})).nullable(),
+  "contributionClicks": zod.number().int().nullable(),
   "topPages": zod.array(zod.object({
   "page": zod.string(),
   "views": zod.number().int()
-})),
+})).nullable(),
   "tools": zod.array(zod.object({
   "tool": zod.string(),
   "views": zod.number().int()
-})),
+})).nullable(),
   "recent": zod.array(zod.object({
   "page": zod.string(),
   "eventType": zod.string(),
   "referrer": zod.string().nullish(),
   "timestamp": zod.coerce.date()
-}))
+})).nullable(),
+  "sourceStatus": zod.object({
+  "last24h": zod.enum(['available', 'unavailable']),
+  "activeSessions": zod.enum(['available', 'unavailable']),
+  "eventCounts": zod.enum(['available', 'unavailable']),
+  "contributionClicks": zod.enum(['available', 'unavailable']),
+  "topPages": zod.enum(['available', 'unavailable']),
+  "tools": zod.enum(['available', 'unavailable']),
+  "recent": zod.enum(['available', 'unavailable'])
+})
 })
 
 

@@ -7,6 +7,8 @@
  */
 
 export type SalesAnalyticsLast24h = {
-  pageViews: number;
-  sessions: number;
+  /** @nullable */
+  pageViews: number | null;
+  /** @nullable */
+  sessions: number | null;
 };

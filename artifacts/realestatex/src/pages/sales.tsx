@@ -56,6 +56,11 @@ function Stat({ label, value }: { label: string; value: number }) {
   return <div className="rounded-2xl border border-border bg-card p-5"><p className="mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</p><p className="display mt-2 text-3xl font-bold tracking-[-0.05em]" data-testid={`stat-${label}`}>{value}</p></div>;
 }
 
+function measuredValue(status: 'available' | 'unavailable' | undefined, value: number | null | undefined): number | string {
+  if (status !== 'available' || value == null) return 'Niet gemeten';
+  return value;
+}
+
 function TrafficTab() {
   const query = useQuery({ queryKey: ['sales', 'analytics'], queryFn: () => get<Analytics>('/api/sales/analytics'), refetchInterval: 15_000 });
   const intent = useQuery({ queryKey: ['sales', 'visitor-intent', 30], queryFn: () => get<VisitorIntentSummary>('/api/visitor-intent/summary?days=30'), refetchInterval: 60_000 });
@@ -65,23 +70,23 @@ function TrafficTab() {
   const intentData = intent.data;
   return <div className="space-y-6">
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Stat label="Actieve sessies (5 min)" value={data.activeSessions} />
-      <Stat label="Bezoeken (24 uur)" value={data.last24h.pageViews} />
-      <Stat label="Sessies (24 uur)" value={data.last24h.sessions} />
-      <Stat label="Bijdrageklikken (24 uur)" value={data.contributionClicks} />
+      <Stat label="Actieve sessies (5 min)" value={measuredValue(data.sourceStatus.activeSessions, data.activeSessions) as number} />
+      <Stat label="Bezoeken (24 uur)" value={measuredValue(data.sourceStatus.last24h, data.last24h?.pageViews) as number} />
+      <Stat label="Sessies (24 uur)" value={measuredValue(data.sourceStatus.last24h, data.last24h?.sessions) as number} />
+      <Stat label="Bijdrageklikken (24 uur)" value={measuredValue(data.sourceStatus.contributionClicks, data.contributionClicks) as number} />
     </div>
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Populaire tools</h3>
-        {data.tools.length ? <ul className="mt-4 space-y-2">{data.tools.map((row) => <li key={row.tool} className="flex justify-between text-sm"><span>{row.tool}</span><span className="font-bold">{row.views}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Nog geen toolbezoeken gemeten.</p>}</section>
+        {data.tools === null ? <p className="mt-3 text-xs text-muted-foreground" role="status">Niet gemeten: deze bron is tijdelijk niet beschikbaar.</p> : data.tools.length ? <ul className="mt-4 space-y-2">{data.tools.map((row) => <li key={row.tool} className="flex justify-between text-sm"><span>{row.tool}</span><span className="font-bold">{row.views}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Nog geen toolbezoeken gemeten.</p>}</section>
       <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Populaire pagina’s</h3>
-        {data.topPages.length ? <ul className="mt-4 space-y-2">{data.topPages.map((row) => <li key={row.page} className="flex justify-between text-sm"><span className="truncate">{row.page}</span><span className="font-bold">{row.views}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Nog geen bezoeken gemeten.</p>}</section>
+        {data.topPages === null ? <p className="mt-3 text-xs text-muted-foreground" role="status">Niet gemeten: deze bron is tijdelijk niet beschikbaar.</p> : data.topPages.length ? <ul className="mt-4 space-y-2">{data.topPages.map((row) => <li key={row.page} className="flex justify-between text-sm"><span className="truncate">{row.page}</span><span className="font-bold">{row.views}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Nog geen bezoeken gemeten.</p>}</section>
     </div>
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Gebeurtenissen (24 uur)</h3>
-        {data.eventCounts.length ? <ul className="mt-4 space-y-2 text-xs">{data.eventCounts.map((row) => <li key={`${row.eventType}-${row.platform ?? 'none'}`} className="flex justify-between gap-3"><span>{eventLabels[row.eventType] ?? row.eventType}</span><span className="font-bold">{row.count}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Na toestemming verschijnen hier alleen aantallen, nooit coachvragen of andere inhoud.</p>}
+        {data.eventCounts === null ? <p className="mt-3 text-xs text-muted-foreground" role="status">Niet gemeten: deze bron is tijdelijk niet beschikbaar.</p> : data.eventCounts.length ? <ul className="mt-4 space-y-2 text-xs">{data.eventCounts.map((row) => <li key={`${row.eventType}-${row.platform ?? 'none'}`} className="flex justify-between gap-3"><span>{eventLabels[row.eventType] ?? row.eventType}</span><span className="font-bold">{row.count}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Na toestemming verschijnen hier alleen aantallen, nooit coachvragen of andere inhoud.</p>}
       </section>
       <section className="rounded-2xl border border-border bg-card p-5"><h3 className="text-sm font-bold">Recente activiteit</h3>
-        {data.recent.length ? <ul className="mt-4 divide-y divide-border text-xs">{data.recent.map((row, index) => <li key={index} className="flex justify-between gap-4 py-2"><span className="truncate">{eventLabels[row.eventType] ?? row.eventType} · {row.page}{row.referrer ? ` · via ${row.referrer}` : ''}</span><span className="shrink-0 text-muted-foreground">{when(row.timestamp)}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Zodra bezoekers meetinstemming geven, verschijnen ze hier.</p>}
+        {data.recent === null ? <p className="mt-3 text-xs text-muted-foreground" role="status">Niet gemeten: deze bron is tijdelijk niet beschikbaar.</p> : data.recent.length ? <ul className="mt-4 divide-y divide-border text-xs">{data.recent.map((row, index) => <li key={index} className="flex justify-between gap-4 py-2"><span className="truncate">{eventLabels[row.eventType] ?? row.eventType} · {row.page}{row.referrer ? ` · via ${row.referrer}` : ''}</span><span className="shrink-0 text-muted-foreground">{when(row.timestamp)}</span></li>)}</ul> : <p className="mt-3 text-xs text-muted-foreground">Zodra bezoekers meetinstemming geven, verschijnen ze hier.</p>}
       </section>
     </div>
     <section className="rounded-2xl border border-border bg-card p-5" data-testid="visitor-intent-summary">
@@ -105,26 +110,23 @@ function OverviewTab() {
   const analytics = useQuery({ queryKey: ['sales', 'analytics'], queryFn: () => get<Analytics>('/api/sales/analytics'), refetchInterval: 15_000 });
   const intent = useQuery({ queryKey: ['sales', 'visitor-intent', 30], queryFn: () => get<VisitorIntentSummary>('/api/visitor-intent/summary?days=30'), refetchInterval: 60_000 });
   const contacts = useQuery({ queryKey: ['sales', 'crm-contacts'], queryFn: () => get<CrmContactRecord[]>('/api/crm/contacts') });
-  const failed = leads.isError ? leads.error : analytics.isError ? analytics.error : contacts.isError ? contacts.error : null;
-  if (leads.isPending || analytics.isPending || contacts.isPending) return <LoadingBlock />;
-  if (failed) return <ErrorBlock message={errorText(failed)} onRetry={() => { void leads.refetch(); void analytics.refetch(); void contacts.refetch(); }} />;
   const allLeads = leads.data ?? [];
   const won = allLeads.filter((lead) => lead.status === 'won').length;
   const conversion = allLeads.length ? Math.round((won / allLeads.length) * 100) : 0;
   const activeLeads = allLeads.filter((lead) => ['new', 'contacted', 'qualified'].includes(lead.status)).length;
   return <div className="space-y-6">
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      <StatCard label="Nieuwe relaties" value={allLeads.filter((lead) => lead.status === 'new').length} detail="Nieuwe aanvragen in de pipeline" icon={Users} />
-      <StatCard label="Opvolging open" value={activeLeads} detail="Nieuw, benaderd of gekwalificeerd" icon={Activity} />
-      <StatCard label="Conversie" value={`${conversion}%`} detail={`${won} gewonnen van ${allLeads.length} leads`} icon={CheckCircle2} />
-      <StatCard label="CRM-contacten" value={contacts.data?.length ?? 0} detail="Bestaande contacten en partners" icon={Handshake} />
+      <StatCard label="Nieuwe relaties" value={leads.isError ? 'Niet gemeten' : leads.isPending ? 'Laden…' : allLeads.filter((lead) => lead.status === 'new').length} detail={leads.isError ? errorText(leads.error) : "Nieuwe aanvragen in de pipeline"} icon={Users} />
+      <StatCard label="Opvolging open" value={leads.isError ? 'Niet gemeten' : leads.isPending ? 'Laden…' : activeLeads} detail="Nieuw, benaderd of gekwalificeerd" icon={Activity} />
+      <StatCard label="Conversie" value={leads.isError ? 'Niet gemeten' : leads.isPending ? 'Laden…' : `${conversion}%`} detail={leads.isError ? errorText(leads.error) : `${won} gewonnen van ${allLeads.length} leads`} icon={CheckCircle2} />
+      <StatCard label="CRM-contacten" value={contacts.isError ? 'Niet gemeten' : contacts.isPending ? 'Laden…' : contacts.data?.length ?? 0} detail={contacts.isError ? errorText(contacts.error) : "Bestaande contacten en partners"} icon={Handshake} />
       <StatCard label="Bezoekersintentie" value={intent.data?.uniqueVisitors ?? '—'} detail="Pseudonieme bezoekers · 30 dagen" icon={MousePointerClick} />
     </div>
     <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)]">
       <section className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Eerste overzicht</p><h3 className="mt-1 text-base font-bold">Aandacht in de pipeline</h3></div><UsersRound size={17} className="text-[#68816f]" /></div>
-        {allLeads.length ? <ul className="mt-4 divide-y divide-border">{allLeads.slice(0, 5).map((lead) => <li key={lead.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-bold">{lead.name}</p><p className="mt-1 truncate text-[10px] text-muted-foreground">{lead.company || lead.email || 'Contactloze aanvraag'} · {String(lead.metadata?.interest ?? 'Interesse niet vastgelegd')} · {String(lead.metadata?.source ?? 'bron onbekend')}</p></div><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{STATUSES.find((item) => item.value === lead.status)?.label ?? lead.status}</span></li>)}</ul> : <p className="mt-4 text-xs text-muted-foreground">Nieuwe aanvragen verschijnen hier zodra ze via het bestaande formulier binnenkomen.</p>}
-        <p className="mt-4 border-t border-border pt-3 text-[10px] text-muted-foreground">Verkeer in 24 uur: {analytics.data?.last24h.pageViews ?? 0} bezoeken · {analytics.data?.last24h.sessions ?? 0} sessies</p>
+        {leads.isError ? <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900" role="alert">{errorText(leads.error)}<button className="ml-2 underline" onClick={() => leads.refetch()}>Opnieuw</button></div> : leads.isPending ? <p className="mt-4 text-xs text-muted-foreground" role="status">Relaties laden…</p> : allLeads.length ? <ul className="mt-4 divide-y divide-border">{allLeads.slice(0, 5).map((lead) => <li key={lead.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-xs font-bold">{lead.name}</p><p className="mt-1 truncate text-[10px] text-muted-foreground">{lead.company || lead.email || 'Contactloze aanvraag'} · {String(lead.metadata?.interest ?? 'Interesse niet vastgelegd')} · {String(lead.metadata?.source ?? 'bron onbekend')}</p></div><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold">{STATUSES.find((item) => item.value === lead.status)?.label ?? lead.status}</span></li>)}</ul> : <p className="mt-4 text-xs text-muted-foreground">Nieuwe aanvragen verschijnen hier zodra ze via het bestaande formulier binnenkomen.</p>}
+        <p className="mt-4 border-t border-border pt-3 text-[10px] text-muted-foreground">Verkeer in 24 uur: {analytics.isError ? 'Niet gemeten' : analytics.isPending ? 'Laden…' : `${measuredValue(analytics.data.sourceStatus.last24h, analytics.data.last24h?.pageViews)} bezoeken · ${measuredValue(analytics.data.sourceStatus.last24h, analytics.data.last24h?.sessions)} sessies`}</p>
       </section>
       <section className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.15em] text-[#68816f]">Bestaande werkruimtes</p><h3 className="mt-1 text-base font-bold">Van interesse naar relatie</h3></div><ArrowRight size={17} className="text-[#68816f]" /></div>
