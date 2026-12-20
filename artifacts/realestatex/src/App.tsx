@@ -19,6 +19,7 @@ import { HomepageManagement } from '@/pages/homepage-management';
 import { InnovationCenter } from '@/pages/innovation-center';
 import { OpportunityEngine } from '@/pages/opportunity-engine';
 import { Landing } from '@/pages/landing';
+import { GoldenProfilePage } from '@/pages/golden-profile';
 import { AdminAccessPage } from '@/pages/admin-access';
 import { MeasurementConsentBanner, TrafficTracker } from '@/components/measurement-consent';
 import { CircleOnePreview } from '@/pages/circle-one';
@@ -182,6 +183,7 @@ function AccountScopedPropertyTransformer() {
 function Router() {
   return <RoutedErrorBoundary><Switch>
     <Route path="/" component={HomeRedirect} />
+    <Route path="/golden-profiel" component={GoldenProfilePage} />
     <Route path="/sign-in/*?" component={SignInPage} />
     <Route path="/sign-up/*?" component={SignUpPage} />
     <Route path="/admin-access" component={AdminAccessPage} />

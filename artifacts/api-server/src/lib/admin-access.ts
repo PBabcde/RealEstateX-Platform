@@ -109,6 +109,7 @@ export function isIndependentAccessRequest(req: Request): boolean {
   if (req.method === "GET" && [
     "/api/public/contribution-links",
     "/api/homepage/catch-of-the-day",
+    "/api/homepage/catches",
     "/api/homepage/newsfeed",
     "/api/community/posts",
     "/api/public/manual-invoice-details",
@@ -130,7 +131,10 @@ export function isIndependentAccessRequest(req: Request): boolean {
     path === "/api/crm/contacts" ||
     path.startsWith("/api/crm/contacts/") ||
     (req.method === "GET" && path === "/api/visitor-intent/summary") ||
-    (req.method === "POST" && path === "/api/assistant/coach")
+    (req.method === "POST" && (
+      path === "/api/assistant/coach" ||
+      path === "/api/assistant/retrieve"
+    ))
   );
 }
 

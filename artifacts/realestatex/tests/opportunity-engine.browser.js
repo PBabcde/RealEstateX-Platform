@@ -53,7 +53,8 @@ try {
   await waitFor(() => byId("card-opportunity-deal-deal-visible-2"), "De geselecteerde objectcontext werd niet toegepast.");
   assert(!byId("card-opportunity-deal-deal-visible-1"), "Een deal van een ander zichtbaar object bleef in de objectcontext staan.");
   assert(document.body.textContent.includes("AI-analyse is nog niet actief"), "De toekomstige AI-functionaliteit is niet als niet-actief gemarkeerd.");
-  assert(document.body.textContent.includes("Er wordt vandaag niets automatisch geselecteerd"), "De voorbereiding van Catch of the Day selecteert automatisch data.");
+  assert(document.body.textContent.includes("Kandidaten worden handmatig ingevoerd; de scorekaart rekent op de bekende gegevens."), "De Catch of the Day bron- en scoringsstatus ontbreekt.");
+  assert(byId("link-opportunity-golden-profile"), "De koppeling naar het Golden-profiel ontbreekt.");
   assert(byId("link-opportunity-control-room"), "De koppeling met de Control Room ontbreekt.");
   assert(byId("link-opportunity-suite-&-assistent"), "De koppeling met de bestaande assistent ontbreekt.");
 

@@ -5,6 +5,11 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { HomepageCatchUpdateAvailabilityTiming } from './homepageCatchUpdateAvailabilityTiming';
+import type { HomepageCatchUpdateMonumentStatus } from './homepageCatchUpdateMonumentStatus';
+import type { HomepageCatchUpdateOfferingType } from './homepageCatchUpdateOfferingType';
+import type { HomepageCatchUpdatePermitStatus } from './homepageCatchUpdatePermitStatus';
+import type { HomepageCatchUpdateVacancyStatus } from './homepageCatchUpdateVacancyStatus';
 
 export interface HomepageCatchUpdate {
   /**
@@ -22,8 +27,11 @@ export interface HomepageCatchUpdate {
      * @maxLength 160
      */
   location?: string;
-  /** @maxLength 100 */
-  propertyType?: string;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  propertyType?: string | null;
   /**
      * @minimum 0
      * @nullable
@@ -35,8 +43,57 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   grossYieldPercent?: number | null;
-  /** @maxLength 10 */
-  energyLabel?: string;
-  detailUrl?: string;
+  /**
+     * @maxLength 10
+     * @nullable
+     */
+  energyLabel?: string | null;
+  /** @nullable */
+  offeringType?: HomepageCatchUpdateOfferingType;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  floorAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  unitCount?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  ownerUseAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  monthlyRent?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  wwsPoints?: number | null;
+  /** @nullable */
+  permitStatus?: HomepageCatchUpdatePermitStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  renovationCost?: number | null;
+  /** @nullable */
+  monumentStatus?: HomepageCatchUpdateMonumentStatus;
+  /** @nullable */
+  vacancyStatus?: HomepageCatchUpdateVacancyStatus;
+  /** @nullable */
+  availabilityTiming?: HomepageCatchUpdateAvailabilityTiming;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  sourceLabel?: string | null;
+  /** @nullable */
+  detailUrl?: string | null;
   isActive?: boolean;
 }

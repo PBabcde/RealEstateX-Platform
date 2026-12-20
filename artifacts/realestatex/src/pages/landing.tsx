@@ -62,6 +62,7 @@ export function Landing() {
           <li><Link href="/calculators" className="block whitespace-nowrap rounded-lg border border-border bg-card px-3 py-2 hover:text-foreground" data-testid="nav-link-calculators">Rekentools</Link></li>
           <li><Link href="/cirkel-1/preview" className="block whitespace-nowrap rounded-lg border border-border bg-card px-3 py-2 hover:text-foreground" data-testid="nav-link-circle-one-preview">Cirkel 1 preview</Link></li>
           <li><Link href="/innovation-center" className="block whitespace-nowrap rounded-lg border border-border bg-card px-3 py-2 hover:text-foreground" data-testid="nav-link-innovation-center">Innovation Center</Link></li>
+          <li><Link href="/golden-profiel" className="block whitespace-nowrap rounded-lg border border-[#cbd9cf] bg-[#f2f6f1] px-3 py-2 text-[#315c45] hover:bg-[#e9f0e9]" data-testid="nav-link-golden-profile">Golden-profiel</Link></li>
         </ul>
       </nav>
       <main className="mx-auto max-w-5xl px-5 pb-16">
@@ -73,6 +74,7 @@ export function Landing() {
             <Link href="/sign-in" className="rounded-xl border border-border px-5 py-3 text-xs font-bold hover:bg-secondary">Naar mijn werkruimte</Link>
             <Link href="/calculators" className="rounded-xl border border-border px-5 py-3 text-xs font-bold hover:bg-secondary" data-testid="link-home-calculators">Rekentools zonder account</Link>
             <Link href="/cirkel-1/preview" className="rounded-xl border border-border px-5 py-3 text-xs font-bold hover:bg-secondary" data-testid="link-home-circle-one-preview">Cirkel 1 proberen zonder account</Link>
+            <Link href="/golden-profiel" className="rounded-xl border border-[#cbd9cf] bg-[#f2f6f1] px-5 py-3 text-xs font-bold text-[#315c45] hover:bg-[#e9f0e9]" data-testid="link-home-golden-profile">Bekijk mijn Golden-profiel</Link>
           </div>
         </section>
         <section className="mb-8 rounded-2xl border border-border bg-card p-5 sm:p-7" aria-labelledby="scenario-guides-title" data-testid="section-scenario-guides">
@@ -120,7 +122,7 @@ export function Landing() {
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground">Vrijwillige bijdrage? Met de Innovation Button kun je RealEstateX helpen verbeteren. Dit is vrijblijvend en verwerkt geen betaling.</p>
             <button onClick={(event) => openLead(event, 'voluntary_contribution', 'Draag vrijwillig bij aan RealEstateX', 'Laat je e-mailadres achter als je wilt meedenken of helpen. Er wordt geen betaling gevraagd.', 'Vrijwillige bijdrage')} className="mt-2 text-xs font-semibold text-[#287b6a] underline underline-offset-4" data-testid="button-innovation-contribution">Ik wil vrijwillig bijdragen</button>
           </article>
-          <HomepageCatchOfTheDay onInterest={(event, title) => openLead(event, 'catch_of_the_day', 'Vraag informatie aan', `Je vraagt informatie aan over: ${title}.`, 'Catch of the Day', `Graag ontvang ik meer informatie over: ${title}`)} />
+          <HomepageCatchOfTheDay />
         </section>
         <HomepageNewsAndCommunity />
         <div className="mt-5">

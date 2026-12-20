@@ -235,9 +235,9 @@ function OpportunityEngine() {
         <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-lg border border-[#d6e1d6] bg-white/65 px-2.5 py-1.5 text-[10px] text-muted-foreground">Geen gegenereerde aanbeveling</span><span className="rounded-lg border border-[#d6e1d6] bg-white/65 px-2.5 py-1.5 text-[10px] text-muted-foreground">Geen ranking</span><span className="rounded-lg border border-[#d6e1d6] bg-white/65 px-2.5 py-1.5 text-[10px] text-muted-foreground">Jij beoordeelt de brondata</span></div>
       </div>
       <div className="rounded-2xl border border-[#e4d8c2] bg-[#f7f1e6] p-5 sm:p-6" data-testid="panel-catch-of-the-day-preparation">
-        <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.17em] text-[#997445]">Voorbereidingsplek</p><h3 className="display mt-1 text-xl font-bold tracking-[-0.04em]">Catch of the Day</h3></div><span className="rounded-full border border-[#e2d4bb] bg-white/55 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.09em] text-[#8b704b]">Niet actief</span></div>
-        <p className="mt-3 text-xs leading-5 text-[#76674f]">Een toekomstige plek voor een door jou gekozen case. Er wordt vandaag niets automatisch geselecteerd of uitgelicht.</p>
-        <div className="mt-4 flex items-center gap-2 border-t border-[#e7dbc5] pt-3 text-[10px] text-[#8b704b]"><CircleHelp size={13} /> Geen selectie of aanbeveling beschikbaar</div>
+        <div className="flex items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[0.17em] text-[#997445]">Handmatig + scorekaart</p><h3 className="display mt-1 text-xl font-bold tracking-[-0.04em]">Catch of the Day</h3></div><span className="rounded-full border border-[#e2d4bb] bg-white/55 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.09em] text-[#8b704b]">Eli publiceert</span></div>
+        <p className="mt-3 text-xs leading-5 text-[#76674f]">Kandidaten worden handmatig ingevoerd; de scorekaart rekent op de bekende gegevens. Er is geen live Funda-feed en er verschijnt niets zonder een aparte publicatiehandeling.</p>
+        <Link href="/golden-profiel" className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d8c9ad] bg-white/70 px-4 py-2.5 text-xs font-bold text-[#654f31]" data-testid="link-opportunity-golden-profile">Bekijk Golden-profiel <ArrowUpRight size={14} /></Link>
       </div>
     </section>
 

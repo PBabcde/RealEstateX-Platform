@@ -193,6 +193,22 @@ paths:
                   - type: "null"
         "503":
           description: Homepage content temporarily unavailable
+  /homepage/catches:
+    get:
+      operationId: listHomepageCatches
+      tags: [enterprise]
+      summary: Read up to three explicitly published homepage properties
+      responses:
+        "200":
+          description: Up to three published properties for public search
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HomepageCatch"
+        "503":
+          description: Homepage content temporarily unavailable
   /homepage/newsfeed:
     get:
       operationId: getHomepageNewsfeed
@@ -275,7 +291,7 @@ paths:
     post:
       operationId: createHomepageCatchOfTheDay
       tags: [enterprise]
-      summary: Add a featured property and optionally activate it
+      summary: Add a featured property as a draft for administrator review
       requestBody:
         required: true
         content:
@@ -324,6 +340,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     delete:
       operationId: deleteHomepageCatchOfTheDay
       tags: [enterprise]
@@ -1104,6 +1124,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /chat/start:
     post:
       operationId: startChat
@@ -2458,6 +2480,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: The requested state conflicts with a publication limit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     ServiceUnavailable:
       description: A required service is not configured or temporarily unavailable
       content:
@@ -2593,6 +2621,38 @@ components:
           type: [number, "null"]
         energyLabel:
           type: [string, "null"]
+        offeringType:
+          type: [string, "null"]
+          enum: [koop, huur, null]
+        floorAreaSqm:
+          type: [number, "null"]
+        unitCount:
+          type: [integer, "null"]
+        ownerUseAreaSqm:
+          type: [number, "null"]
+        monthlyRent:
+          type: [number, "null"]
+        wwsPoints:
+          type: [integer, "null"]
+        permitStatus:
+          type: [string, "null"]
+          enum: [not_checked, checked, not_required, blocked, null]
+        renovationCost:
+          type: [number, "null"]
+        monumentStatus:
+          type: [string, "null"]
+          enum: [yes, no, null]
+        vacancyStatus:
+          type: [string, "null"]
+          enum: [yes, no, null]
+        availabilityTiming:
+          type: [string, "null"]
+          enum: [0-3 maanden, 3-6 maanden, 6-12 maanden, flexibel, null]
+        sourceLabel:
+          type: [string, "null"]
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
         detailUrl:
           type: [string, "null"]
         isActive:
@@ -2632,11 +2692,45 @@ components:
         energyLabel:
           type: string
           maxLength: 10
+        offeringType:
+          type: string
+          enum: [koop, huur]
+        floorAreaSqm:
+          type: [number, "null"]
+          minimum: 0
+        unitCount:
+          type: [integer, "null"]
+          minimum: 0
+        ownerUseAreaSqm:
+          type: [number, "null"]
+          minimum: 0
+        monthlyRent:
+          type: [number, "null"]
+          minimum: 0
+        wwsPoints:
+          type: [integer, "null"]
+          minimum: 0
+        permitStatus:
+          type: string
+          enum: [not_checked, checked, not_required, blocked]
+        renovationCost:
+          type: [number, "null"]
+          minimum: 0
+        monumentStatus:
+          type: string
+          enum: [yes, no]
+        vacancyStatus:
+          type: string
+          enum: [yes, no]
+        availabilityTiming:
+          type: string
+          enum: [0-3 maanden, 3-6 maanden, 6-12 maanden, flexibel]
+        sourceLabel:
+          type: string
+          maxLength: 120
         detailUrl:
           type: string
           format: uri
-        isActive:
-          type: boolean
     HomepageCatchUpdate:
       type: object
       minProperties: 1
@@ -2654,7 +2748,7 @@ components:
           minLength: 2
           maxLength: 160
         propertyType:
-          type: string
+          type: [string, "null"]
           maxLength: 100
         askingPrice:
           type: [number, "null"]
@@ -2664,10 +2758,46 @@ components:
           minimum: 0
           maximum: 100
         energyLabel:
-          type: string
+          type: [string, "null"]
           maxLength: 10
+        offeringType:
+          type: [string, "null"]
+          enum: [koop, huur, null]
+        floorAreaSqm:
+          type: [number, "null"]
+          minimum: 0
+        unitCount:
+          type: [integer, "null"]
+          minimum: 0
+        ownerUseAreaSqm:
+          type: [number, "null"]
+          minimum: 0
+        monthlyRent:
+          type: [number, "null"]
+          minimum: 0
+        wwsPoints:
+          type: [integer, "null"]
+          minimum: 0
+        permitStatus:
+          type: [string, "null"]
+          enum: [not_checked, checked, not_required, blocked, null]
+        renovationCost:
+          type: [number, "null"]
+          minimum: 0
+        monumentStatus:
+          type: [string, "null"]
+          enum: [yes, no, null]
+        vacancyStatus:
+          type: [string, "null"]
+          enum: [yes, no, null]
+        availabilityTiming:
+          type: [string, "null"]
+          enum: [0-3 maanden, 3-6 maanden, 6-12 maanden, flexibel, null]
+        sourceLabel:
+          type: [string, "null"]
+          maxLength: 120
         detailUrl:
-          type: string
+          type: [string, "null"]
           format: uri
         isActive:
           type: boolean

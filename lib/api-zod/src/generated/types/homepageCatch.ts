@@ -5,6 +5,11 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { HomepageCatchAvailabilityTiming } from './homepageCatchAvailabilityTiming';
+import type { HomepageCatchMonumentStatus } from './homepageCatchMonumentStatus';
+import type { HomepageCatchOfferingType } from './homepageCatchOfferingType';
+import type { HomepageCatchPermitStatus } from './homepageCatchPermitStatus';
+import type { HomepageCatchVacancyStatus } from './homepageCatchVacancyStatus';
 
 export interface HomepageCatch {
   id: string;
@@ -19,6 +24,32 @@ export interface HomepageCatch {
   grossYieldPercent?: number | null;
   /** @nullable */
   energyLabel?: string | null;
+  /** @nullable */
+  offeringType?: HomepageCatchOfferingType;
+  /** @nullable */
+  floorAreaSqm?: number | null;
+  /** @nullable */
+  unitCount?: number | null;
+  /** @nullable */
+  ownerUseAreaSqm?: number | null;
+  /** @nullable */
+  monthlyRent?: number | null;
+  /** @nullable */
+  wwsPoints?: number | null;
+  /** @nullable */
+  permitStatus?: HomepageCatchPermitStatus;
+  /** @nullable */
+  renovationCost?: number | null;
+  /** @nullable */
+  monumentStatus?: HomepageCatchMonumentStatus;
+  /** @nullable */
+  vacancyStatus?: HomepageCatchVacancyStatus;
+  /** @nullable */
+  availabilityTiming?: HomepageCatchAvailabilityTiming;
+  /** @nullable */
+  sourceLabel?: string | null;
+  /** @nullable */
+  publishedAt?: Date | null;
   /** @nullable */
   detailUrl?: string | null;
   isActive: boolean;

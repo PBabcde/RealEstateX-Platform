@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  createDefaultGoldenProfile,
+  canContactOrOffer,
+  createEmptyCatchListFilters,
+  createEmptyGoldenMatchFilters,
+  filterCatchRecords,
+  filterGoldenMatches,
+  filterGoldenCatches,
+  GOLDEN_OFFER_GUARDRAIL,
+  GOLDEN_PROFILE_STORAGE_KEY,
+  mapRagDisplayState,
+  parseGoldenProfile,
+  getTransformSplitSignal,
+  rankGoldenCatches,
+  searchCatchRecords,
+  saveGoldenProfile,
+  scoreGoldenMatch,
+} from "../src/lib/catch-golden.ts";
+
+test("default Golden profile names only the approved cities and approximate budget", () => {
+  const profile = createDefaultGoldenProfile();
+  assert.deepEqual(profile.preferredLocations, ["Gorinchem", "Alphen aan den Rijn"]);
+  assert.equal(profile.maxBudget, 600000);
+  assert.equal(profile.minAreaSqm, null);
+  assert.equal(profile.minimumGrossYieldPercent, null);
+  assert.equal(profile.timing, null);
+});
+
+test("known location, budget, transformation cues, and label produce transparent criteria", () => {
+  const result = scoreGoldenMatch(createDefaultGoldenProfile(), {
+    location: "Gorinchem",
+    askingPrice: 590000,
+    propertyType: "Groot pand voor transformatie",
+    energyLabel: "G",
+    ownerUseAreaSqm: 40,
+    remainderUse: "rent_or_sell",
+  });
+  assert.equal(result.score, 100);
+  assert.deepEqual(
+    result.criteria.filter((item) => ["location", "budget", "strategy", "energy"].includes(item.key)).map((item) => item.status),
+    ["match", "match", "match", "data_available"],
+  );
+});
+
+test("unknown candidate facts never count as positive and are shown as unknown", () => {
+  const profile = createDefaultGoldenProfile();
+  profile.minimumGrossYieldPercent = 7.5;
+  const result = scoreGoldenMatch(profile, { location: "Gorinchem" });
+  assert.equal(result.criteria.find((item) => item.key === "budget")?.status, "unknown");
+  assert.equal(result.criteria.find((item) => item.key === "gross-yield")?.status, "unknown");
+  assert.equal(result.criteria.find((item) => item.key === "budget")?.points, 0);
+  assert.equal(result.criteria.find((item) => item.key === "minimum-area")?.status, "not_configured");
+  assert.ok((result.score ?? 100) < 100);
+});
+
+test("known mismatch scores zero for that configured criterion", () => {
+  const profile = createDefaultGoldenProfile();
+  const result = scoreGoldenMatch(profile, {
+    location: "Utrecht",
+    askingPrice: 700000,
+    propertyType: "Appartement",
+    energyLabel: "A",
+  });
+  assert.equal(result.criteria.find((item) => item.key === "location")?.status, "mismatch");
+  assert.equal(result.criteria.find((item) => item.key === "budget")?.status, "mismatch");
+  assert.equal(result.criteria.find((item) => item.key === "strategy")?.status, "unknown");
+  assert.equal(result.criteria.find((item) => item.key === "budget")?.points, 0);
+});
+
+test("profile persistence requires explicit consent and malformed saved values are ignored", () => {
+  let storedValue = null;
+  const storage = {
+    setItem: (key, value) => { assert.equal(key, GOLDEN_PROFILE_STORAGE_KEY); storedValue = value; },
+  };
+  const profile = createDefaultGoldenProfile();
+  assert.equal(saveGoldenProfile(profile, false, storage), false);
+  assert.equal(storedValue, null);
+  assert.equal(saveGoldenProfile(profile, true, storage), true);
+  assert.deepEqual(parseGoldenProfile(storedValue), profile);
+  assert.equal(parseGoldenProfile("{broken"), null);
+});
+
+test("published catch ranking and filters are deterministic and exclude drafts", () => {
+  const profile = createDefaultGoldenProfile();
+  const catches = [
+    { id: "b", title: "Gorinchem pand", summary: "Transformatie mogelijk", location: "Gorinchem", askingPrice: 580000, energyLabel: "D", isActive: true, publishedAt: "2025-01-02T00:00:00Z" },
+    { id: "a", title: "Alphen object", summary: "Splitsing mogelijk", location: "Alphen aan den Rijn", askingPrice: 590000, energyLabel: "D", isActive: true, publishedAt: "2025-01-02T00:00:00Z" },
+    { id: "c", title: "Extra candidate", summary: "Transformation", location: "Alphen aan den Rijn", askingPrice: 599000, energyLabel: "D", isActive: true, publishedAt: "2025-01-02T00:00:00Z" },
+    { id: "d", title: "Fourth candidate", summary: "Transformation", location: "Alphen aan den Rijn", askingPrice: 599000, energyLabel: "D", isActive: true, publishedAt: "2025-01-02T00:00:00Z" },
+    { id: "draft", title: "Gorinchem draft", summary: "Draft", location: "Gorinchem", askingPrice: 500000, isActive: false, publishedAt: null },
+  ];
+  const ranked = rankGoldenCatches(catches, profile);
+  assert.deepEqual(ranked.map(({ candidate }) => candidate.id), ["a", "b", "c"]);
+  assert.equal(ranked.length, 3);
+  assert.deepEqual(rankGoldenCatches(catches, profile).map(({ candidate }) => candidate.id), ["a", "b", "c"]);
+  assert.deepEqual(filterGoldenCatches(ranked, "gorin", "all").map(({ candidate }) => candidate.id), ["b"]);
+  assert.deepEqual(filterGoldenCatches(ranked, "gorin", "matches"), []);
+  assert.deepEqual(filterGoldenCatches(ranked, "gorin", "review").map(({ candidate }) => candidate.id), ["b"]);
+  assert.deepEqual(filterGoldenCatches(ranked, "Alphen", "review").map(({ candidate }) => candidate.id), ["a", "c"]);
+  assert.deepEqual(searchCatchRecords(catches, "draft").map((candidate) => candidate.id), ["draft"]);
+});
+
+test("unknown values stay review-only and do not add points in multi-catch ranking", () => {
+  const profile = createDefaultGoldenProfile();
+  const [unknown] = rankGoldenCatches([
+    { id: "unknown", title: "Gorinchem", summary: "", location: "Gorinchem", isActive: true },
+  ], profile);
+  assert.equal(unknown.match.criteria.find((item) => item.key === "budget")?.status, "unknown");
+  assert.equal(unknown.match.criteria.find((item) => item.key === "budget")?.points, 0);
+  assert.equal(unknown.match.criteria.find((item) => item.key === "own-use-area")?.status, "unknown");
+  assert.equal(unknown.match.criteria.find((item) => item.key === "remainder-use")?.status, "unknown");
+  assert.deepEqual(filterGoldenCatches([unknown], "", "matches"), []);
+  assert.deepEqual(filterGoldenCatches([unknown], "", "review").map(({ candidate }) => candidate.id), ["unknown"]);
+});
+
+test("transformation and own-use scoring require explicit candidate evidence", () => {
+  const profile = createDefaultGoldenProfile();
+  const largeButUnspecified = scoreGoldenMatch(profile, {
+    location: "Gorinchem",
+    askingPrice: 500000,
+    floorAreaSqm: 500,
+    unitCount: 5,
+  });
+  assert.equal(largeButUnspecified.criteria.find((item) => item.key === "strategy")?.status, "unknown");
+
+  const ownUse = scoreGoldenMatch(profile, {
+    location: "Gorinchem",
+    askingPrice: 500000,
+    summary: "Transformatie mogelijk",
+    ownerUseAreaSqm: 35,
+  });
+  assert.equal(ownUse.criteria.find((item) => item.key === "own-use-area")?.status, "match");
+  assert.equal(ownUse.criteria.find((item) => item.key === "remainder-use")?.status, "unknown");
+
+  const noOwnUse = scoreGoldenMatch(profile, {
+    location: "Gorinchem",
+    askingPrice: 500000,
+    summary: "Transformatie mogelijk",
+    ownerUseAreaSqm: 0,
+  });
+  assert.equal(noOwnUse.criteria.find((item) => item.key === "own-use-area")?.status, "mismatch");
+});
+
+test("seller/agent contact and offers remain blocked until every decision gate is satisfied", () => {
+  assert.match(GOLDEN_OFFER_GUARDRAIL, /cijfers/u);
+  assert.equal(canContactOrOffer({ figuresVerified: true, permitChecked: true, eliApproved: false }), false);
+  assert.equal(canContactOrOffer({ figuresVerified: true, permitChecked: true, eliApproved: true }), true);
+});
+
+test("RAG display mapping only calls citations found when the API returns citations", () => {
+  assert.equal(mapRagDisplayState({ loading: true }), "loading");
+  assert.equal(mapRagDisplayState({ error: new Error("offline") }), "error");
+  assert.equal(mapRagDisplayState({ result: { citations: [{ filename: "source.pdf" }] } }), "found");
+  assert.equal(mapRagDisplayState({ result: { citations: [], passages: [{ text: "unreferenced" }] } }), "empty");
+  assert.equal(mapRagDisplayState({ result: { citations: [], missingSources: true } }), "empty");
+});
+
+test("shared homepage/admin catch filters apply location, budget, property type, and transform signal", () => {
+  const records = [
+    { id: "known-match", title: "Canal house", summary: "Transformatie en splitsing mogelijk", location: "Gorinchem", askingPrice: 550000, propertyType: "Woonhuis", floorAreaSqm: 280, energyLabel: "D", isActive: true },
+    { id: "unknown-facts", title: "Unclear property", summary: "", location: null, askingPrice: null, propertyType: null, isActive: false },
+    { id: "known-no-signal", title: "Retail unit", summary: "Geen splitsing voorzien", location: "Alphen aan den Rijn", askingPrice: 720000, propertyType: "Retail", floorAreaSqm: 90, isActive: true },
+    { id: "known-other", title: "Office", summary: "Office use", location: "Utrecht", askingPrice: 500000, propertyType: "Office", floorAreaSqm: 120, isActive: true },
+  ];
+  const filters = createEmptyCatchListFilters();
+
+  assert.deepEqual(filterCatchRecords(records, { ...filters, location: "gorin" }).map((item) => item.id), ["known-match"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, location: "gorin", includeUnknown: true }).map((item) => item.id), ["known-match", "unknown-facts"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, maxBudget: 600000 }).map((item) => item.id), ["known-match", "known-other"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, maxBudget: 600000, includeUnknown: true }).map((item) => item.id), ["known-match", "unknown-facts", "known-other"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, propertyType: "woon" }).map((item) => item.id), ["known-match"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, propertyType: "woon", includeUnknown: true }).map((item) => item.id), ["known-match", "unknown-facts"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, transformSignal: "signal" }).map((item) => item.id), ["known-match"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, transformSignal: "signal", includeUnknown: true }).map((item) => item.id), ["known-match", "unknown-facts", "known-other"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, transformSignal: "no_signal" }).map((item) => item.id), ["known-no-signal"]);
+  assert.deepEqual(filterCatchRecords(records, { ...filters, transformSignal: "unknown" }).map((item) => item.id), ["unknown-facts", "known-other"]);
+  assert.equal(getTransformSplitSignal(records[2]), "no_signal");
+});
+
+test("Golden score and profile-criteria filters require known matches unless review is explicitly included", () => {
+  const profile = createDefaultGoldenProfile();
+  profile.ownUseAreaSqm = 40;
+  profile.transactionPreference = "huur";
+  const candidate = {
+    id: "fit", title: "Split-ready", summary: "Transformatie en splitsing mogelijk", location: "Gorinchem",
+    askingPrice: 550000, propertyType: "Woonhuis", floorAreaSqm: 300, ownerUseAreaSqm: 50,
+    offeringType: "huur", energyLabel: "D", isActive: true,
+  };
+  const ranked = rankGoldenCatches([candidate], profile);
+  for (const key of ["location", "budget", "strategy", "own-use-area", "transaction"]) {
+    assert.equal(ranked[0].match.criteria.find((criterion) => criterion.key === key)?.status, "match");
+  }
+  assert.deepEqual(filterGoldenMatches(ranked, { ...createEmptyGoldenMatchFilters(), minimumScore: 90 }).map(({ candidate: item }) => item.id), ["fit"]);
+  assert.deepEqual(filterGoldenMatches(ranked, { ...createEmptyGoldenMatchFilters(), location: "match" }).map(({ candidate: item }) => item.id), ["fit"]);
+  assert.deepEqual(filterGoldenMatches(ranked, { ...createEmptyGoldenMatchFilters(), budget: "match" }).map(({ candidate: item }) => item.id), ["fit"]);
+  assert.deepEqual(filterGoldenMatches(ranked, { ...createEmptyGoldenMatchFilters(), strategy: "match" }).map(({ candidate: item }) => item.id), ["fit"]);
+  assert.deepEqual(filterGoldenMatches(ranked, { ...createEmptyGoldenMatchFilters(), ownUseArea: "match" }).map(({ candidate: item }) => item.id), ["fit"]);
+  assert.deepEqual(filterGoldenMatches(ranked, { ...createEmptyGoldenMatchFilters(), offeringType: "match" }).map(({ candidate: item }) => item.id), ["fit"]);
+
+  const unknownVariants = [
+    ["location", { location: null }],
+    ["budget", { askingPrice: null }],
+    ["strategy", { summary: "", propertyType: "", floorAreaSqm: null, unitCount: null }],
+    ["own-use-area", { ownerUseAreaSqm: null }],
+    ["transaction", { offeringType: null }],
+  ];
+  const filterByCriterion = {
+    location: "location",
+    budget: "budget",
+    strategy: "strategy",
+    "own-use-area": "ownUseArea",
+    transaction: "offeringType",
+  };
+  for (const [criterionKey, change] of unknownVariants) {
+    const candidateId = `unknown-${criterionKey}`;
+    const incomplete = rankGoldenCatches([{ ...candidate, ...change, id: candidateId }], profile);
+    const status = incomplete[0].match.criteria.find((criterion) => criterion.key === criterionKey);
+    assert.equal(status?.status, "unknown", `${criterionKey} is visibly unknown`);
+    assert.equal(status?.points, 0, `${criterionKey} unknown does not earn points`);
+    const filterKey = filterByCriterion[criterionKey];
+    const positive = { ...createEmptyGoldenMatchFilters(), [filterKey]: "match" };
+    assert.deepEqual(filterGoldenMatches(incomplete, positive), [], `${criterionKey} unknown cannot satisfy a positive filter`);
+    assert.deepEqual(filterGoldenMatches(incomplete, { ...positive, includeUnknown: true }).map(({ candidate: item }) => item.id), [candidateId]);
+    assert.deepEqual(filterGoldenMatches(incomplete, { ...createEmptyGoldenMatchFilters(), [filterKey]: "unknown" }).map(({ candidate: item }) => item.id), [candidateId]);
+  }
+
+  const incomplete = rankGoldenCatches([{ ...candidate, id: "review", ownerUseAreaSqm: null }], profile);
+  assert.deepEqual(filterGoldenMatches(incomplete, { ...createEmptyGoldenMatchFilters(), minimumScore: 95 }), []);
+  assert.deepEqual(filterGoldenMatches(incomplete, { ...createEmptyGoldenMatchFilters(), minimumScore: 95, includeUnknown: true }).map(({ candidate: item }) => item.id), ["review"]);
+});

@@ -23,6 +23,7 @@ import {
   createChatSession,
   getChatSession,
   initialiseRealEstateStorage,
+  storageMode,
   type ChatMessageRecord,
 } from "../lib/realestatex-storage";
 import {
@@ -43,12 +44,13 @@ import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { createRateLimiter } from "../lib/rate-limiter";
 import {
   coachRequestFailureLogFields,
+  coachContextLogFields,
   coachConfigurationErrorCategory,
   coachErrorMessage,
   CoachProviderError,
   DEFAULT_COACH_MESSAGE_LIMIT,
   addCoachContextUnavailableNotice,
-  generateWithOptionalCoachContext,
+  retrieveCoachContext,
   generateCoachReply,
   readCoachSettings,
 } from "../lib/coach-provider";
@@ -69,12 +71,14 @@ type ChatSession = {
 const router: IRouter = Router();
 router.use((req, res, next) => {
   const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
-  if (coachRoute && isAdminAccessSession(req)) { next(); return; }
+  const retrievalRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/retrieve";
+  if ((coachRoute || retrievalRoute) && isAdminAccessSession(req)) { next(); return; }
   requireAuthentication(req, res, next);
 });
 router.use((req, res, next) => {
   const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
-  if (coachRoute && isAdminAccessSession(req)) {
+  const retrievalRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/retrieve";
+  if ((coachRoute || retrievalRoute) && isAdminAccessSession(req)) {
     const identity = adminAccessIdentity();
     req.enterpriseContext = {
       actorId: identity.actorId,
@@ -153,43 +157,38 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
   }
   let failureStage: "provider_request" | "response_validation" = "provider_request";
   try {
-    const generated = await generateWithOptionalCoachContext(
+    const context = await retrieveCoachContext(
       () => retrieveDocuments(
         ownerId,
         message,
         req.enterpriseContext!.tenantId,
         4,
       ),
-      (passages, availability) =>
-        generateCoachReply(message, passages, settings, {}, availability),
     );
-    const { passages } = generated;
-    if (generated.availability === "unavailable") {
-      const contextFields = coachRequestFailureLogFields(
-        generated.contextError,
-        process.env,
-        sensitiveValues,
-      );
-      req.log?.warn(
-        {
-          ...contextFields,
-          category: "context_unavailable",
-          reason_code: "context_retrieval_failed",
-          failure_stage: "document_retrieval",
-        },
-        "Model coach context retrieval failed",
-      );
+    const contextFields = coachContextLogFields(context, storageMode);
+    if (context.availability === "unavailable") {
+      req.log?.warn(contextFields, "Model coach context retrieval failed");
+    } else {
+      req.log?.info(contextFields, "Model coach context retrieval completed");
     }
+    const { passages } = context;
     sensitiveValues.push(
       ...passages.flatMap(({ filename, text }) => [filename, text]),
     );
+    const result = await generateCoachReply(
+      message,
+      passages,
+      settings,
+      {},
+      context.availability,
+    );
     failureStage = "response_validation";
-    const response = PostAssistantCoachMessageResponse.parse(generated.result);
+    const response = PostAssistantCoachMessageResponse.parse(result);
     res.json({
       ...response,
       answer: addCoachContextUnavailableNotice(
         response.answer,
-        generated.availability,
+        context.availability,
       ),
     });
   } catch (error) {
@@ -372,18 +371,32 @@ router.post("/assistant/retrieve", async (req, res): Promise<void> => {
     res.status(400).json({ error: body.error.message });
     return;
   }
-  const passages = await retrieveDocuments(
-    req.dbUser!.id,
-    body.data.query,
-    req.enterpriseContext!.tenantId,
-    body.data.topK,
+  const adminIdentity = isAdminAccessSession(req) ? adminAccessIdentity() : undefined;
+  const ownerId = req.dbUser?.id ?? adminIdentity?.actorId;
+  const tenantId = req.enterpriseContext?.tenantId ?? adminIdentity?.tenantId;
+  if (!ownerId || !tenantId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const context = await retrieveCoachContext(() =>
+    retrieveDocuments(ownerId, body.data.query, tenantId, body.data.topK),
   );
+  const diagnostics = coachContextLogFields(context, storageMode);
+  if (context.availability === "unavailable") {
+    req.log?.warn(diagnostics, "Assistant document retrieval unavailable");
+    res.status(503).json({
+      error: "De documentbronnen zijn tijdelijk niet bereikbaar. Probeer het later opnieuw.",
+      code: "RAG_RETRIEVAL_UNAVAILABLE",
+    });
+    return;
+  }
+  req.log?.info(diagnostics, "Assistant document retrieval completed");
   res.json(
     RetrieveAssistantContextResponse.parse({
       status: "ok",
-      passages,
-      citations: citationsFor(passages),
-      missingSources: passages.length === 0,
+      passages: context.passages,
+      citations: citationsFor(context.passages),
+      missingSources: context.availability === "empty",
     }),
   );
 });

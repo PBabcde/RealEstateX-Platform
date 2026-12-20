@@ -120,6 +120,13 @@
       "when": 1797667200000,
       "tag": "0016_newsfeed_archiving",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797700000000,
+      "tag": "0017_catch_of_the_day_scorecard",
+      "breakpoints": true
     }
   ]
 }

@@ -97,6 +97,65 @@ export interface InnovationIntakeResponse {
   recommendation: InnovationRecommendation;
 }
 
+/**
+ * @nullable
+ */
+export type HomepageCatchOfferingType = typeof HomepageCatchOfferingType[keyof typeof HomepageCatchOfferingType] | null;
+
+
+export const HomepageCatchOfferingType = {
+  koop: 'koop',
+  huur: 'huur',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchPermitStatus = typeof HomepageCatchPermitStatus[keyof typeof HomepageCatchPermitStatus] | null;
+
+
+export const HomepageCatchPermitStatus = {
+  not_checked: 'not_checked',
+  checked: 'checked',
+  not_required: 'not_required',
+  blocked: 'blocked',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchMonumentStatus = typeof HomepageCatchMonumentStatus[keyof typeof HomepageCatchMonumentStatus] | null;
+
+
+export const HomepageCatchMonumentStatus = {
+  yes: 'yes',
+  no: 'no',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchVacancyStatus = typeof HomepageCatchVacancyStatus[keyof typeof HomepageCatchVacancyStatus] | null;
+
+
+export const HomepageCatchVacancyStatus = {
+  yes: 'yes',
+  no: 'no',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchAvailabilityTiming = typeof HomepageCatchAvailabilityTiming[keyof typeof HomepageCatchAvailabilityTiming] | null;
+
+
+export const HomepageCatchAvailabilityTiming = {
+  '0-3_maanden': '0-3 maanden',
+  '3-6_maanden': '3-6 maanden',
+  '6-12_maanden': '6-12 maanden',
+  flexibel: 'flexibel',
+} as const;
+
 export interface HomepageCatch {
   id: string;
   title: string;
@@ -111,11 +170,81 @@ export interface HomepageCatch {
   /** @nullable */
   energyLabel?: string | null;
   /** @nullable */
+  offeringType?: HomepageCatchOfferingType;
+  /** @nullable */
+  floorAreaSqm?: number | null;
+  /** @nullable */
+  unitCount?: number | null;
+  /** @nullable */
+  ownerUseAreaSqm?: number | null;
+  /** @nullable */
+  monthlyRent?: number | null;
+  /** @nullable */
+  wwsPoints?: number | null;
+  /** @nullable */
+  permitStatus?: HomepageCatchPermitStatus;
+  /** @nullable */
+  renovationCost?: number | null;
+  /** @nullable */
+  monumentStatus?: HomepageCatchMonumentStatus;
+  /** @nullable */
+  vacancyStatus?: HomepageCatchVacancyStatus;
+  /** @nullable */
+  availabilityTiming?: HomepageCatchAvailabilityTiming;
+  /** @nullable */
+  sourceLabel?: string | null;
+  /** @nullable */
+  publishedAt?: string | null;
+  /** @nullable */
   detailUrl?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
 }
+
+export type HomepageCatchInputOfferingType = typeof HomepageCatchInputOfferingType[keyof typeof HomepageCatchInputOfferingType];
+
+
+export const HomepageCatchInputOfferingType = {
+  koop: 'koop',
+  huur: 'huur',
+} as const;
+
+export type HomepageCatchInputPermitStatus = typeof HomepageCatchInputPermitStatus[keyof typeof HomepageCatchInputPermitStatus];
+
+
+export const HomepageCatchInputPermitStatus = {
+  not_checked: 'not_checked',
+  checked: 'checked',
+  not_required: 'not_required',
+  blocked: 'blocked',
+} as const;
+
+export type HomepageCatchInputMonumentStatus = typeof HomepageCatchInputMonumentStatus[keyof typeof HomepageCatchInputMonumentStatus];
+
+
+export const HomepageCatchInputMonumentStatus = {
+  yes: 'yes',
+  no: 'no',
+} as const;
+
+export type HomepageCatchInputVacancyStatus = typeof HomepageCatchInputVacancyStatus[keyof typeof HomepageCatchInputVacancyStatus];
+
+
+export const HomepageCatchInputVacancyStatus = {
+  yes: 'yes',
+  no: 'no',
+} as const;
+
+export type HomepageCatchInputAvailabilityTiming = typeof HomepageCatchInputAvailabilityTiming[keyof typeof HomepageCatchInputAvailabilityTiming];
+
+
+export const HomepageCatchInputAvailabilityTiming = {
+  '0-3_maanden': '0-3 maanden',
+  '3-6_maanden': '3-6 maanden',
+  '6-12_maanden': '6-12 maanden',
+  flexibel: 'flexibel',
+} as const;
 
 export interface HomepageCatchInput {
   /**
@@ -148,9 +277,104 @@ export interface HomepageCatchInput {
   grossYieldPercent?: number | null;
   /** @maxLength 10 */
   energyLabel?: string;
+  offeringType?: HomepageCatchInputOfferingType;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  floorAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  unitCount?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  ownerUseAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  monthlyRent?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  wwsPoints?: number | null;
+  permitStatus?: HomepageCatchInputPermitStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  renovationCost?: number | null;
+  monumentStatus?: HomepageCatchInputMonumentStatus;
+  vacancyStatus?: HomepageCatchInputVacancyStatus;
+  availabilityTiming?: HomepageCatchInputAvailabilityTiming;
+  /** @maxLength 120 */
+  sourceLabel?: string;
   detailUrl?: string;
-  isActive?: boolean;
 }
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateOfferingType = typeof HomepageCatchUpdateOfferingType[keyof typeof HomepageCatchUpdateOfferingType] | null;
+
+
+export const HomepageCatchUpdateOfferingType = {
+  koop: 'koop',
+  huur: 'huur',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdatePermitStatus = typeof HomepageCatchUpdatePermitStatus[keyof typeof HomepageCatchUpdatePermitStatus] | null;
+
+
+export const HomepageCatchUpdatePermitStatus = {
+  not_checked: 'not_checked',
+  checked: 'checked',
+  not_required: 'not_required',
+  blocked: 'blocked',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateMonumentStatus = typeof HomepageCatchUpdateMonumentStatus[keyof typeof HomepageCatchUpdateMonumentStatus] | null;
+
+
+export const HomepageCatchUpdateMonumentStatus = {
+  yes: 'yes',
+  no: 'no',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateVacancyStatus = typeof HomepageCatchUpdateVacancyStatus[keyof typeof HomepageCatchUpdateVacancyStatus] | null;
+
+
+export const HomepageCatchUpdateVacancyStatus = {
+  yes: 'yes',
+  no: 'no',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateAvailabilityTiming = typeof HomepageCatchUpdateAvailabilityTiming[keyof typeof HomepageCatchUpdateAvailabilityTiming] | null;
+
+
+export const HomepageCatchUpdateAvailabilityTiming = {
+  '0-3_maanden': '0-3 maanden',
+  '3-6_maanden': '3-6 maanden',
+  '6-12_maanden': '6-12 maanden',
+  flexibel: 'flexibel',
+} as const;
 
 export interface HomepageCatchUpdate {
   /**
@@ -168,8 +392,11 @@ export interface HomepageCatchUpdate {
      * @maxLength 160
      */
   location?: string;
-  /** @maxLength 100 */
-  propertyType?: string;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  propertyType?: string | null;
   /**
      * @minimum 0
      * @nullable
@@ -181,9 +408,58 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   grossYieldPercent?: number | null;
-  /** @maxLength 10 */
-  energyLabel?: string;
-  detailUrl?: string;
+  /**
+     * @maxLength 10
+     * @nullable
+     */
+  energyLabel?: string | null;
+  /** @nullable */
+  offeringType?: HomepageCatchUpdateOfferingType;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  floorAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  unitCount?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  ownerUseAreaSqm?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  monthlyRent?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  wwsPoints?: number | null;
+  /** @nullable */
+  permitStatus?: HomepageCatchUpdatePermitStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  renovationCost?: number | null;
+  /** @nullable */
+  monumentStatus?: HomepageCatchUpdateMonumentStatus;
+  /** @nullable */
+  vacancyStatus?: HomepageCatchUpdateVacancyStatus;
+  /** @nullable */
+  availabilityTiming?: HomepageCatchUpdateAvailabilityTiming;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  sourceLabel?: string | null;
+  /** @nullable */
+  detailUrl?: string | null;
   isActive?: boolean;
 }
 
@@ -2194,6 +2470,11 @@ export type UnauthorizedResponse = ErrorResponse;
  * Authenticated user lacks access
  */
 export type ForbiddenResponse = ErrorResponse;
+
+/**
+ * The requested state conflicts with a publication limit
+ */
+export type ConflictResponse = ErrorResponse;
 
 /**
  * A required service is not configured or temporarily unavailable

@@ -3,7 +3,9 @@ import { test } from "node:test";
 import {
   addCoachContextUnavailableNotice,
   buildCoachMessages,
+  coachContextLogFields,
   generateWithOptionalCoachContext,
+  retrieveCoachContext,
 } from "../src/lib/coach-provider.ts";
 
 test("coach still generates an answer when document retrieval fails", async () => {
@@ -39,11 +41,89 @@ test("successful empty retrieval remains distinct from retrieval failure", async
   assert.equal("contextError" in result, false);
 });
 
+test("retrieval diagnostics identify found sources without exposing document content", async () => {
+  const passages = [{ filename: "private-name.txt", text: "private document content" }];
+  const context = await retrieveCoachContext(async () => passages);
+  const fields = coachContextLogFields(context, "postgres");
+
+  assert.deepEqual(fields, {
+    stage: "document_retrieval",
+    category: "sources_found",
+    storage_backend: "postgres",
+    source_count: 1,
+    duration_ms: context.durationMs,
+  });
+  assert.doesNotMatch(JSON.stringify(fields), /private-name|private document content/iu);
+});
+
+test("retrieval diagnostics distinguish a successful empty index from a failure", async () => {
+  const context = await retrieveCoachContext(async () => []);
+
+  assert.equal(context.availability, "empty");
+  assert.deepEqual(coachContextLogFields(context, "json"), {
+    stage: "document_retrieval",
+    category: "no_relevant_sources",
+    storage_backend: "json",
+    source_count: 0,
+    duration_ms: context.durationMs,
+  });
+});
+
+test("retrieval diagnostics keep only allowlisted failure details", async () => {
+  const context = await retrieveCoachContext(async () => {
+    throw Object.assign(
+      new Error("private path and document content"),
+      {
+        name: "RagStorageError",
+        stage: "index_read",
+        category: "storage_read_failed",
+        cause: Object.assign(new Error("private database details"), { code: "42P01" }),
+      },
+    );
+  });
+  const fields = coachContextLogFields(context, "postgres");
+
+  assert.deepEqual(fields, {
+    stage: "index_read",
+    category: "storage_read_failed",
+    storage_backend: "postgres",
+    source_count: 0,
+    duration_ms: context.durationMs,
+    error_name: "RagStorageError",
+    error_code: "42P01",
+  });
+  assert.doesNotMatch(JSON.stringify(fields), /private path|private document|private database/iu);
+});
+
+test("retrieval diagnostics omit unknown error names and codes", async () => {
+  const context = await retrieveCoachContext(async () => {
+    throw Object.assign(
+      new Error("private diagnostic values"),
+      {
+        name: "PrivateErrorType",
+        stage: "unexpected_stage",
+        category: "private_category",
+        code: "private-code",
+      },
+    );
+  });
+  const fields = coachContextLogFields(context, "postgres");
+
+  assert.deepEqual(fields, {
+    stage: "document_retrieval",
+    category: "retrieval_failed",
+    storage_backend: "postgres",
+    source_count: 0,
+    duration_ms: context.durationMs,
+  });
+  assert.doesNotMatch(JSON.stringify(fields), /PrivateErrorType|private diagnostic|private-code/iu);
+});
+
 test("coach prompt states when document retrieval was unavailable", () => {
   const [system] = buildCoachMessages("Wat kan ik doen?", [], "unavailable");
 
-  assert.match(system.content, /documentophaling is tijdelijk niet beschikbaar/iu);
-  assert.match(system.content, /wek niet de indruk dat je de documenten hebt gecontroleerd/iu);
+  assert.match(system.content, /documentophaling is mislukt/iu);
+  assert.match(system.content, /wek niet de indruk dat je ze hebt geraadpleegd/iu);
   assert.doesNotMatch(system.content, /Geen relevante documentfragmenten gevonden/iu);
 });
 
@@ -75,10 +155,17 @@ test("successful empty retrieval does not show a retrieval failure notice", asyn
   );
 
   assert.equal(generated.availability, "empty");
-  assert.equal(
-    addCoachContextUnavailableNotice(generated.result.answer, generated.availability),
-    "Geen relevante bronnen gevonden.",
+  const answer = addCoachContextUnavailableNotice(
+    generated.result.answer,
+    generated.availability,
   );
+  assert.match(answer, /^Ik vond geen relevante interne documenten/iu);
+  assert.match(answer, /algemene, indicatieve informatie/iu);
+  assert.doesNotMatch(answer, /tijdelijk niet beschikbaar|tijdelijk niet ophalen/iu);
+  const [system] = buildCoachMessages("Wat zijn de opties?", [], "empty");
+  assert.match(system.content, /alleen algemene, indicatieve informatie/iu);
+  assert.match(system.content, /beweer niet dat je interne documenten hebt geraadpleegd/iu);
+  assert.doesNotMatch(system.content, /Bronbestand:\s*[^;\n]+|\n\[S\d+\]/u);
 });
 
 test("failed retrieval shows a notice while keeping the generated answer", async () => {
