@@ -4307,20 +4307,20 @@ components:
           enum: [realestatex]
     SalesAnalytics:
       type: object
-      required: [last24h, activeSessions, eventCounts, contributionClicks, topPages, tools, recent]
+      required: [last24h, activeSessions, eventCounts, contributionClicks, topPages, tools, recent, sourceStatus]
       properties:
         last24h:
           type: object
           required: [pageViews, sessions]
           properties:
             pageViews:
-              type: integer
+              type: ["integer", "null"]
             sessions:
-              type: integer
+              type: ["integer", "null"]
         activeSessions:
-          type: integer
+          type: ["integer", "null"]
         eventCounts:
-          type: array
+          type: ["array", "null"]
           items:
             type: object
             required: [eventType, count]
@@ -4332,9 +4332,9 @@ components:
               count:
                 type: integer
         contributionClicks:
-          type: integer
+          type: ["integer", "null"]
         topPages:
-          type: array
+          type: ["array", "null"]
           items:
             type: object
             required: [page, views]
@@ -4344,7 +4344,7 @@ components:
               views:
                 type: integer
         tools:
-          type: array
+          type: ["array", "null"]
           items:
             type: object
             required: [tool, views]
@@ -4354,7 +4354,7 @@ components:
               views:
                 type: integer
         recent:
-          type: array
+          type: ["array", "null"]
           items:
             type: object
             required: [page, eventType, timestamp]
@@ -4368,6 +4368,31 @@ components:
               timestamp:
                 type: string
                 format: date-time
+        sourceStatus:
+          type: object
+          required: [last24h, activeSessions, eventCounts, contributionClicks, topPages, tools, recent]
+          properties:
+            last24h:
+              type: string
+              enum: [available, unavailable]
+            activeSessions:
+              type: string
+              enum: [available, unavailable]
+            eventCounts:
+              type: string
+              enum: [available, unavailable]
+            contributionClicks:
+              type: string
+              enum: [available, unavailable]
+            topPages:
+              type: string
+              enum: [available, unavailable]
+            tools:
+              type: string
+              enum: [available, unavailable]
+            recent:
+              type: string
+              enum: [available, unavailable]
     DocumentInput:
       type: object
       properties:
