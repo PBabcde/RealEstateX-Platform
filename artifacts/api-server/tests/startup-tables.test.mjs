@@ -32,6 +32,7 @@ test("startup creates the application tables using repeatable DDL in one transac
 
   const statements = pool.queries.filter((query) => query.startsWith("CREATE TABLE"));
   for (const table of [
+    "module_data",
     "leads",
     "newsfeed_posts",
     "homepage_catch_of_the_day",
@@ -44,6 +45,47 @@ test("startup creates the application tables using repeatable DDL in one transac
       `missing idempotent table creation for ${table}`,
     );
   }
+  const moduleDataCreate = statements.filter((statement) =>
+    statement.includes('"module_data"'),
+  );
+  assert.equal(moduleDataCreate.length, 2);
+  for (const column of [
+    "tenant_id",
+    "module_name",
+    "data_key",
+    "data",
+    "source_file",
+    "updated_at",
+  ]) {
+    assert.ok(
+      moduleDataCreate.every((statement) =>
+        statement.includes(`"${column}"`),
+      ),
+      `missing module_data column ${column}`,
+    );
+  }
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes('ADD COLUMN IF NOT EXISTS "tenant_id"'),
+    ),
+    "missing additive tenant column upgrade for legacy module_data",
+  );
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes("module_data_tenant_id_module_name_data_key_pk"),
+    ),
+    "missing tenant-scoped module_data primary key",
+  );
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes('CREATE INDEX IF NOT EXISTS "module_data_tenant_updated_idx"'),
+    ),
+    "missing module_data tenant index",
+  );
+  assert.ok(
+    pool.queries.every((query) => !/\b(?:DELETE FROM|TRUNCATE)\b/iu.test(query)),
+    "startup schema setup must not delete application data",
+  );
   const catchColumnStatements = pool.queries.filter((query) =>
     query.includes('ALTER TABLE "homepage_catch_of_the_day"') &&
     query.includes('ADD COLUMN IF NOT EXISTS "offering_type"'),

@@ -10,6 +10,63 @@ const STARTUP_TABLE_STATEMENTS = [
   `INSERT INTO "tenants" ("id", "name", "is_personal")
    VALUES ('00000000-0000-0000-0000-000000000001', 'RealEstateX', true)
    ON CONFLICT ("id") DO NOTHING`,
+  `CREATE TABLE IF NOT EXISTS "module_data" (
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001',
+    "module_name" text NOT NULL,
+    "data_key" text NOT NULL,
+    "data" jsonb NOT NULL,
+    "source_file" text,
+    "updated_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "module_data_tenant_id_module_name_data_key_pk"
+      PRIMARY KEY ("tenant_id", "module_name", "data_key"),
+    CONSTRAINT "module_data_tenant_id_tenants_id_fk"
+      FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id")
+  )`,
+  `ALTER TABLE "module_data"
+   ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001'`,
+  `UPDATE "module_data"
+   SET "tenant_id" = '00000000-0000-0000-0000-000000000001'
+   WHERE "tenant_id" IS NULL`,
+  `ALTER TABLE "module_data"
+   ALTER COLUMN "tenant_id" SET NOT NULL`,
+  `UPDATE "module_data"
+   SET "data" = jsonb_set("data", '{tenantId}', to_jsonb("tenant_id"::text), true)
+   WHERE "module_name" = 'RealEstateX'
+     AND "data_key" LIKE 'ragDocuments-%'
+     AND jsonb_typeof("data") = 'object'
+     AND NOT ("data" ? 'tenantId')`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'module_data'::regclass
+         AND contype = 'p'
+         AND conname = 'module_data_tenant_id_module_name_data_key_pk'
+     ) THEN
+       ALTER TABLE "module_data"
+         DROP CONSTRAINT IF EXISTS "module_data_module_name_data_key_pk";
+       ALTER TABLE "module_data"
+         ADD CONSTRAINT "module_data_tenant_id_module_name_data_key_pk"
+         PRIMARY KEY ("tenant_id", "module_name", "data_key");
+     END IF;
+   END
+   $$`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'module_data'::regclass
+         AND contype = 'f'
+         AND conname = 'module_data_tenant_id_tenants_id_fk'
+     ) THEN
+       ALTER TABLE "module_data"
+         ADD CONSTRAINT "module_data_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id");
+     END IF;
+   END
+   $$`,
+  `CREATE INDEX IF NOT EXISTS "module_data_tenant_updated_idx"
+   ON "module_data" ("tenant_id", "updated_at")`,
   `CREATE TABLE IF NOT EXISTS "leads" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
