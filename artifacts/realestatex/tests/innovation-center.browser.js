@@ -74,6 +74,11 @@ try {
   await waitFor(() => byId('section-international-opportunities'), 'De publieke verkenningspagina met internationale try-out ontbreekt.');
   assert(byId('section-public-report-preview') && byId('section-catch-of-the-day'), 'De publieke rapportpreview of Catch of the Day ontbreekt.');
   assert(byId('section-homepage-newsfeed') && byId('section-community-board'), 'De homepage-nieuwsfeed of community ontbreekt.');
+  assert(byId('section-search-rings') && byId('section-golden-intro'), 'De RAG-zoekringen of Golden-intro ontbreekt.');
+  assert(byId('section-scenario-guides') && byId('link-home-calculators'), 'Scenario-previews of de link naar rekentools ontbreekt.');
+  assert(byId('link-admin-pin') && byId('link-home-coach') && byId('link-home-innovation-center'), 'PIN-, Coach- of Innovation Center-ingang ontbreekt.');
+  assert(byId('link-energyx')?.getAttribute('href')?.startsWith('https://energyxsuite.nl/'), 'De EnergyX-link verwijst niet naar het juiste domein.');
+  assert(!document.body.textContent.includes('live woningaanbod'), 'De homepage claimt onverwacht live woningaanbod.');
   assert(byId('card-international-spain') && byId('card-international-portugal') && byId('card-international-panama'), 'De drie illustratieve internationale voorbeelden ontbreken.');
   byId('button-open-lead').click();
   await waitFor(() => byId('input-lead-email'), 'Het publieke e-mailformulier opent niet.');

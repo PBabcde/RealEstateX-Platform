@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type HomepageCatch,
   getListHomepageCatchesQueryKey,
   useListHomepageCatches,
+  customFetch,
 } from "@workspace/api-client-react";
-import { ArrowDownRight, ArrowUpRight, Search, ShieldCheck } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CalendarDays, MessageCircle, Newspaper, Search, ShieldCheck } from "lucide-react";
 import { Link } from "wouter";
 import {
   createDefaultGoldenProfile,
@@ -20,6 +22,15 @@ import {
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const dateFormatter = new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" });
 const filterClass = "mt-1.5 w-full rounded-xl border border-[#d7d8ce] bg-[#fffefa] px-3.5 py-3 text-sm text-[#273c36] outline-none transition focus:border-[#537963] focus:ring-2 focus:ring-[#537963]/15";
+const cardClass = "rounded-2xl border border-border bg-card p-5 sm:p-6";
+
+function apiErrorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === "object" && "data" in error && error.data && typeof error.data === "object") {
+    const message = (error.data as { error?: unknown }).error;
+    if (typeof message === "string") return message;
+  }
+  return fallback;
+}
 
 export function HomepageCatchOfTheDay() {
   const query = useListHomepageCatches({
@@ -149,4 +160,128 @@ function PublicCatchCard({ item, match }: { item: HomepageCatch; match: ReturnTy
       </div>
     </div>
   </article>;
+}
+
+function HomepageNewsfeed() {
+  const query = useQuery({
+    queryKey: ["homepage", "newsfeed"],
+    retry: false,
+    queryFn: () => customFetch<Array<{
+      id: string; title: string; summary: string; content: string; sourceLabel?: string | null;
+      sourceUrl?: string | null; isPublished: boolean; publishedAt?: string | null;
+    }>>("/api/homepage/newsfeed"),
+  });
+  return (
+    <section className={cardClass} aria-labelledby="homepage-news-title" data-testid="section-homepage-newsfeed">
+      <div className="flex items-center gap-2 text-[#287b6a]"><Newspaper size={15} /><p className="mono text-[10px] uppercase tracking-[0.16em]">Markt & inzichten</p></div>
+      <h2 id="homepage-news-title" className="display mt-3 text-xl font-bold">Nieuwsfeed</h2>
+      {query.isLoading ? <p className="mt-4 text-sm text-muted-foreground" role="status">Berichten laden…</p>
+        : query.isError ? <p className="mt-4 text-sm text-muted-foreground" role="alert">De nieuwsfeed is tijdelijk niet beschikbaar.</p>
+          : query.data?.length ? (
+            <div className="mt-4 divide-y divide-border">
+              {query.data.map((post) => (
+                <article key={post.id} className="py-3 first:pt-0 last:pb-0">
+                  <h3 className="text-sm font-bold">{post.title}</h3>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{post.summary}</p>
+                  <details className="mt-2 text-xs text-muted-foreground">
+                    <summary className="w-fit cursor-pointer font-semibold text-[#287b6a]">Lees meer</summary>
+                    <p className="mt-2 whitespace-pre-wrap leading-5">{post.content}</p>
+                  </details>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
+                    {post.publishedAt && <span className="inline-flex items-center gap-1"><CalendarDays size={11} />{dateFormatter.format(new Date(post.publishedAt))}</span>}
+                    {post.sourceLabel && <span>{post.sourceLabel}</span>}
+                    {post.sourceUrl && <a href={post.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2">Bron <ArrowUpRight size={11} /></a>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : <p className="mt-3 text-sm leading-6 text-muted-foreground">Er zijn nog geen marktberichten gepubliceerd.</p>}
+    </section>
+  );
+}
+
+function CommunityBoard() {
+  const queryClient = useQueryClient();
+  const posts = useQuery({
+    queryKey: ["community", "posts"],
+    retry: false,
+    queryFn: () => customFetch<Array<{ id: string; authorName: string; message: string; createdAt: string }>>("/api/community/posts"),
+  });
+  const formRef = useRef<HTMLFormElement>(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const createPost = useMutation({
+    mutationFn: (data: { authorName?: string; message: string }) => customFetch("/api/community/posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }),
+    onSuccess: async () => {
+      setError("");
+      setSuccess("Je bericht is geplaatst.");
+      await queryClient.invalidateQueries({ queryKey: ["community", "posts"] });
+      formRef.current?.reset();
+    },
+    onError: (caught) => {
+      setSuccess("");
+      setError(apiErrorMessage(caught, "Je bericht kon niet worden geplaatst. Probeer het later opnieuw."));
+    },
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    const form = new FormData(event.currentTarget);
+    createPost.mutate({
+      authorName: String(form.get("authorName") ?? "").trim() || undefined,
+      message: String(form.get("message") ?? "").trim(),
+    });
+  }
+
+  return (
+    <section className={`${cardClass} lg:col-span-2`} aria-labelledby="community-board-title" data-testid="section-community-board">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,.75fr)]">
+        <div>
+          <div className="flex items-center gap-2 text-[#287b6a]"><MessageCircle size={15} /><p className="mono text-[10px] uppercase tracking-[0.16em]">Community</p></div>
+          <h2 id="community-board-title" className="display mt-3 text-xl font-bold">Communitybord</h2>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Lees ervaringen en deel een bericht. Gebruik geen persoonsgegevens die je niet openbaar wilt maken.</p>
+          {posts.isLoading ? <p className="mt-4 text-sm text-muted-foreground" role="status">Berichten laden…</p>
+            : posts.isError ? <p className="mt-4 text-sm text-muted-foreground" role="alert">Het communitybord is tijdelijk niet beschikbaar.</p>
+              : posts.data?.length ? (
+                <div className="mt-4 max-h-[360px] space-y-2 overflow-y-auto pr-1">
+                  {posts.data.map((post) => (
+                    <article key={post.id} className="rounded-xl border border-border/80 bg-background p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-bold">{post.authorName}</p><time className="text-[10px] text-muted-foreground">{dateFormatter.format(new Date(post.createdAt))}</time></div>
+                      <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{post.message}</p>
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">Nog geen berichten. Deel als eerste een ervaring.</p>}
+        </div>
+        <form ref={formRef} onSubmit={submit} className="space-y-3 rounded-xl bg-secondary/50 p-4" data-testid="form-community-post">
+          <h3 className="text-sm font-bold">Deel een bericht</h3>
+          <label className="block text-xs font-semibold">Weergavenaam (optioneel)
+            <input name="authorName" maxLength={80} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm" placeholder="Bezoeker" />
+          </label>
+          <label className="block text-xs font-semibold">Bericht
+            <textarea name="message" required minLength={4} maxLength={1200} rows={4} className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2.5 text-sm" placeholder="Wat wil je delen?" data-testid="textarea-community-message" />
+          </label>
+          <p className="text-[10px] leading-4 text-muted-foreground">Maximaal drie berichten per tien minuten per verbinding.</p>
+          {error && <p className="text-xs font-semibold text-destructive" role="alert">{error}</p>}
+          {success && <p className="text-xs font-semibold text-[#287b6a]" role="status">{success}</p>}
+          <button type="submit" disabled={createPost.isPending} className="w-full rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground disabled:opacity-60" data-testid="button-community-submit">{createPost.isPending ? "Plaatsen…" : "Bericht plaatsen"}</button>
+        </form>
+      </div>
+    </section>
+  );
+}
+
+export function HomepageNewsAndCommunity() {
+  return (
+    <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      <HomepageNewsfeed />
+      <CommunityBoard />
+    </div>
+  );
 }

@@ -1,7 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link } from "wouter";
-import { ArrowDown, ArrowUpRight, Compass, FileCheck2, Search, ShieldCheck } from "lucide-react";
-import { HomepageCatchOfTheDay } from "@/components/homepage-modules";
+import { ArrowDown, ArrowUpRight, BookOpenCheck, Calculator, Compass, FileCheck2, Globe2, Search, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { HomepageCatchOfTheDay, HomepageNewsAndCommunity } from "@/components/homepage-modules";
+import { InnovationIntake } from "@/components/innovation-intake";
+import { LeadCaptureDialog } from "@/components/lead-capture-dialog";
 
 const SITE_URL = "https://realestatex.nl";
 const TITLE = "RealEstateX — gepubliceerde Catch-kandidaten";
@@ -22,10 +24,18 @@ export function useCanonical() {
 
 export function Landing() {
   useCanonical();
+  const leadButton = useRef<HTMLButtonElement>(null);
+  const lastLeadOpener = useRef<HTMLElement | null>(null);
+  const [leadOpen, setLeadOpen] = useState(false);
+  const openLead = (event: MouseEvent<HTMLElement>) => {
+    lastLeadOpener.current = event.currentTarget;
+    setLeadOpen(true);
+  };
   return <div className="min-h-[100dvh] overflow-hidden bg-[#f1f1e9] text-[#293d35]" data-testid="page-public-catch">
     <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
       <Link href="/" className="inline-flex items-center gap-3" data-testid="link-realestatex-home"><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="RealEstateX" className="h-8" /><span className="hidden border-l border-[#d4d7cd] pl-3 text-[10px] font-semibold uppercase tracking-[.14em] text-[#738077] sm:block">Objectonderzoek</span></Link>
       <nav className="flex items-center gap-2" aria-label="Hoofdnavigatie">
+        <Link href="/admin-access" className="rounded-xl border border-[#cdd5ca] bg-[#f8f8f2] px-3.5 py-2.5 text-xs font-bold text-[#3e654a] transition hover:bg-[#e8eee5]" data-testid="link-admin-pin">Beheer · PIN</Link>
         <Link href="/golden-profiel" className="rounded-xl border border-[#cdd5ca] bg-[#f8f8f2] px-3.5 py-2.5 text-xs font-bold text-[#3e654a] transition hover:bg-[#e8eee5]" data-testid="nav-link-golden-profile">Golden-profiel</Link>
         <Link href="/sign-in" className="px-3 py-2 text-xs font-bold text-[#607067] hover:text-[#293d35]" data-testid="link-login">Aanmelden</Link>
       </nav>
@@ -84,10 +94,68 @@ export function Landing() {
           <li><Link className="block rounded-xl border border-[#d9ddd1] bg-white p-3 text-sm font-semibold hover:bg-[#e8eee5]" href="/scenarios/overwaarde-benutten" data-testid="link-scenario-equity">Overwaarde verkennen</Link></li>
         </ul>
       </section>
+
+      <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Rekentools, coach en beheer" data-testid="section-homepage-quick-actions">
+        <Link href="/calculators" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-calculators"><Calculator size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">Rekentools</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Waardering, huurreturn, hypotheek en bijdrage via Tikkie na je resultaat</span></span></Link>
+        <Link href="/dashboard" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-coach"><Sparkles size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">X Innovation Coach</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Open de Coach in je werkruimte</span></span></Link>
+        <Link href="/innovation-center" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-innovation-center"><Globe2 size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">Internationaal verkennen</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Naar het Innovation Center</span></span></Link>
+        <Link href="/admin-access" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-pin"><BookOpenCheck size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">Eigenaarstoegang</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Beheer openen met de bestaande PIN</span></span></Link>
+      </section>
+
+      <section className="mt-8 grid gap-5 lg:grid-cols-[1.15fr_.85fr]" aria-label="Rapportvoorbeeld en leadformulier">
+        <article className="rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-5 sm:p-7" data-testid="section-public-report-preview">
+          <div className="flex items-start justify-between gap-4"><div><p className="mono text-[10px] uppercase tracking-[0.16em] text-[#58745f]">Rapportvoorbeeld</p><h2 className="display mt-2 text-xl font-bold">Een voorproefje van je vastgoedrapport</h2></div><Zap size={19} className="shrink-0 text-[#58745f]" /></div>
+          <div className="mt-5 rounded-xl border border-[#d9ddd1] bg-white p-4">
+            <p className="text-sm font-semibold">Je rapport toont uitkomsten op basis van jouw ingevoerde cijfers.</p>
+            <p className="mt-2 text-xs leading-5 text-[#718072]">Er staan hier geen voorbeeldobjecten of fictieve rendementen. Bereken eerst een scenario; onbekende waarden blijven onbekend.</p>
+          </div>
+          <button ref={leadButton} onClick={openLead} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#29483a] px-4 text-xs font-bold text-[#f7f4eb]" data-testid="button-open-lead">Ontvang informatie over het rapport <ArrowUpRight size={13} /></button>
+          <p className="mt-3 text-[10px] leading-5 text-[#718072]">Vrijwillige bijdrage is vrijblijvend. Een aanvraag wordt alleen met je expliciete toestemming verstuurd.</p>
+        </article>
+        <div className="rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-5 sm:p-7" data-testid="section-energyx-link">
+          <p className="mono text-[10px] uppercase tracking-[0.16em] text-[#58745f]">X Innovation Suite</p>
+          <h2 className="display mt-2 text-xl font-bold">EnergyX</h2>
+          <p className="mt-2 text-sm leading-6 text-[#69786e]">Verken energiegegevens en verduurzamingsscenario’s. Controleer uitkomsten aan de hand van actuele bronnen.</p>
+          <a href="https://energyxsuite.nl/?ref=realestatex" target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#cdd5ca] bg-white px-4 text-xs font-bold text-[#3e654a]" data-testid="link-energyx">Bekijk EnergyX <ArrowUpRight size={13} /></a>
+        </div>
+      </section>
+
+      <section className="mt-5 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-5 sm:p-7" aria-labelledby="international-opportunities-title" data-testid="section-international-opportunities">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div><p className="mono text-[10px] uppercase tracking-[0.16em] text-[#58745f]">Internationale verkenning · geen aanbodfeed</p><h2 id="international-opportunities-title" className="display mt-2 text-2xl font-bold tracking-[-0.04em]">Verken regio’s, niet fictieve objecten</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-[#69786e]">Deze regioverwijzingen zijn geen actuele aanbiedingen, objecten of rendementsscores. De scanner toont alleen door de eigenaar ingevoerde en gepubliceerde gegevens met bronvermelding.</p></div>
+          <Globe2 size={20} className="text-[#58745f]" />
+        </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
+          {[
+            { country: "Spain", area: "Regioverkenning · geen object" },
+            { country: "Portugal", area: "Ring 3 · geen object zonder invoer" },
+            { country: "Panama", area: "Ring 3 · geen object zonder invoer" },
+          ].map((item) => <article key={item.country} className="rounded-xl border border-[#d7e2d8] bg-white/70 p-4" data-testid={`card-international-${item.country.toLowerCase()}`}>
+            <p className="text-sm font-bold">{item.country}</p><p className="mt-1 text-[10px] text-[#718072]">{item.area}</p><p className="mt-2 text-[10px] leading-4 text-[#718072]">Geen live aanbod of score weergegeven.</p>
+          </article>)}
+        </div>
+        <Link href="/innovation-center" className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#cdd5ca] bg-white px-4 text-xs font-bold text-[#3e654a]" data-testid="link-community-innovation-center">Open Innovation Center <ArrowUpRight size={13} /></Link>
+      </section>
+
+      <HomepageNewsAndCommunity />
+      <div className="mt-5" data-testid="section-innovation-intake"><InnovationIntake compact /></div>
+
       <footer className="mt-10 flex flex-col gap-2 border-t border-[#d9ddd1] pt-5 text-[10px] leading-5 text-[#7a877c] sm:flex-row sm:items-center sm:justify-between">
         <span>RealEstateX.nl · Vastgoedinformatie kan onvolledig zijn en vraagt om eigen controle.</span>
-        <Link href="/golden-profiel" className="font-semibold text-[#55715a] underline underline-offset-4" data-testid="link-footer-golden">Profiel lokaal beheren</Link>
+        <div className="flex flex-wrap gap-4">
+          <Link href="/calculators" className="font-semibold text-[#55715a] underline underline-offset-4" data-testid="link-footer-calculators">Rekentools & Tikkie-bijdrage</Link>
+          <Link href="/admin-access" className="font-semibold text-[#55715a] underline underline-offset-4" data-testid="link-footer-pin">Beheer · PIN</Link>
+          <Link href="/golden-profiel" className="font-semibold text-[#55715a] underline underline-offset-4" data-testid="link-footer-golden">Profiel lokaal beheren</Link>
+        </div>
       </footer>
     </main>
+    {leadOpen && <LeadCaptureDialog
+      source="public_report_unlock"
+      title="Ontvang informatie over het vastgoedrapport"
+      intro="Laat je e-mailadres achter als je informatie wilt ontvangen. We versturen je aanvraag alleen na expliciete toestemming."
+      defaultInterest="Vastgoedrapport"
+      returnFocusTarget={lastLeadOpener.current ?? leadButton.current}
+      onClose={() => setLeadOpen(false)}
+    />}
   </div>;
 }
