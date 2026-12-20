@@ -5,11 +5,13 @@ import {
   canContactOrOffer,
   createEmptyCatchListFilters,
   createEmptyGoldenMatchFilters,
+  filterHomepageCatches,
   filterCatchRecords,
   filterGoldenMatches,
   filterGoldenCatches,
   GOLDEN_OFFER_GUARDRAIL,
   GOLDEN_PROFILE_STORAGE_KEY,
+  hasCompleteCatchSource,
   mapRagDisplayState,
   parseGoldenProfile,
   getTransformSplitSignal,
@@ -157,6 +159,14 @@ test("RAG display mapping only calls citations found when the API returns citati
   assert.equal(mapRagDisplayState({ result: { citations: [], missingSources: true } }), "empty");
 });
 
+test("Catch source citations require both an entered source name and URL", () => {
+  assert.equal(hasCompleteCatchSource("Bron", "https://example.invalid/object"), true);
+  assert.equal(hasCompleteCatchSource("Bron", null), false);
+  assert.equal(hasCompleteCatchSource(null, "https://example.invalid/object"), false);
+  assert.equal(hasCompleteCatchSource("  ", "https://example.invalid/object"), false);
+  assert.equal(hasCompleteCatchSource("Bron", "  "), false);
+});
+
 test("shared homepage/admin catch filters apply location, budget, property type, and transform signal", () => {
   const records = [
     { id: "known-match", title: "Canal house", summary: "Transformatie en splitsing mogelijk", location: "Gorinchem", askingPrice: 550000, propertyType: "Woonhuis", floorAreaSqm: 280, energyLabel: "D", isActive: true },
@@ -177,6 +187,30 @@ test("shared homepage/admin catch filters apply location, budget, property type,
   assert.deepEqual(filterCatchRecords(records, { ...filters, transformSignal: "no_signal" }).map((item) => item.id), ["known-no-signal"]);
   assert.deepEqual(filterCatchRecords(records, { ...filters, transformSignal: "unknown" }).map((item) => item.id), ["unknown-facts", "known-other"]);
   assert.equal(getTransformSplitSignal(records[2]), "no_signal");
+});
+
+test("homepage ring filters cover owner entries and each Ring 1, 2, and Ring 3 region", () => {
+  const records = [
+    { id: "owner", title: "Eigen object", location: "Gorinchem", searchRing: "ring1", ownerEntered: true },
+    { id: "ring2", title: "Gooi object", location: "Het Gooi", searchRing: "ring2", ownerEntered: false },
+    { id: "vlaanderen", title: "Vlaams object", location: "Antwerpen", searchRing: "ring3", ring3Region: "vlaanderen" },
+    { id: "portugal", title: "Portugees object", location: "Porto", searchRing: "ring3", ring3Region: "portugal" },
+    { id: "panama", title: "Panamees object", location: "Panama-Stad", searchRing: "ring3", ring3Region: "panama" },
+    { id: "unknown-ring", title: "Niet ingedeeld object", location: "Onbekend", searchRing: null, ring3Region: null },
+  ];
+
+  assert.deepEqual(filterHomepageCatches(records, { ownerEnteredOnly: true }).map(({ id }) => id), ["owner"]);
+  assert.deepEqual(filterHomepageCatches(records, { ring: "ring1" }).map(({ id }) => id), ["owner"]);
+  assert.deepEqual(filterHomepageCatches(records, { ring: "ring2" }).map(({ id }) => id), ["ring2"]);
+  assert.deepEqual(filterHomepageCatches(records, { ring: "ring3" }).map(({ id }) => id), ["vlaanderen", "portugal", "panama"]);
+  for (const region of ["vlaanderen", "portugal", "panama"]) {
+    assert.deepEqual(
+      filterHomepageCatches(records, { ring: "ring3", region }).map(({ id }) => id),
+      [region],
+    );
+  }
+  assert.deepEqual(filterHomepageCatches(records, { ring: "ring3", region: "all", search: "Portugees" }).map(({ id }) => id), ["portugal"]);
+  assert.deepEqual(filterHomepageCatches([], { ring: "ring1" }), []);
 });
 
 test("Golden score and profile-criteria filters require known matches unless review is explicitly included", () => {

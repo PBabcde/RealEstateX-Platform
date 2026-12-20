@@ -95,6 +95,30 @@ try {
   await waitFor(() => !byId("dialog-model-coach"), "Het modelcoachvenster sluit niet.");
   assert(byId("stat-nieuwe-relaties").textContent.includes("1"), "Nieuw-leadtotalen kloppen niet.");
   assert(byId("stat-conversie").textContent.includes("50%"), "De conversie uit bestaande leadstatussen wordt niet getoond.");
+  window.__salesAnalyticsOverride = {
+    last24h: { pageViews: 0, sessions: 0 },
+    activeSessions: null,
+    eventCounts: [],
+    contributionClicks: 0,
+    topPages: [],
+    tools: [],
+    recent: [],
+    sourceStatus: {
+      last24h: "available",
+      activeSessions: "unavailable",
+      eventCounts: "available",
+      contributionClicks: "available",
+      topPages: "available",
+      tools: "available",
+      recent: "available",
+    },
+  };
+  await client.invalidateQueries({ queryKey: ["sales", "analytics"] });
+  activateTab(byId("tab-traffic"));
+  await waitFor(() => byId("stat-Actieve sessies (5 min)")?.textContent.includes("Niet gemeten"), "Een uitgevallen Sales-bron werd niet als Niet gemeten weergegeven.");
+  assert.equal(byId("stat-Bezoeken (24 uur)").textContent.trim(), "0", "een geslaagde lege bron moet 0 tonen");
+  assert.equal(byId("stat-Bijdrageklikken (24 uur)").textContent.trim(), "0", "een geslaagde lege bron moet 0 behouden");
+  assert(document.body.textContent.includes("Nog geen bezoeken gemeten."), "Een geslaagde lege paginaweergavebron werd niet als leeg getoond.");
   activateTab(byId("tab-pipeline"));
   await waitFor(() => byId("lead-card-00000000-0000-0000-0000-000000000101"), `De bestaande leadpijplijn ontbreekt. Actieve tab: ${byId("tab-pipeline").getAttribute("data-state")}; inhoud: ${document.body.innerText.slice(-1500)}`);
   let leadCard = byId("lead-card-00000000-0000-0000-0000-000000000101");

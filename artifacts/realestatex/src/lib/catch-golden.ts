@@ -58,6 +58,50 @@ export interface RankedGoldenCatch<T extends GoldenCatchRecord = GoldenCatchReco
 export type GoldenCatchFilter = "all" | "matches" | "review";
 export type RagDisplayState = "idle" | "loading" | "found" | "empty" | "error";
 export type TransformSplitSignalFilter = "all" | "signal" | "no_signal" | "unknown";
+export type HomepageCatchRingFilter = "all" | "ring1" | "ring2" | "ring3";
+export type HomepageCatchRegionFilter = "all" | "vlaanderen" | "portugal" | "panama";
+
+export function hasCompleteCatchSource(
+  sourceLabel: string | null | undefined,
+  sourceUrl: string | null | undefined,
+): boolean {
+  return Boolean(sourceLabel?.trim() && sourceUrl?.trim());
+}
+
+export function filterHomepageCatches<T extends {
+  title?: string | null;
+  summary?: string | null;
+  location?: string | null;
+  propertyType?: string | null;
+  sourceLabel?: string | null;
+  searchRing?: string | null;
+  ring3Region?: string | null;
+  ownerEntered?: boolean | null;
+}>(
+  items: T[],
+  filters: {
+    search?: string;
+    ring?: HomepageCatchRingFilter;
+    region?: HomepageCatchRegionFilter;
+    ownerEnteredOnly?: boolean;
+  },
+): T[] {
+  const needle = (filters.search ?? "").trim().toLocaleLowerCase("nl-NL");
+  return items.filter((item) => {
+    const text = [item.title, item.summary, item.location, item.propertyType, item.sourceLabel]
+      .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
+    if (needle && !text.includes(needle)) return false;
+    if (filters.ring && filters.ring !== "all" && item.searchRing !== filters.ring) return false;
+    if (
+      filters.ring === "ring3" &&
+      filters.region &&
+      filters.region !== "all" &&
+      item.ring3Region !== filters.region
+    ) return false;
+    if (filters.ownerEnteredOnly && !item.ownerEntered) return false;
+    return true;
+  });
+}
 export type GoldenCriterionFilter = "all" | "match" | "mismatch" | "unknown" | "not_configured";
 
 export interface CatchListFilters {

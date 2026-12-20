@@ -8,6 +8,10 @@ import { ArrowDownRight, ArrowUpRight, Search, ShieldCheck } from "lucide-react"
 import { Link } from "wouter";
 import {
   createDefaultGoldenProfile,
+  filterHomepageCatches,
+  hasCompleteCatchSource,
+  type HomepageCatchRegionFilter,
+  type HomepageCatchRingFilter,
   rankGoldenCatches,
   scoreGoldenMatch,
   type GoldenCatchFilter,
@@ -17,30 +21,23 @@ const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR"
 const dateFormatter = new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" });
 const filterClass = "mt-1.5 w-full rounded-xl border border-[#d7d8ce] bg-[#fffefa] px-3.5 py-3 text-sm text-[#273c36] outline-none transition focus:border-[#537963] focus:ring-2 focus:ring-[#537963]/15";
 
-type Ring = "all" | "ring1" | "ring2" | "ring3";
-type Region = "all" | "vlaanderen" | "portugal" | "panama";
-
 export function HomepageCatchOfTheDay() {
   const query = useListHomepageCatches({
     query: { retry: false, queryKey: getListHomepageCatchesQueryKey() },
   });
   const [search, setSearch] = useState("");
-  const [ring, setRing] = useState<Ring>("all");
-  const [region, setRegion] = useState<Region>("all");
+  const [ring, setRing] = useState<HomepageCatchRingFilter>("all");
+  const [region, setRegion] = useState<HomepageCatchRegionFilter>("all");
   const [ownerEnteredOnly, setOwnerEnteredOnly] = useState(false);
   const [matchFilter, setMatchFilter] = useState<GoldenCatchFilter>("all");
 
   const published = useMemo(() => (query.data ?? []).filter((item) => item.isActive), [query.data]);
   const results = useMemo(() => {
-    const needle = search.trim().toLocaleLowerCase("nl-NL");
-    const filtered = published.filter((item) => {
-      const text = [item.title, item.summary, item.location, item.propertyType, item.sourceLabel]
-        .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
-      if (needle && !text.includes(needle)) return false;
-      if (ring !== "all" && item.searchRing !== ring) return false;
-      if (ring === "ring3" && region !== "all" && item.ring3Region !== region) return false;
-      if (ownerEnteredOnly && !item.ownerEntered) return false;
-      return true;
+    const filtered = filterHomepageCatches(published, {
+      search,
+      ring,
+      region,
+      ownerEnteredOnly,
     });
     return rankGoldenCatches(filtered, createDefaultGoldenProfile())
       .filter(({ match }) => matchFilter === "all" ||
@@ -68,12 +65,12 @@ export function HomepageCatchOfTheDay() {
             <span className="relative block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#809087]" /><input value={search} onChange={(event) => setSearch(event.target.value)} className={`${filterClass} pl-9`} placeholder="Titel, plaats, omschrijving…" data-testid="public-catch-filter-text" /></span>
           </label>
           <label className="text-[11px] font-bold text-[#65756a]">Zoekring
-            <select value={ring} onChange={(event) => { setRing(event.target.value as Ring); if (event.target.value !== "ring3") setRegion("all"); }} className={filterClass} data-testid="public-catch-filter-ring">
+            <select value={ring} onChange={(event) => { setRing(event.target.value as HomepageCatchRingFilter); if (event.target.value !== "ring3") setRegion("all"); }} className={filterClass} data-testid="public-catch-filter-ring">
               <option value="all">Alle zoekringen</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option>
             </select>
           </label>
           <label className="text-[11px] font-bold text-[#65756a]">Regio Ring 3
-            <select value={region} onChange={(event) => setRegion(event.target.value as Region)} disabled={ring !== "ring3"} className={`${filterClass} disabled:opacity-50`} data-testid="public-catch-filter-region">
+            <select value={region} onChange={(event) => setRegion(event.target.value as HomepageCatchRegionFilter)} disabled={ring !== "ring3"} className={`${filterClass} disabled:opacity-50`} data-testid="public-catch-filter-region">
               <option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option>
             </select>
           </label>
@@ -125,7 +122,7 @@ function PublicCatchCard({ item, match }: { item: HomepageCatch; match: ReturnTy
     ["Renovatiekosten", item.renovationCost == null ? "Onbekend" : euro.format(item.renovationCost)],
     ["Beschikbaarheid", item.availabilityTiming ?? "Onbekend"],
   ];
-  const hasCitation = Boolean(item.sourceLabel?.trim() && item.sourceUrl?.trim());
+  const hasCitation = hasCompleteCatchSource(item.sourceLabel, item.sourceUrl);
   return <article className="overflow-hidden rounded-2xl border border-[#e0ddcf] bg-[#fffefa] shadow-[0_7px_22px_rgba(43,58,47,.045)]" data-testid={`card-public-catch-${item.id}`}>
     <div className="border-b border-[#eeece2] px-5 py-5 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">

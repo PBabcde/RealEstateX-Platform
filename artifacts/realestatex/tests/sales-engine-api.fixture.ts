@@ -126,6 +126,15 @@ const analytics = {
   topPages: [{ page: "/market", views: 5 }],
   tools: [{ tool: "Dealing Room", views: 3 }],
   recent: [{ page: "/market", eventType: "page_view", referrer: "example.org", timestamp: "2026-11-27T08:00:00.000Z" }],
+  sourceStatus: {
+    last24h: "available",
+    activeSessions: "available",
+    eventCounts: "available",
+    contributionClicks: "available",
+    topPages: "available",
+    tools: "available",
+    recent: "available",
+  },
 };
 
 const intent: VisitorIntentSummary = {
@@ -144,7 +153,9 @@ const intent: VisitorIntentSummary = {
 export async function customFetch<T = unknown>(url: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   if (method === "GET" && url === "/api/sales/leads") return structuredClone(leads) as T;
-  if (method === "GET" && url === "/api/sales/analytics") return analytics as T;
+  if (method === "GET" && url === "/api/sales/analytics") {
+    return structuredClone(window.__salesAnalyticsOverride ?? analytics) as T;
+  }
   if (method === "GET" && url.startsWith("/api/visitor-intent/summary")) return intent as T;
   if (method === "GET" && url === "/api/crm/contacts") return structuredClone(contacts) as T;
   if (method === "GET" && url === "/api/sales/assistant") return [] as T;
