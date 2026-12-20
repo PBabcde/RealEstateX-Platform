@@ -24,6 +24,10 @@ const STARTUP_TABLE_STATEMENTS = [
   )`,
   `ALTER TABLE "module_data"
    ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001'`,
+  `ALTER TABLE "module_data"
+   ADD COLUMN IF NOT EXISTS "source_file" text`,
+  `ALTER TABLE "module_data"
+   ADD COLUMN IF NOT EXISTS "updated_at" timestamptz NOT NULL DEFAULT now()`,
   `UPDATE "module_data"
    SET "tenant_id" = '00000000-0000-0000-0000-000000000001'
    WHERE "tenant_id" IS NULL`,

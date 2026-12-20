@@ -54,11 +54,25 @@ export type RagStorageFailureCategory =
   | "tenant_mismatch"
   | "index_invalid";
 
+export type RagRetrievalMetrics = {
+  indexLoaded: boolean;
+  documentCount: number | null;
+  activeDocumentCount: number | null;
+  candidatePassageCount: number | null;
+  retrievedDocumentCount: number;
+};
+
+export type RagRetrievalResult = {
+  passages: RagPassage[];
+  metrics: RagRetrievalMetrics;
+};
+
 export class RagStorageError extends Error {
   constructor(
     readonly stage: RagStorageFailureStage,
     readonly category: RagStorageFailureCategory,
     cause?: unknown,
+    readonly retrievalMetrics?: RagRetrievalMetrics,
   ) {
     super("RAG document storage operation failed", { cause });
     this.name = "RagStorageError";
@@ -327,21 +341,36 @@ export async function purgeExpiredDocuments(
   return expired.length;
 }
 
-export async function retrieveDocuments(
+export async function retrieveDocumentsWithMetrics(
   ownerId: string,
   query: string,
   tenantId: string,
   topK = 5,
-): Promise<RagPassage[]> {
-  if (!query.trim()) return [];
+): Promise<RagRetrievalResult> {
+  if (!query.trim()) {
+    return {
+      passages: [],
+      metrics: {
+        indexLoaded: false,
+        documentCount: null,
+        activeDocumentCount: null,
+        candidatePassageCount: null,
+        retrievedDocumentCount: 0,
+      },
+    };
+  }
   const boundedTopK = Math.max(1, Math.min(Math.floor(topK), 20));
   const queryTokens = new Set(tokens(query));
   const queryEmbedding = embedding(query);
   const index = await loadIndex(ownerId, tenantId);
+  const documents = Object.values(index.documents);
+  const now = Date.now();
+  const activeDocuments = documents.filter(
+    (document) => Date.parse(document.expiresAt) > now,
+  );
   const ranked: Array<{ score: number; passage: RagPassage }> = [];
   try {
-    for (const document of Object.values(index.documents)) {
-      if (Date.parse(document.expiresAt) <= Date.now()) continue;
+    for (const document of activeDocuments) {
       for (const chunk of document.chunks) {
         const chunkTokens = new Set(tokens(chunk.text));
         const overlap = queryTokens.size
@@ -367,13 +396,43 @@ export async function retrieveDocuments(
       }
     }
   } catch (cause) {
-    throw new RagStorageError("index_search", "index_invalid", cause);
+    throw new RagStorageError("index_search", "index_invalid", cause, {
+      indexLoaded: true,
+      documentCount: documents.length,
+      activeDocumentCount: activeDocuments.length,
+      candidatePassageCount: ranked.length,
+      retrievedDocumentCount: 0,
+    });
   }
   ranked.sort((left, right) => right.score - left.score);
-  return ranked.slice(0, boundedTopK).map(({ passage }, index) => ({
-    ...passage,
-    citationId: `S${index + 1}`,
-  }));
+  const passages: RagPassage[] = [];
+  const seenDocuments = new Set<string>();
+  for (const { passage } of ranked) {
+    if (seenDocuments.has(passage.documentId)) continue;
+    seenDocuments.add(passage.documentId);
+    passages.push({ ...passage, citationId: `S${passages.length + 1}` });
+    if (passages.length >= boundedTopK) break;
+  }
+  return {
+    passages,
+    metrics: {
+      indexLoaded: true,
+      documentCount: documents.length,
+      activeDocumentCount: activeDocuments.length,
+      candidatePassageCount: ranked.length,
+      retrievedDocumentCount: passages.length,
+    },
+  };
+}
+
+export async function retrieveDocuments(
+  ownerId: string,
+  query: string,
+  tenantId: string,
+  topK = 5,
+): Promise<RagPassage[]> {
+  const result = await retrieveDocumentsWithMetrics(ownerId, query, tenantId, topK);
+  return result.passages;
 }
 
 export function citationsFor(passages: RagPassage[]): RagCitation[] {
