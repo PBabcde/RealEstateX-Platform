@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   addCoachContextUnavailableNotice,
   buildCoachMessages,
+  coachCitationLogFields,
   coachContextLogFields,
   generateWithOptionalCoachContext,
   generateCoachReply,
@@ -54,6 +55,13 @@ test("retrieval diagnostics identify found sources without exposing document con
     category: "sources_found",
     storage_backend: "postgres",
     storage_locator: "module_data",
+    tenant_present: false,
+    owner_present: false,
+    database_url_configured: true,
+    index_loaded: true,
+    document_count: null,
+    active_document_count: null,
+    candidate_passage_count: null,
     source_count: 1,
     duration_ms: context.durationMs,
   });
@@ -69,6 +77,13 @@ test("retrieval diagnostics distinguish a successful empty index from a failure"
     category: "no_relevant_sources",
     storage_backend: "json",
     storage_locator: "tenant_aware_json_fallback",
+    tenant_present: false,
+    owner_present: false,
+    database_url_configured: false,
+    index_loaded: true,
+    document_count: null,
+    active_document_count: null,
+    candidate_passage_count: null,
     source_count: 0,
     duration_ms: context.durationMs,
   });
@@ -93,6 +108,13 @@ test("retrieval diagnostics keep only allowlisted failure details", async () => 
     category: "storage_read_failed",
     storage_backend: "postgres",
     storage_locator: "module_data",
+    tenant_present: false,
+    owner_present: false,
+    database_url_configured: true,
+    index_loaded: false,
+    document_count: null,
+    active_document_count: null,
+    candidate_passage_count: null,
     source_count: 0,
     duration_ms: context.durationMs,
     error_name: "RagStorageError",
@@ -120,10 +142,85 @@ test("retrieval diagnostics omit unknown error names and codes", async () => {
     category: "retrieval_failed",
     storage_backend: "postgres",
     storage_locator: "module_data",
+    tenant_present: false,
+    owner_present: false,
+    database_url_configured: true,
+    index_loaded: false,
+    document_count: null,
+    active_document_count: null,
+    candidate_passage_count: null,
     source_count: 0,
     duration_ms: context.durationMs,
   });
   assert.doesNotMatch(JSON.stringify(fields), /PrivateErrorType|private diagnostic|private-code/iu);
+});
+
+test("retrieval diagnostics distinguish an empty index from no matching documents", async () => {
+  const context = await retrieveCoachContext(async () => ({
+    passages: [],
+    metrics: {
+      indexLoaded: true,
+      documentCount: 0,
+      activeDocumentCount: 0,
+      candidatePassageCount: 0,
+      retrievedDocumentCount: 0,
+    },
+  }));
+  const fields = coachContextLogFields(context, "postgres", {
+    tenantPresent: true,
+    ownerPresent: true,
+    databaseUrlConfigured: true,
+  });
+
+  assert.equal(fields.category, "empty_index");
+  assert.equal(fields.index_loaded, true);
+  assert.equal(fields.document_count, 0);
+  assert.equal(fields.active_document_count, 0);
+  assert.equal(fields.source_count, 0);
+  assert.equal(fields.tenant_present, true);
+  assert.equal(fields.owner_present, true);
+  assert.equal(fields.database_url_configured, true);
+});
+
+test("retrieval diagnostics report indexed but filtered-out sources separately", async () => {
+  const context = await retrieveCoachContext(async () => ({
+    passages: [],
+    metrics: {
+      indexLoaded: true,
+      documentCount: 3,
+      activeDocumentCount: 2,
+      candidatePassageCount: 0,
+      retrievedDocumentCount: 0,
+    },
+  }));
+  const fields = coachContextLogFields(context, "postgres");
+
+  assert.equal(fields.category, "no_relevant_sources");
+  assert.equal(fields.index_loaded, true);
+  assert.equal(fields.document_count, 3);
+  assert.equal(fields.active_document_count, 2);
+  assert.equal(fields.candidate_passage_count, 0);
+});
+
+test("citation diagnostics report counts only and separate empty/error states", async () => {
+  const empty = await retrieveCoachContext(async () => []);
+  const fields = coachCitationLogFields(empty, 0, {
+    tenantPresent: true,
+    ownerPresent: true,
+    databaseUrlConfigured: true,
+  });
+
+  assert.deepEqual(fields, {
+    stage: "citation_mapping",
+    category: "no_sources_to_map",
+    tenant_present: true,
+    owner_present: true,
+    database_url_configured: true,
+    source_count: 0,
+    citation_count: 0,
+    duration_ms: empty.durationMs,
+  });
+  assert.doesNotMatch(JSON.stringify(fields), /vraag|document|secret/iu);
 });
 
 test("coach prompt states when document retrieval was unavailable", () => {
@@ -241,6 +338,28 @@ test("coach removes invented citation markers when no passages were retrieved", 
       }), { status: 200, headers: { "Content-Type": "application/json" } }),
     },
     "empty",
+  );
+
+  assert.equal(reply.answer, "Controleer de lokale regels.");
+  assert.deepEqual(reply.sources, []);
+});
+
+test("coach does not cite sources when retrieval failed", async () => {
+  const settings = readCoachSettings({
+    NODE_ENV: "test",
+    COACH_API_KEY: randomUUID(),
+    COACH_API_BASE_URL: "https://provider.example/v1",
+  });
+  const reply = await generateCoachReply(
+    "Wat controleer ik?",
+    [],
+    settings,
+    {
+      fetch: async () => new Response(JSON.stringify({
+        choices: [{ message: { content: "Controleer de lokale regels [S1]." } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    },
+    "unavailable",
   );
 
   assert.equal(reply.answer, "Controleer de lokale regels.");

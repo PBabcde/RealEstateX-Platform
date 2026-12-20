@@ -10,6 +10,197 @@ const STARTUP_TABLE_STATEMENTS = [
   `INSERT INTO "tenants" ("id", "name", "is_personal")
    VALUES ('00000000-0000-0000-0000-000000000001', 'RealEstateX', true)
    ON CONFLICT ("id") DO NOTHING`,
+  `CREATE TABLE IF NOT EXISTS "trust_metadata" (
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001',
+    "entity_type" text NOT NULL,
+    "entity_id" text NOT NULL,
+    "source_class" text NOT NULL,
+    "source_boundary" text NOT NULL,
+    "source_reference" text,
+    "metadata" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "content_hash" text,
+    "created_at" timestamptz NOT NULL DEFAULT now(),
+    "updated_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "trust_metadata_tenant_id_entity_type_entity_id_pk"
+      PRIMARY KEY ("tenant_id", "entity_type", "entity_id"),
+    CONSTRAINT "trust_metadata_source_class_check"
+      CHECK ("source_class" IN ('CANONICAL', 'SHADOW', 'PAPER', 'LIVE')),
+    CONSTRAINT "trust_metadata_tenant_id_tenants_id_fk"
+      FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id")
+  )`,
+  `ALTER TABLE "trust_metadata"
+   ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001'`,
+  `ALTER TABLE "trust_metadata"
+   ADD COLUMN IF NOT EXISTS "source_reference" text`,
+  `ALTER TABLE "trust_metadata"
+   ADD COLUMN IF NOT EXISTS "metadata" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  `ALTER TABLE "trust_metadata"
+   ADD COLUMN IF NOT EXISTS "content_hash" text`,
+  `ALTER TABLE "trust_metadata"
+   ADD COLUMN IF NOT EXISTS "created_at" timestamptz NOT NULL DEFAULT now()`,
+  `ALTER TABLE "trust_metadata"
+   ADD COLUMN IF NOT EXISTS "updated_at" timestamptz NOT NULL DEFAULT now()`,
+  `UPDATE "trust_metadata"
+   SET "tenant_id" = '00000000-0000-0000-0000-000000000001'
+   WHERE "tenant_id" IS NULL`,
+  `ALTER TABLE "trust_metadata"
+   ALTER COLUMN "tenant_id" SET NOT NULL,
+   ALTER COLUMN "metadata" SET NOT NULL,
+   ALTER COLUMN "created_at" SET NOT NULL,
+   ALTER COLUMN "updated_at" SET NOT NULL`,
+  `DO $$
+   DECLARE
+     old_primary_key_oid oid;
+     target_primary_key_exists boolean;
+   BEGIN
+     SELECT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'trust_metadata'::regclass
+         AND contype = 'p'
+         AND pg_get_constraintdef(oid) =
+           'PRIMARY KEY (tenant_id, entity_type, entity_id)'
+     ) INTO target_primary_key_exists;
+     IF NOT target_primary_key_exists THEN
+       SELECT oid INTO old_primary_key_oid
+       FROM pg_constraint
+       WHERE conrelid = 'trust_metadata'::regclass
+         AND contype = 'p'
+         AND conname = 'trust_metadata_entity_type_entity_id_pk'
+         AND pg_get_constraintdef(oid) =
+           'PRIMARY KEY (entity_type, entity_id)';
+       IF old_primary_key_oid IS NOT NULL THEN
+         ALTER TABLE "trust_metadata"
+           DROP CONSTRAINT "trust_metadata_entity_type_entity_id_pk";
+       ELSIF EXISTS (
+         SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'trust_metadata'::regclass
+           AND contype = 'p'
+       ) THEN
+         RAISE EXCEPTION 'trust_metadata has an unsupported primary key definition';
+       END IF;
+       ALTER TABLE "trust_metadata"
+         ADD CONSTRAINT "trust_metadata_tenant_id_entity_type_entity_id_pk"
+         PRIMARY KEY ("tenant_id", "entity_type", "entity_id");
+     END IF;
+   END
+   $$`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'trust_metadata'::regclass
+         AND conname = 'trust_metadata_source_class_check'
+     ) THEN
+       ALTER TABLE "trust_metadata"
+         ADD CONSTRAINT "trust_metadata_source_class_check"
+         CHECK ("source_class" IN ('CANONICAL', 'SHADOW', 'PAPER', 'LIVE'));
+     END IF;
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'trust_metadata'::regclass
+         AND conname = 'trust_metadata_tenant_id_tenants_id_fk'
+     ) THEN
+       ALTER TABLE "trust_metadata"
+         ADD CONSTRAINT "trust_metadata_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id");
+     END IF;
+   END
+   $$`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM pg_index
+       WHERE indexrelid = to_regclass('trust_metadata_boundary_idx')
+         AND indrelid = 'trust_metadata'::regclass
+         AND position('(tenant_id, source_boundary)' IN pg_get_indexdef(indexrelid)) = 0
+     ) THEN
+       DROP INDEX "trust_metadata_boundary_idx";
+     END IF;
+   END
+   $$`,
+  `CREATE INDEX IF NOT EXISTS "trust_metadata_boundary_idx"
+   ON "trust_metadata" ("tenant_id", "source_boundary")`,
+  `CREATE TABLE IF NOT EXISTS "module_data" (
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001',
+    "module_name" text NOT NULL,
+    "data_key" text NOT NULL,
+    "data" jsonb NOT NULL,
+    "source_file" text,
+    "updated_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "module_data_tenant_id_module_name_data_key_pk"
+      PRIMARY KEY ("tenant_id", "module_name", "data_key"),
+    CONSTRAINT "module_data_tenant_id_tenants_id_fk"
+      FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id")
+  )`,
+  `ALTER TABLE "module_data"
+   ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001'`,
+  `ALTER TABLE "module_data"
+   ADD COLUMN IF NOT EXISTS "source_file" text`,
+  `ALTER TABLE "module_data"
+   ADD COLUMN IF NOT EXISTS "updated_at" timestamptz NOT NULL DEFAULT now()`,
+  `UPDATE "module_data"
+   SET "tenant_id" = '00000000-0000-0000-0000-000000000001'
+   WHERE "tenant_id" IS NULL`,
+  `ALTER TABLE "module_data"
+   ALTER COLUMN "tenant_id" SET NOT NULL`,
+  `UPDATE "module_data"
+   SET "data" = jsonb_set("data", '{tenantId}', to_jsonb("tenant_id"::text), true)
+   WHERE "module_name" = 'RealEstateX'
+     AND "data_key" LIKE 'ragDocuments-%'
+     AND jsonb_typeof("data") = 'object'
+     AND NOT ("data" ? 'tenantId')`,
+  `DO $$
+   DECLARE
+     old_primary_key_oid oid;
+     target_primary_key_exists boolean;
+   BEGIN
+     SELECT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'module_data'::regclass
+         AND contype = 'p'
+         AND pg_get_constraintdef(oid) =
+           'PRIMARY KEY (tenant_id, module_name, data_key)'
+     ) INTO target_primary_key_exists;
+     IF NOT target_primary_key_exists THEN
+       SELECT oid INTO old_primary_key_oid
+       FROM pg_constraint
+       WHERE conrelid = 'module_data'::regclass
+         AND contype = 'p'
+         AND conname = 'module_data_module_name_data_key_pk'
+         AND pg_get_constraintdef(oid) =
+           'PRIMARY KEY (module_name, data_key)';
+       IF old_primary_key_oid IS NOT NULL THEN
+         ALTER TABLE "module_data"
+           DROP CONSTRAINT "module_data_module_name_data_key_pk";
+       ELSIF EXISTS (
+         SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'module_data'::regclass
+           AND contype = 'p'
+       ) THEN
+         RAISE EXCEPTION 'module_data has an unsupported primary key definition';
+       END IF;
+       ALTER TABLE "module_data"
+         ADD CONSTRAINT "module_data_tenant_id_module_name_data_key_pk"
+         PRIMARY KEY ("tenant_id", "module_name", "data_key");
+     END IF;
+   END
+   $$`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'module_data'::regclass
+         AND contype = 'f'
+         AND conname = 'module_data_tenant_id_tenants_id_fk'
+     ) THEN
+       ALTER TABLE "module_data"
+         ADD CONSTRAINT "module_data_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id");
+     END IF;
+   END
+   $$`,
+  `CREATE INDEX IF NOT EXISTS "module_data_tenant_updated_idx"
+   ON "module_data" ("tenant_id", "updated_at")`,
   `CREATE TABLE IF NOT EXISTS "leads" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
