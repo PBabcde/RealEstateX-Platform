@@ -44,6 +44,48 @@ test("startup creates the application tables using repeatable DDL in one transac
       `missing idempotent table creation for ${table}`,
     );
   }
+  const catchColumnStatements = pool.queries.filter((query) =>
+    query.includes('ALTER TABLE "homepage_catch_of_the_day"') &&
+    query.includes('ADD COLUMN IF NOT EXISTS "offering_type"'),
+  );
+  assert.equal(catchColumnStatements.length, 2);
+  for (const column of [
+    "offering_type",
+    "floor_area_sqm",
+    "unit_count",
+    "owner_use_area_sqm",
+    "monthly_rent",
+    "wws_points",
+    "permit_status",
+    "renovation_cost",
+    "monument_status",
+    "vacancy_status",
+    "availability_timing",
+    "source_label",
+    "published_at",
+  ]) {
+    assert.ok(
+      catchColumnStatements.every((statement) =>
+        statement.includes(`ADD COLUMN IF NOT EXISTS "${column}"`),
+      ),
+      `missing repeatable Catch column ${column}`,
+    );
+  }
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes("SET \"published_at\" = \"updated_at\""),
+    ),
+  );
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes("homepage_catch_offering_type_check"),
+    ),
+  );
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes("homepage_catch_timing_check"),
+    ),
+  );
   assert.equal(pool.queries.filter((query) => query === "BEGIN").length, 2);
   assert.equal(pool.queries.filter((query) => query === "COMMIT").length, 2);
   assert.equal(pool.queries.filter((query) => query === "ROLLBACK").length, 0);
