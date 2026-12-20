@@ -73,6 +73,7 @@ import type {
   ErrorResponse,
   ForbiddenResponse,
   GetChatHistoryParams,
+  GetControlRoom503,
   GetSaasEntitlementsParams,
   GetVisitorIntentSummaryParams,
   HealthStatus,
@@ -9462,7 +9463,7 @@ export const getGetControlRoomQueryKey = () => {
     }
 
 
-export const getGetControlRoomQueryOptions = <TData = Awaited<ReturnType<typeof getControlRoom>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getControlRoom>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetControlRoomQueryOptions = <TData = Awaited<ReturnType<typeof getControlRoom>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GetControlRoom503>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getControlRoom>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -9481,14 +9482,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetControlRoomQueryResult = NonNullable<Awaited<ReturnType<typeof getControlRoom>>>
-export type GetControlRoomQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse>
+export type GetControlRoomQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GetControlRoom503>
 
 
 /**
  * @summary Get the administrator control room status snapshot
  */
 
-export function useGetControlRoom<TData = Awaited<ReturnType<typeof getControlRoom>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse>>(
+export function useGetControlRoom<TData = Awaited<ReturnType<typeof getControlRoom>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | GetControlRoom503>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getControlRoom>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {

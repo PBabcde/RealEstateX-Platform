@@ -2595,6 +2595,29 @@ export type ControlRoomSnapshotInsights = {
   archivedPromotions: number | null;
 };
 
+export type ControlRoomSourceState = typeof ControlRoomSourceState[keyof typeof ControlRoomSourceState];
+
+
+export const ControlRoomSourceState = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type ControlRoomSnapshotSourceStatus = {
+  accountCount: ControlRoomSourceState;
+  propertyCount: ControlRoomSourceState;
+  leads: ControlRoomSourceState;
+  traffic: ControlRoomSourceState;
+  recentAccounts: ControlRoomSourceState;
+  syncedProperties: ControlRoomSourceState;
+  deals: ControlRoomSourceState;
+  contacts: ControlRoomSourceState;
+  insightTraffic: ControlRoomSourceState;
+  insightNewAccounts: ControlRoomSourceState;
+  insightNews: ControlRoomSourceState;
+  insightPromotions: ControlRoomSourceState;
+};
+
 export interface ControlRoomSnapshot {
   generatedAt: string;
   platform: ControlRoomSnapshotPlatform;
@@ -2609,6 +2632,7 @@ export interface ControlRoomSnapshot {
   energyx: ControlRoomSnapshotEnergyx;
   realEstateX: ControlRoomSnapshotRealEstateX;
   insights: ControlRoomSnapshotInsights;
+  sourceStatus: ControlRoomSnapshotSourceStatus;
 }
 
 /**
@@ -2679,4 +2703,9 @@ export const GetSaasEntitlementsTier = {
   INVESTOR: 'INVESTOR',
   ENTERPRISE: 'ENTERPRISE',
 } as const;
+
+export type GetControlRoom503 = {
+  error: string;
+  code: string;
+};
 

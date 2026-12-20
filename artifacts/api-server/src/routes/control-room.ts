@@ -9,6 +9,7 @@ import {
 import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { checkCoachProviderStatus } from "../lib/coach-provider";
 import { GetAdminCoachStatusResponse } from "@workspace/api-zod";
+import { safeErrorDiagnosticFields } from "../lib/safe-error-diagnostics";
 import {
   checkCoachNetworkHealth,
   type CoachNetworkHealth,
@@ -42,8 +43,46 @@ export function createControlRoomRouter(
       }
 
       const tenantId = sessionAdmin ? adminAccessIdentity().tenantId : req.dbUser!.tenantId;
-      const response = await getSnapshot(tenantId);
-      res.json(GetControlRoomResponse.parse(response));
+      try {
+        const response = await getSnapshot(tenantId);
+        const parsed = GetControlRoomResponse.safeParse(response);
+        if (!parsed.success) {
+          req.log?.warn(
+            safeErrorDiagnosticFields(parsed.error, {
+              stage: "control_room.response_validation",
+              tenantPresent: Boolean(tenantId),
+            }),
+            "Control Room response validation failed",
+          );
+          res.status(503).json({
+            error: "De Control Room-momentopname is tijdelijk niet beschikbaar.",
+            code: "CONTROL_ROOM_UNAVAILABLE",
+          });
+          return;
+        }
+
+        const sourceStates = Object.values(parsed.data.sourceStatus);
+        if (sourceStates.length > 0 && sourceStates.every((state) => state === "unavailable")) {
+          res.status(503).json({
+            error: "De Control Room-bronnen zijn tijdelijk niet beschikbaar.",
+            code: "CONTROL_ROOM_SOURCES_UNAVAILABLE",
+          });
+          return;
+        }
+        res.json(parsed.data);
+      } catch (error) {
+        req.log?.warn(
+          safeErrorDiagnosticFields(error, {
+            stage: "control_room.snapshot",
+            tenantPresent: Boolean(tenantId),
+          }),
+          "Control Room snapshot unavailable",
+        );
+        res.status(503).json({
+          error: "De Control Room-momentopname is tijdelijk niet beschikbaar.",
+          code: "CONTROL_ROOM_UNAVAILABLE",
+        });
+      }
     },
   );
 

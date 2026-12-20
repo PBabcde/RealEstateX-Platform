@@ -4898,6 +4898,20 @@ export const GetControlRoomResponse = zod.object({
   "promotionDrafts": zod.number().int().nullable(),
   "approvedPromotions": zod.number().int().nullable(),
   "archivedPromotions": zod.number().int().nullable()
+}),
+  "sourceStatus": zod.object({
+  "accountCount": zod.enum(['available', 'unavailable']),
+  "propertyCount": zod.enum(['available', 'unavailable']),
+  "leads": zod.enum(['available', 'unavailable']),
+  "traffic": zod.enum(['available', 'unavailable']),
+  "recentAccounts": zod.enum(['available', 'unavailable']),
+  "syncedProperties": zod.enum(['available', 'unavailable']),
+  "deals": zod.enum(['available', 'unavailable']),
+  "contacts": zod.enum(['available', 'unavailable']),
+  "insightTraffic": zod.enum(['available', 'unavailable']),
+  "insightNewAccounts": zod.enum(['available', 'unavailable']),
+  "insightNews": zod.enum(['available', 'unavailable']),
+  "insightPromotions": zod.enum(['available', 'unavailable'])
 })
 })
 

@@ -17,6 +17,8 @@ import {
   type DealRecord,
 } from "./enterprise-modules";
 import { isAIProviderConfigured } from "./ai-provider-config";
+import { safeErrorDiagnosticFields } from "./safe-error-diagnostics";
+import { logger } from "./logger";
 import {
   aggregateControlRoomInsights,
   countValue,
@@ -29,6 +31,21 @@ type ControlRoomStatus =
   | "unavailable"
   | "development"
   | "unknown";
+export type ControlRoomSourceState = "available" | "unavailable";
+export type ControlRoomSourceStatus = {
+  accountCount: ControlRoomSourceState;
+  propertyCount: ControlRoomSourceState;
+  leads: ControlRoomSourceState;
+  traffic: ControlRoomSourceState;
+  recentAccounts: ControlRoomSourceState;
+  syncedProperties: ControlRoomSourceState;
+  deals: ControlRoomSourceState;
+  contacts: ControlRoomSourceState;
+  insightTraffic: ControlRoomSourceState;
+  insightNewAccounts: ControlRoomSourceState;
+  insightNews: ControlRoomSourceState;
+  insightPromotions: ControlRoomSourceState;
+};
 
 export type ControlRoomEvent = {
   id: string;
@@ -120,32 +137,46 @@ export function recordControlRoomError(): void {
   recentEvents.length = Math.min(recentEvents.length, MAX_EVENTS);
 }
 
+type SourceResult<T> = { value: T; status: ControlRoomSourceState };
+type DiagnosticLogger = (fields: Record<string, unknown>, message: string) => void;
+
 async function safely<T>(
+  stage: string,
   fallback: T,
   action: () => Promise<T>,
-): Promise<T> {
+  tenantId: string,
+  logFailure: DiagnosticLogger = (fields, message) => logger.warn(fields, message),
+): Promise<SourceResult<T>> {
+  const startedAt = Date.now();
   try {
-    return await action();
-  } catch {
-    return fallback;
+    return { value: await action(), status: "available" };
+  } catch (error) {
+    logFailure(
+      safeErrorDiagnosticFields(error, {
+        stage: `control_room.${stage}`,
+        durationMs: Date.now() - startedAt,
+        tenantPresent: Boolean(tenantId),
+      }),
+      "Control Room data source unavailable",
+    );
+    return { value: fallback, status: "unavailable" };
   }
 }
 
-async function safelyNullable<T>(action: () => Promise<T>): Promise<T | null> {
-  try {
-    return await action();
-  } catch {
-    return null;
-  }
-}
-
-export async function loadControlRoomInsights(
+export async function loadControlRoomInsightsWithStatus(
   database: NonNullable<typeof db>,
   tenantId: string,
-): Promise<ControlRoomInsights> {
+  logFailure?: DiagnosticLogger,
+): Promise<{
+  insights: ControlRoomInsights;
+  sourceStatus: Pick<
+    ControlRoomSourceStatus,
+    "insightTraffic" | "insightNewAccounts" | "insightNews" | "insightPromotions"
+  >;
+}> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const [eventCounts, newAccountRows, newsRows, promotionCounts] = await Promise.all([
-    safelyNullable(() =>
+    safely("insight_traffic", null, () =>
       database
         .select({
           eventType: trafficEventsTable.eventType,
@@ -160,8 +191,10 @@ export async function loadControlRoomInsights(
           ),
         )
         .groupBy(trafficEventsTable.eventType, trafficEventsTable.platform),
+      tenantId,
+      logFailure,
     ),
-    safelyNullable(() =>
+    safely("insight_new_accounts", null, () =>
       database
         .select({ count: sql<number>`count(*)::int` })
         .from(usersTable)
@@ -171,16 +204,20 @@ export async function loadControlRoomInsights(
             gt(usersTable.createdAt, since),
           ),
         ),
+      tenantId,
+      logFailure,
     ),
-    safelyNullable(() =>
+    safely("insight_news", null, () =>
       database
         .select({
           published: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = true)::int`,
           drafts: sql<number>`count(*) filter (where ${newsfeedPostsTable.isPublished} = false)::int`,
         })
         .from(newsfeedPostsTable),
+      tenantId,
+      logFailure,
     ),
-    safelyNullable(() =>
+    safely("insight_promotions", null, () =>
       database
         .select({
           status: campaignDraftsTable.status,
@@ -189,15 +226,32 @@ export async function loadControlRoomInsights(
         .from(campaignDraftsTable)
         .where(eq(campaignDraftsTable.tenantId, tenantId))
         .groupBy(campaignDraftsTable.status),
+      tenantId,
+      logFailure,
     ),
   ]);
 
-  return aggregateControlRoomInsights({
-    eventCounts,
-    newAccounts: countValue(newAccountRows),
-    newsCounts: newsRows?.[0] ?? null,
-    promotionCounts,
-  });
+  return {
+    insights: aggregateControlRoomInsights({
+      eventCounts: eventCounts.value,
+      newAccounts: countValue(newAccountRows.value),
+      newsCounts: newsRows.value?.[0] ?? null,
+      promotionCounts: promotionCounts.value,
+    }),
+    sourceStatus: {
+      insightTraffic: eventCounts.status,
+      insightNewAccounts: newAccountRows.status,
+      insightNews: newsRows.status,
+      insightPromotions: promotionCounts.status,
+    },
+  };
+}
+
+export async function loadControlRoomInsights(
+  database: NonNullable<typeof db>,
+  tenantId: string,
+): Promise<ControlRoomInsights> {
+  return (await loadControlRoomInsightsWithStatus(database, tenantId)).insights;
 }
 
 export async function getControlRoomSnapshot(tenantId: string) {
@@ -206,11 +260,20 @@ export async function getControlRoomSnapshot(tenantId: string) {
   let databaseConnected = false;
 
   if (pool && database) {
+    const startedAt = Date.now();
     try {
       await pool.query("SELECT 1");
       databaseConnected = true;
-    } catch {
+    } catch (error) {
       databaseConnected = false;
+      logger.warn(
+        safeErrorDiagnosticFields(error, {
+          stage: "control_room.database_connection",
+          durationMs: Date.now() - startedAt,
+          tenantPresent: Boolean(tenantId),
+        }),
+        "Control Room database connection unavailable",
+      );
     }
   }
 
@@ -222,29 +285,67 @@ export async function getControlRoomSnapshot(tenantId: string) {
     process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
   );
 
-  const [accountCount, propertyCount, leadsCount, traffic, recentAccounts, syncedProperties, insights] =
-    databaseConnected && database
-      ? await Promise.all([
-          safely<number | null>(null, async () => {
+  let accountCount: number | null = null;
+  let propertyCount: number | null = null;
+  let leadsCount: number | null = null;
+  let traffic: { pageViews: number; sessions: number } | null = null;
+  let recentAccounts: Array<{
+    id: string;
+    email: string | null;
+    role: string;
+    createdAt: string;
+  }> | null = null;
+  let syncedProperties: number | null = null;
+  let deals: DealRecord[] | null = null;
+  let contacts: CrmContactRecord[] | null = null;
+  let insights: ControlRoomInsights | null = null;
+  const sourceStatus: ControlRoomSourceStatus = {
+    accountCount: "unavailable",
+    propertyCount: "unavailable",
+    leads: "unavailable",
+    traffic: "unavailable",
+    recentAccounts: "unavailable",
+    syncedProperties: "unavailable",
+    deals: "unavailable",
+    contacts: "unavailable",
+    insightTraffic: "unavailable",
+    insightNewAccounts: "unavailable",
+    insightNews: "unavailable",
+    insightPromotions: "unavailable",
+  };
+
+  if (databaseConnected && database) {
+    const [
+      accountResult,
+      propertyResult,
+      leadsResult,
+      trafficResult,
+      recentAccountsResult,
+      syncedPropertiesResult,
+      dealsResult,
+      contactsResult,
+      insightsResult,
+    ] = await Promise.all([
+      safely<number | null>("account_count", null, async () => {
             const rows = await database
               .select({ count: sql<number>`count(*)::int` })
               .from(usersTable);
             return countValue(rows);
-          }),
-          safely<number | null>(null, async () => {
+          }, tenantId),
+      safely<number | null>("property_count", null, async () => {
             const rows = await database
               .select({ count: sql<number>`count(*)::int` })
               .from(propertiesTable);
             return countValue(rows);
-          }),
-          safely<number | null>(null, async () => {
+          }, tenantId),
+      safely<number | null>("leads", null, async () => {
             const rows = await database
               .select({ count: sql<number>`count(*)::int` })
               .from(leadsTable)
               .where(eq(leadsTable.tenantId, tenantId));
             return countValue(rows);
-          }),
-          safely<{ pageViews: number; sessions: number } | null>(null, async () => {
+          }, tenantId),
+      safely<{ pageViews: number; sessions: number } | null>("traffic", null, async () => {
             const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
             const [row] = await database
               .select({
@@ -264,15 +365,13 @@ export async function getControlRoomSnapshot(tenantId: string) {
               pageViews: row?.pageViews ?? 0,
               sessions: row?.sessions ?? 0,
             };
-          }),
-          safely<
-            Array<{
+          }, tenantId),
+      safely<Array<{
               id: string;
               email: string | null;
               role: string;
               createdAt: string;
-            }>
-          >([], async () => {
+            }> | null>("recent_accounts", null, async () => {
             const rows = await database
               .select({
                 id: usersTable.id,
@@ -287,8 +386,8 @@ export async function getControlRoomSnapshot(tenantId: string) {
               ...row,
               createdAt: row.createdAt.toISOString(),
             }));
-          }),
-          safely<number | null>(null, async () => {
+          }, tenantId),
+      safely<number | null>("synced_properties", null, async () => {
             const rows = await database
               .select({ count: sql<number>`count(*)::int` })
               .from(energyxSyncsTable)
@@ -298,21 +397,37 @@ export async function getControlRoomSnapshot(tenantId: string) {
               )
               .where(eq(usersTable.tenantId, tenantId));
             return countValue(rows);
-          }),
-          loadControlRoomInsights(database, tenantId),
-        ])
-      : [null, null, null, null, [], null, null];
-
-  const [deals, contacts] = databaseConnected
-    ? await Promise.all([
-        safely<DealRecord[] | null>(null, () =>
+          }, tenantId),
+      safely<DealRecord[] | null>("deals", null, () =>
           listEntities<DealRecord>("deal", tenantId),
-        ),
-        safely<CrmContactRecord[] | null>(null, () =>
+        tenantId),
+      safely<CrmContactRecord[] | null>("contacts", null, () =>
           listEntities<CrmContactRecord>("crm-contact", tenantId),
-        ),
-      ])
-    : [null, null];
+        tenantId),
+      loadControlRoomInsightsWithStatus(database, tenantId),
+    ]);
+
+    accountCount = accountResult.value;
+    propertyCount = propertyResult.value;
+    leadsCount = leadsResult.value;
+    traffic = trafficResult.value;
+    recentAccounts = recentAccountsResult.value;
+    syncedProperties = syncedPropertiesResult.value;
+    deals = dealsResult.value;
+    contacts = contactsResult.value;
+    insights = insightsResult.insights;
+    Object.assign(sourceStatus, {
+      accountCount: accountResult.status,
+      propertyCount: propertyResult.status,
+      leads: leadsResult.status,
+      traffic: trafficResult.status,
+      recentAccounts: recentAccountsResult.status,
+      syncedProperties: syncedPropertiesResult.status,
+      deals: dealsResult.status,
+      contacts: contactsResult.status,
+      ...insightsResult.sourceStatus,
+    });
+  }
 
   const alerts: string[] = [];
   if (!databaseConnected) {
@@ -443,7 +558,7 @@ export async function getControlRoomSnapshot(tenantId: string) {
     accounts: {
       total: accountCount,
       activeUsers: null,
-      recent: recentAccounts,
+      recent: recentAccounts ?? [],
     },
     salesCrm: {
       status: databaseConnected ? ("active" as const) : ("unavailable" as const),
@@ -485,5 +600,6 @@ export async function getControlRoomSnapshot(tenantId: string) {
       approvedPromotions: insights?.approvedPromotions ?? null,
       archivedPromotions: insights?.archivedPromotions ?? null,
     },
+    sourceStatus,
   };
 }

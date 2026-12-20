@@ -17,6 +17,7 @@ import type { ControlRoomSnapshotInsights } from './controlRoomSnapshotInsights'
 import type { ControlRoomSnapshotPlatform } from './controlRoomSnapshotPlatform';
 import type { ControlRoomSnapshotRealEstateX } from './controlRoomSnapshotRealEstateX';
 import type { ControlRoomSnapshotSalesCrm } from './controlRoomSnapshotSalesCrm';
+import type { ControlRoomSnapshotSourceStatus } from './controlRoomSnapshotSourceStatus';
 
 export interface ControlRoomSnapshot {
   generatedAt: Date;
@@ -32,4 +33,5 @@ export interface ControlRoomSnapshot {
   energyx: ControlRoomSnapshotEnergyx;
   realEstateX: ControlRoomSnapshotRealEstateX;
   insights: ControlRoomSnapshotInsights;
+  sourceStatus: ControlRoomSnapshotSourceStatus;
 }

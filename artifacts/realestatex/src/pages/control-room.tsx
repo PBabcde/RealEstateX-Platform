@@ -147,6 +147,15 @@ function Metric({ label, value, testId }: { label: string; value: string; testId
   );
 }
 
+function SourceStatusNote({ status, testId }: { status: string; testId: string }) {
+  if (status !== 'unavailable') return null;
+  return (
+    <p className="mt-2 text-[10px] text-rose-700" role="status" data-testid={testId}>
+      Niet gemeten: deze bron is niet beschikbaar.
+    </p>
+  );
+}
+
 function Panel({
   children,
   className = '',
@@ -255,6 +264,7 @@ export function ControlRoom() {
   const energy = data.energyx;
   const realEstate = data.realEstateX;
   const insights = data.insights;
+  const hasUnavailableSource = Object.values(data.sourceStatus).some((status) => status === 'unavailable');
   const aiProviderStatus = ai?.externalProvider === 'available'
     ? 'ingesteld'
     : ai?.externalProvider === 'unavailable'
@@ -262,7 +272,7 @@ export function ControlRoom() {
       : ai?.externalProvider === 'development'
         ? 'in ontwikkeling'
         : 'status onbekend';
-  const hasPartialData = [
+  const hasPartialData = hasUnavailableSource || [
     platform?.status,
     platform?.build,
     platform?.tests,
@@ -406,6 +416,10 @@ export function ControlRoom() {
               <Metric key={id} label={`${label} · ${insights.periodHours} uur`} value={displayCount(value as number | null)} testId={`metric-insights-${id}`} />
             ))}
           </div>
+          <div className="mt-2 grid gap-1 sm:grid-cols-2">
+            <SourceStatusNote status={data.sourceStatus.insightTraffic} testId="status-insight-traffic" />
+            <SourceStatusNote status={data.sourceStatus.insightNewAccounts} testId="status-insight-new-accounts" />
+          </div>
           <div className="mt-5 grid gap-4 lg:grid-cols-2">
             <div className="rounded-xl border border-[#e2e8ec] bg-[#fafcfc] p-4" data-testid="section-news-counts">
               <h3 className="text-sm font-bold text-[#30495b]">Nieuws</h3>
@@ -420,6 +434,7 @@ export function ControlRoom() {
               {(insights.publishedNews == null || insights.draftNews == null) && (
                 <p className="mt-3 text-[10px] text-[#82919a]" data-testid="status-news-partial">Een ontbrekend aantal is niet gemeten.</p>
               )}
+              <SourceStatusNote status={data.sourceStatus.insightNews} testId="status-insight-news-source" />
             </div>
             <div className="rounded-xl border border-[#e2e8ec] bg-[#fafcfc] p-4" data-testid="section-promotion-counts">
               <h3 className="text-sm font-bold text-[#30495b]">Promoties</h3>
@@ -435,6 +450,7 @@ export function ControlRoom() {
               {(insights.promotionDrafts == null || insights.approvedPromotions == null || insights.archivedPromotions == null) && (
                 <p className="mt-3 text-[10px] text-[#82919a]" data-testid="status-promotion-partial">Een ontbrekend aantal is niet gemeten.</p>
               )}
+              <SourceStatusNote status={data.sourceStatus.insightPromotions} testId="status-insight-promotions-source" />
             </div>
           </div>
         </Panel>
@@ -631,6 +647,7 @@ export function ControlRoom() {
               <div className="mt-4">
                 <Metric label="Gesynchroniseerde objecten" value={displayCount(energy?.syncedProperties)} testId="metric-energyx-synced-properties" />
               </div>
+              <SourceStatusNote status={data.sourceStatus.syncedProperties} testId="status-energyx-synced-properties-source" />
               <p className="mt-3 text-xs leading-5 text-[#7b8b97]" data-testid="text-energyx-detail">{energy?.detail || 'Niet beschikbaar'}</p>
             </article>
             <article className="rounded-xl border border-[#e6ebed] p-4" data-testid="card-sales-crm-status">
@@ -646,6 +663,10 @@ export function ControlRoom() {
                 <Metric label="Deals" value={displayCount(sales?.deals)} testId="metric-sales-deals" />
                 <Metric label="Contacten" value={displayCount(sales?.contacts)} testId="metric-sales-contacts" />
               </div>
+              <SourceStatusNote status={data.sourceStatus.leads} testId="status-sales-leads-source" />
+              <SourceStatusNote status={data.sourceStatus.deals} testId="status-sales-deals-source" />
+              <SourceStatusNote status={data.sourceStatus.contacts} testId="status-sales-contacts-source" />
+              <SourceStatusNote status={data.sourceStatus.traffic} testId="status-sales-traffic-source" />
             </article>
           </div>
         </Panel>
@@ -659,10 +680,12 @@ export function ControlRoom() {
               <Metric label="Accounts in database" value={displayCount(database?.accountCount)} testId="metric-database-account-count" />
               <Metric label="Objecten in database" value={displayCount(database?.propertyCount)} testId="metric-database-property-count" />
             </div>
+            <SourceStatusNote status={data.sourceStatus.accountCount} testId="status-account-count-source" />
+            <SourceStatusNote status={data.sourceStatus.propertyCount} testId="status-property-count-source" />
             <div className="mt-5 border-t border-[#e8edef] pt-4">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#637989]">Recente accounts</h3>
-                <span className="text-[10px] text-[#82919a]">{displayCount(data.accounts?.recent?.length)} getoond</span>
+                <span className="text-[10px] text-[#82919a]">{data.sourceStatus.recentAccounts === 'unavailable' ? 'Niet gemeten' : `${displayCount(data.accounts?.recent?.length)} getoond`}</span>
               </div>
               {data.accounts?.recent?.length ? (
                 <div className="space-y-2">
@@ -676,10 +699,14 @@ export function ControlRoom() {
                     </div>
                   ))}
                 </div>
+              ) : data.sourceStatus.recentAccounts === 'unavailable' ? (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-5 text-center text-xs text-rose-800" role="status" data-testid="status-recent-accounts-unavailable">
+                  Niet gemeten: recente accounts konden niet worden opgehaald.
+                </p>
               ) : (
                 <div className="rounded-xl border border-dashed border-[#d8e1e4] bg-[#fafcfc] px-4 py-5 text-center" data-testid="empty-recent-accounts">
                   <Users size={18} className="mx-auto text-[#8b9ba4]" aria-hidden="true" />
-                  <p className="mt-2 text-xs text-[#718292]">Geen recente accounts beschikbaar.</p>
+                  <p className="mt-2 text-xs text-[#718292]">Geen recente accounts.</p>
                 </div>
               )}
             </div>

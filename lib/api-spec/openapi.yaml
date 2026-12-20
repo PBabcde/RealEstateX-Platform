@@ -288,18 +288,6 @@ paths:
                   $ref: "#/components/schemas/HomepageCatch"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "503":
-          description: The snapshot could not be validated or loaded safely
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-                  code:
-                    type: string
-                required: [error, code]
     post:
       operationId: createHomepageCatchOfTheDay
       tags: [enterprise]
@@ -2413,6 +2401,18 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          description: All measured data sources are unavailable or the snapshot could not be validated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                required: [error, code]
 components:
   parameters:
     SalesLeadId:
