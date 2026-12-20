@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'wouter';
-import { Calculator, Globe2, Leaf, Sparkles, TrendingUp, Zap } from 'lucide-react';
+import { BookOpenCheck, Calculator, CircleDot, Globe2, Leaf, Search, Sparkles, TrendingUp, Zap } from 'lucide-react';
 import { LeadCaptureDialog } from '@/components/lead-capture-dialog';
 import { HomepageCatchOfTheDay, HomepageNewsAndCommunity } from '@/components/homepage-modules';
 import { InnovationIntake } from '@/components/innovation-intake';
@@ -59,6 +59,7 @@ export function Landing() {
       </header>
       <nav aria-label="Publieke tools" className="mx-auto max-w-5xl px-5" data-testid="nav-public">
         <ul className="flex gap-2 overflow-x-auto pb-1 text-xs font-semibold text-muted-foreground">
+          <li><a href="#catch-of-the-day" className="block whitespace-nowrap rounded-lg border border-[#e4d8c2] bg-[#f7f1e6] px-3 py-2 text-[#654f31] hover:bg-[#efe6d6]" data-testid="nav-link-catch-search">Catch zoeken</a></li>
           <li><Link href="/calculators" className="block whitespace-nowrap rounded-lg border border-border bg-card px-3 py-2 hover:text-foreground" data-testid="nav-link-calculators">Rekentools</Link></li>
           <li><Link href="/cirkel-1/preview" className="block whitespace-nowrap rounded-lg border border-border bg-card px-3 py-2 hover:text-foreground" data-testid="nav-link-circle-one-preview">Cirkel 1 preview</Link></li>
           <li><Link href="/innovation-center" className="block whitespace-nowrap rounded-lg border border-border bg-card px-3 py-2 hover:text-foreground" data-testid="nav-link-innovation-center">Innovation Center</Link></li>
@@ -66,10 +67,41 @@ export function Landing() {
         </ul>
       </nav>
       <main className="mx-auto max-w-5xl px-5 pb-16">
-        <section className="py-14 sm:py-20">
+      <section className="pt-2" aria-label="Direct naar vastgoedtools" data-testid="section-homepage-quick-actions">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <li>
+            <a href="#catch-of-the-day" className="flex h-full min-h-16 items-center gap-2 rounded-xl border border-[#d9c9ac] bg-[#f7f1e6] px-3 py-2 text-[#503e28] transition-colors hover:bg-[#efe6d6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#654f31]" data-testid="link-quick-catch">
+              <Sparkles size={17} className="shrink-0" aria-hidden="true" />
+              <span><strong className="block text-xs">Catch zoeken</strong><span className="block text-[10px] leading-4">Alleen gepubliceerde kandidaten</span></span>
+            </a>
+          </li>
+          <li>
+            <Link href="/golden-profiel" className="flex h-full min-h-16 items-center gap-2 rounded-xl border border-[#bfd0c1] bg-[#edf4ef] px-3 py-2 text-[#315c45] transition-colors hover:bg-[#e2eee7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315c45]" data-testid="link-quick-golden">
+              <TrendingUp size={17} className="shrink-0" aria-hidden="true" />
+              <span><strong className="block text-xs">Golden-profiel</strong><span className="block text-[10px] leading-4">Doorzoek en match op ingevulde wensen</span></span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/control-room/homepage" className="flex h-full min-h-16 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-foreground transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="link-quick-source-scan">
+              <BookOpenCheck size={17} className="shrink-0 text-[#287b6a]" aria-hidden="true" />
+              <span><strong className="block text-xs">Bronnen scannen</strong><span className="block text-[10px] leading-4">Beheer · bestaande PIN-toegang</span></span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/cirkel-1/preview" className="flex h-full min-h-16 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-foreground transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="link-quick-circle-one">
+              <CircleDot size={17} className="shrink-0 text-[#287b6a]" aria-hidden="true" />
+              <span><strong className="block text-xs">Cirkel 1</strong><span className="block text-[10px] leading-4">BAR- en regiotoets proberen</span></span>
+            </Link>
+          </li>
+        </ul>
+        <p className="mt-2 text-[10px] leading-4 text-muted-foreground">De bronnenzoeker gebruikt gekoppelde documenten in beheer, geen live web- of Funda-scan. Er is geen live woningaanbodfeed.</p>
+      </section>
+        <section className="py-8 sm:py-14">
           <h1 className="display max-w-3xl text-4xl font-bold tracking-[-0.06em] sm:text-5xl">Vastgoedbeslissingen op basis van cijfers, privé en beschermd.</h1>
           <p className="mt-5 max-w-2xl text-base leading-7 text-muted-foreground">{DESCRIPTION}</p>
           <div className="mt-8 flex flex-wrap gap-3">
+            <a href="#catch-of-the-day" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#654f31] px-5 py-3 text-xs font-bold text-white transition-colors hover:bg-[#503e28] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#654f31]" data-testid="button-hero-catch"><Search size={14} aria-hidden="true" /> Bekijk Catch of the Day</a>
+            <Link href="/golden-profiel" className="inline-flex min-h-11 items-center rounded-xl border border-[#bfd0c1] bg-[#edf4ef] px-5 py-3 text-xs font-bold text-[#315c45] transition-colors hover:bg-[#e2eee7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315c45]" data-testid="button-hero-golden">Golden wensenprofiel</Link>
             <button ref={opener} onClick={(event) => openLead(event, 'public_report_unlock', 'Ontvang het volledige vastgoed- en energierapport', 'Laat je e-mailadres achter; naam en interessegebied zijn optioneel.', 'Vastgoed- en energierapport')} className="rounded-xl bg-primary px-5 py-3 text-xs font-bold text-primary-foreground" data-testid="button-open-lead">Ontvang het volledige vastgoed- en energierapport</button>
             <Link href="/sign-in" className="rounded-xl border border-border px-5 py-3 text-xs font-bold hover:bg-secondary">Naar mijn werkruimte</Link>
             <Link href="/calculators" className="rounded-xl border border-border px-5 py-3 text-xs font-bold hover:bg-secondary" data-testid="link-home-calculators">Rekentools zonder account</Link>
@@ -122,7 +154,9 @@ export function Landing() {
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground">Vrijwillige bijdrage? Met de Innovation Button kun je RealEstateX helpen verbeteren. Dit is vrijblijvend en verwerkt geen betaling.</p>
             <button onClick={(event) => openLead(event, 'voluntary_contribution', 'Draag vrijwillig bij aan RealEstateX', 'Laat je e-mailadres achter als je wilt meedenken of helpen. Er wordt geen betaling gevraagd.', 'Vrijwillige bijdrage')} className="mt-2 text-xs font-semibold text-[#287b6a] underline underline-offset-4" data-testid="button-innovation-contribution">Ik wil vrijwillig bijdragen</button>
           </article>
-          <HomepageCatchOfTheDay />
+          <div id="catch-of-the-day" className="scroll-mt-4">
+            <HomepageCatchOfTheDay />
+          </div>
         </section>
         <HomepageNewsAndCommunity />
         <div className="mt-5">
