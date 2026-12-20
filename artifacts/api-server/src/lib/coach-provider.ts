@@ -10,7 +10,11 @@ import {
   type AIProviderConfigurationError,
   type AIProviderConfigShape,
 } from "./ai-provider-config";
-import type { RagPassage } from "./rag-storage";
+import type {
+  RagPassage,
+  RagRetrievalMetrics,
+  RagRetrievalResult,
+} from "./rag-storage";
 
 export const DEFAULT_COACH_MESSAGE_LIMIT = 2_000;
 export const COACH_TIMEOUT_MS = 15_000;
@@ -96,32 +100,57 @@ export type CoachContextResult = {
   passages: RagPassage[];
   availability: CoachContextAvailability;
   durationMs: number;
+  retrievalMetrics?: RagRetrievalMetrics;
   contextError?: unknown;
 };
 
+type CoachRetrieval = RagPassage[] | RagRetrievalResult;
+
 export async function retrieveCoachContext(
-  retrieve: () => Promise<RagPassage[]>,
+  retrieve: () => Promise<CoachRetrieval>,
 ): Promise<CoachContextResult> {
   const startedAt = performance.now();
   try {
-    const passages = await retrieve();
+    const result = await retrieve();
+    const passages = Array.isArray(result) ? result : result.passages;
     return {
       passages,
       availability: passages.length ? "available" : "empty",
       durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      ...(!Array.isArray(result) ? { retrievalMetrics: result.metrics } : {}),
     };
   } catch (contextError) {
+    const candidateMetrics = contextError &&
+      typeof contextError === "object" &&
+      "retrievalMetrics" in contextError
+      ? (contextError as { retrievalMetrics?: unknown }).retrievalMetrics
+      : undefined;
     return {
       passages: [],
       availability: "unavailable",
       durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      ...(isSafeRagRetrievalMetrics(candidateMetrics)
+        ? { retrievalMetrics: candidateMetrics }
+        : {}),
       contextError,
     };
   }
 }
 
+function isSafeRagRetrievalMetrics(value: unknown): value is RagRetrievalMetrics {
+  if (!value || typeof value !== "object") return false;
+  const metrics = value as Record<string, unknown>;
+  const safeCount = (count: unknown) =>
+    count === null || (typeof count === "number" && Number.isInteger(count) && count >= 0);
+  return typeof metrics.indexLoaded === "boolean" &&
+    safeCount(metrics.documentCount) &&
+    safeCount(metrics.activeDocumentCount) &&
+    safeCount(metrics.candidatePassageCount) &&
+    safeCount(metrics.retrievedDocumentCount);
+}
+
 export async function generateWithOptionalCoachContext<T>(
-  retrieve: () => Promise<RagPassage[]>,
+  retrieve: () => Promise<CoachRetrieval>,
   generate: (
     passages: RagPassage[],
     availability: CoachContextAvailability,
@@ -165,6 +194,8 @@ export function addCoachContextUnavailableNotice(
 
 const SAFE_RAG_ERROR_NAMES: ReadonlySet<string> = new Set([
   "Error",
+  "error",
+  "DatabaseError",
   "TypeError",
   "SyntaxError",
   "RangeError",
@@ -199,6 +230,8 @@ const SAFE_RAG_STAGES: ReadonlySet<string> = new Set([
 ]);
 const SAFE_RAG_CATEGORIES: ReadonlySet<string> = new Set([
   "sources_found",
+  "empty_index",
+  "expired_sources",
   "no_relevant_sources",
   "retrieval_failed",
   "storage_read_failed",
@@ -209,11 +242,23 @@ const SAFE_RAG_CATEGORIES: ReadonlySet<string> = new Set([
 export function coachContextLogFields(
   context: CoachContextResult,
   storageBackend: "postgres" | "json",
+  request: {
+    tenantPresent?: boolean;
+    ownerPresent?: boolean;
+    databaseUrlConfigured?: boolean;
+  } = {},
 ): {
   stage: string;
   category: string;
   storage_backend: "postgres" | "json";
   storage_locator: "module_data" | "tenant_aware_json_fallback";
+  tenant_present: boolean;
+  owner_present: boolean;
+  database_url_configured: boolean;
+  index_loaded: boolean;
+  document_count: number | null;
+  active_document_count: number | null;
+  candidate_passage_count: number | null;
   source_count: number;
   duration_ms: number;
   error_name?: string;
@@ -226,10 +271,17 @@ export function coachContextLogFields(
     typeof topError?.stage === "string" && SAFE_RAG_STAGES.has(topError.stage)
       ? topError.stage
       : "document_retrieval";
+  const metrics = context.retrievalMetrics;
   const categoryCandidate = context.availability === "available"
     ? "sources_found"
     : context.availability === "empty"
-      ? "no_relevant_sources"
+      ? metrics?.documentCount === 0
+        ? "empty_index"
+        : metrics?.documentCount !== null &&
+            metrics?.documentCount !== undefined &&
+            metrics.activeDocumentCount === 0
+          ? "expired_sources"
+          : "no_relevant_sources"
       : topError?.category;
   const category =
     typeof categoryCandidate === "string" &&
@@ -260,12 +312,58 @@ export function coachContextLogFields(
     storage_locator: storageBackend === "postgres"
       ? "module_data"
       : "tenant_aware_json_fallback",
+    tenant_present: request.tenantPresent === true,
+    owner_present: request.ownerPresent === true,
+    database_url_configured:
+      request.databaseUrlConfigured ?? storageBackend === "postgres",
+    index_loaded: metrics?.indexLoaded ?? context.availability !== "unavailable",
+    document_count: metrics?.documentCount ?? null,
+    active_document_count: metrics?.activeDocumentCount ?? null,
+    candidate_passage_count: metrics?.candidatePassageCount ?? null,
     source_count: context.passages.length,
     duration_ms: Number.isFinite(context.durationMs)
       ? Math.max(0, Math.min(60_000, Math.round(context.durationMs)))
       : 0,
     ...(errorName ? { error_name: errorName } : {}),
     ...(errorCode ? { error_code: errorCode } : {}),
+  };
+}
+
+export function coachCitationLogFields(
+  context: CoachContextResult,
+  citationCount: number,
+  request: {
+    tenantPresent?: boolean;
+    ownerPresent?: boolean;
+    databaseUrlConfigured?: boolean;
+  } = {},
+): {
+  stage: "citation_mapping";
+  category: "citations_mapped" | "no_sources_to_map" | "no_citations_returned";
+  tenant_present: boolean;
+  owner_present: boolean;
+  database_url_configured: boolean;
+  source_count: number;
+  citation_count: number;
+  duration_ms: number;
+} {
+  return {
+    stage: "citation_mapping",
+    category: citationCount > 0
+      ? "citations_mapped"
+      : context.availability === "available"
+        ? "no_citations_returned"
+        : "no_sources_to_map",
+    tenant_present: request.tenantPresent === true,
+    owner_present: request.ownerPresent === true,
+    database_url_configured: request.databaseUrlConfigured ?? false,
+    source_count: context.passages.length,
+    citation_count: Number.isFinite(citationCount)
+      ? Math.max(0, Math.min(20, Math.floor(citationCount)))
+      : 0,
+    duration_ms: Number.isFinite(context.durationMs)
+      ? Math.max(0, Math.min(60_000, Math.round(context.durationMs)))
+      : 0,
   };
 }
 

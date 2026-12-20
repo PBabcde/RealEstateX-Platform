@@ -40,15 +40,35 @@ const STARTUP_TABLE_STATEMENTS = [
      AND jsonb_typeof("data") = 'object'
      AND NOT ("data" ? 'tenantId')`,
   `DO $$
+   DECLARE
+     old_primary_key_oid oid;
+     target_primary_key_exists boolean;
    BEGIN
-     IF NOT EXISTS (
+     SELECT EXISTS (
        SELECT 1 FROM pg_constraint
        WHERE conrelid = 'module_data'::regclass
          AND contype = 'p'
-         AND conname = 'module_data_tenant_id_module_name_data_key_pk'
-     ) THEN
-       ALTER TABLE "module_data"
-         DROP CONSTRAINT IF EXISTS "module_data_module_name_data_key_pk";
+         AND pg_get_constraintdef(oid) =
+           'PRIMARY KEY (tenant_id, module_name, data_key)'
+     ) INTO target_primary_key_exists;
+     IF NOT target_primary_key_exists THEN
+       SELECT oid INTO old_primary_key_oid
+       FROM pg_constraint
+       WHERE conrelid = 'module_data'::regclass
+         AND contype = 'p'
+         AND conname = 'module_data_module_name_data_key_pk'
+         AND pg_get_constraintdef(oid) =
+           'PRIMARY KEY (module_name, data_key)';
+       IF old_primary_key_oid IS NOT NULL THEN
+         ALTER TABLE "module_data"
+           DROP CONSTRAINT "module_data_module_name_data_key_pk";
+       ELSIF EXISTS (
+         SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'module_data'::regclass
+           AND contype = 'p'
+       ) THEN
+         RAISE EXCEPTION 'module_data has an unsupported primary key definition';
+       END IF;
        ALTER TABLE "module_data"
          ADD CONSTRAINT "module_data_tenant_id_module_name_data_key_pk"
          PRIMARY KEY ("tenant_id", "module_name", "data_key");
