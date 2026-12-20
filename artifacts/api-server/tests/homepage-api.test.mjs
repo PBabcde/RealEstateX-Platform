@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import express from "express";
 import { initializeStartupTables, pool } from "@workspace/db";
@@ -89,6 +89,34 @@ test("homepage management and bank settings require the admin PIN session", asyn
       assert.match(body.error, /PostgreSQL-verbinding/u);
     }
   }
+});
+
+test("only the PIN owner passes Catch publication authorization", async () => {
+  const id = randomUUID();
+  const anonymous = await fetch(`${baseUrl}/admin/homepage/catch-of-the-day/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ isActive: true }),
+  });
+  assert.equal(anonymous.status, 403);
+
+  const login = await fetch(`${baseUrl}/admin/pin-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin: testPin }),
+  });
+  assert.equal(login.status, 201);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie);
+
+  // A random non-existing UUID reaches the owner-only handler but cannot mutate data.
+  const ownerAttempt = await fetch(`${baseUrl}/admin/homepage/catch-of-the-day/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ isActive: true }),
+  });
+  assert.notEqual(ownerAttempt.status, 403);
+  assert.ok([404, 503].includes(ownerAttempt.status));
 });
 
 test("community submission rejects invalid content before attempting storage", async () => {

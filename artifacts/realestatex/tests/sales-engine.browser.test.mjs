@@ -99,7 +99,11 @@ try {
     }
     await sleep(200);
   }
-  if (state?.status !== "passed") throw new Error(`Browser test timed out: ${JSON.stringify(state)}`);
+  if (state?.status !== "passed") {
+    throw new Error(
+      `Browser test timed out: ${JSON.stringify(state)}\nVite output:\n${viteOutput}\nBrowser output:\n${browserOutput}`,
+    );
+  }
 } finally {
   socket?.close();
   browser?.kill("SIGTERM");

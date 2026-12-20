@@ -256,6 +256,8 @@ const STARTUP_TABLE_STATEMENTS = [
     "title" varchar(180) NOT NULL,
     "summary" varchar(1200) NOT NULL,
     "location" varchar(160) NOT NULL,
+     "search_ring" varchar(12),
+     "ring3_region" varchar(16),
     "property_type" varchar(100),
     "asking_price" numeric(15, 2),
     "gross_yield_percent" numeric(6, 2),
@@ -272,6 +274,7 @@ const STARTUP_TABLE_STATEMENTS = [
      "vacancy_status" varchar(8),
      "availability_timing" varchar(40),
      "source_label" varchar(120),
+      "source_url" text,
      "published_at" timestamptz,
     "detail_url" text,
     "is_active" boolean NOT NULL DEFAULT false,
@@ -282,6 +285,9 @@ const STARTUP_TABLE_STATEMENTS = [
     CONSTRAINT "homepage_catch_yield_check" CHECK ("gross_yield_percent" IS NULL OR "gross_yield_percent" BETWEEN 0 AND 100)
   )`,
   `ALTER TABLE "homepage_catch_of_the_day"
+    ADD COLUMN IF NOT EXISTS "search_ring" varchar(12),
+    ADD COLUMN IF NOT EXISTS "ring3_region" varchar(16),
+    ADD COLUMN IF NOT EXISTS "source_url" text,
    ADD COLUMN IF NOT EXISTS "offering_type" varchar(12),
    ADD COLUMN IF NOT EXISTS "floor_area_sqm" numeric(10, 2),
    ADD COLUMN IF NOT EXISTS "unit_count" integer,
@@ -300,6 +306,33 @@ const STARTUP_TABLE_STATEMENTS = [
    WHERE "is_active" = true AND "published_at" IS NULL`,
   `DO $$
    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'homepage_catch_of_the_day'::regclass
+          AND conname = 'homepage_catch_search_ring_check'
+      ) THEN
+        ALTER TABLE "homepage_catch_of_the_day"
+          ADD CONSTRAINT "homepage_catch_search_ring_check"
+          CHECK ("search_ring" IS NULL OR "search_ring" IN ('ring1', 'ring2', 'ring3'));
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'homepage_catch_of_the_day'::regclass
+          AND conname = 'homepage_catch_ring3_region_check'
+      ) THEN
+        ALTER TABLE "homepage_catch_of_the_day"
+          ADD CONSTRAINT "homepage_catch_ring3_region_check"
+          CHECK ("ring3_region" IS NULL OR "ring3_region" IN ('vlaanderen', 'portugal', 'panama'));
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'homepage_catch_of_the_day'::regclass
+          AND conname = 'homepage_catch_ring3_pair_check'
+      ) THEN
+        ALTER TABLE "homepage_catch_of_the_day"
+          ADD CONSTRAINT "homepage_catch_ring3_pair_check"
+          CHECK ("ring3_region" IS NULL OR "search_ring" IS NOT DISTINCT FROM 'ring3');
+      END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'homepage_catch_offering_type_check') THEN
        ALTER TABLE "homepage_catch_of_the_day" ADD CONSTRAINT "homepage_catch_offering_type_check"
          CHECK ("offering_type" IS NULL OR "offering_type" IN ('koop', 'huur'));
@@ -348,6 +381,8 @@ const STARTUP_TABLE_STATEMENTS = [
    $$`,
   `CREATE INDEX IF NOT EXISTS "homepage_catch_active_updated_idx"
    ON "homepage_catch_of_the_day" ("is_active", "updated_at")`,
+  `CREATE INDEX IF NOT EXISTS "homepage_catch_ring_active_updated_idx"
+    ON "homepage_catch_of_the_day" ("search_ring", "is_active", "updated_at")`,
   `CREATE TABLE IF NOT EXISTS "newsfeed_posts" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "title" varchar(180) NOT NULL,

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, type UseMutationOptions } from "@tanstack/react-query";
-import type { CrmContactRecord, InnovationIntakeInput, InnovationIntakeResponse, SalesCampaignDraft, SalesCampaignDraftInput, SalesCampaignDraftUpdate, SalesContentType, SalesPartnerCategory, SalesPromotionDraftInput, VisitorIntentSummary } from "../../../lib/api-client-react/src/generated/api.schemas";
+import type { CrmContactRecord, HomepageCatch, InnovationIntakeInput, InnovationIntakeResponse, SalesCampaignDraft, SalesCampaignDraftInput, SalesCampaignDraftUpdate, SalesContentType, SalesPartnerCategory, SalesPromotionDraftInput, VisitorIntentSummary } from "../../../lib/api-client-react/src/generated/api.schemas";
 
 export class ApiError extends Error {
   status: number;
@@ -12,6 +12,7 @@ export class ApiError extends Error {
 type TestAccount = { id: string; role: "admin" | "member"; tenantId: string };
 
 export const getGetAccountQueryKey = () => ["/api/account"] as const;
+export const getListHomepageCatchesQueryKey = () => ["/api/homepage/catches"] as const;
 
 declare global {
   interface Window {
@@ -26,6 +27,14 @@ export function useGetAccount() {
     tenantId: "00000000-0000-0000-0000-000000000001",
   });
   return useQuery({ queryKey: ["/api/account"], queryFn: async () => account(), initialData: account() });
+}
+
+export function useListHomepageCatches() {
+  return useQuery<HomepageCatch[]>({
+    queryKey: getListHomepageCatchesQueryKey(),
+    queryFn: async () => [],
+    initialData: [],
+  });
 }
 
 export function usePostAssistantCoachMessage() {
@@ -126,6 +135,15 @@ const analytics = {
   topPages: [{ page: "/market", views: 5 }],
   tools: [{ tool: "Dealing Room", views: 3 }],
   recent: [{ page: "/market", eventType: "page_view", referrer: "example.org", timestamp: "2026-11-27T08:00:00.000Z" }],
+  sourceStatus: {
+    last24h: "available",
+    activeSessions: "available",
+    eventCounts: "available",
+    contributionClicks: "available",
+    topPages: "available",
+    tools: "available",
+    recent: "available",
+  },
 };
 
 const intent: VisitorIntentSummary = {
@@ -144,7 +162,9 @@ const intent: VisitorIntentSummary = {
 export async function customFetch<T = unknown>(url: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   if (method === "GET" && url === "/api/sales/leads") return structuredClone(leads) as T;
-  if (method === "GET" && url === "/api/sales/analytics") return analytics as T;
+  if (method === "GET" && url === "/api/sales/analytics") {
+    return structuredClone(window.__salesAnalyticsOverride ?? analytics) as T;
+  }
   if (method === "GET" && url.startsWith("/api/visitor-intent/summary")) return intent as T;
   if (method === "GET" && url === "/api/crm/contacts") return structuredClone(contacts) as T;
   if (method === "GET" && url === "/api/sales/assistant") return [] as T;

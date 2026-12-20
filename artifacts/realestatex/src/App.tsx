@@ -20,6 +20,7 @@ import { InnovationCenter } from '@/pages/innovation-center';
 import { OpportunityEngine } from '@/pages/opportunity-engine';
 import { Landing } from '@/pages/landing';
 import { GoldenProfilePage } from '@/pages/golden-profile';
+import { GoldenMembersAdminPage } from '@/pages/golden-members-admin';
 import { AdminAccessPage } from '@/pages/admin-access';
 import { MeasurementConsentBanner, TrafficTracker } from '@/components/measurement-consent';
 import { CircleOnePreview } from '@/pages/circle-one';
@@ -113,15 +114,37 @@ function SignUpPage() {
 }
 
 function ProtectedPage({ children }: { children: ReactNode }) {
+  const [location] = useLocation();
   const { isLoaded, isSignedIn } = useAuth();
   const { signOut } = useClerk();
+  const adminSession = useQuery({
+    queryKey: ['admin-access', 'session'],
+    queryFn: async () => {
+      const response = await fetch('/api/admin-access/session', { credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Adminstatus kon niet worden gecontroleerd.');
+      return response.json() as Promise<{ authenticated: boolean }>;
+    },
+    staleTime: 0,
+    retry: false,
+  });
+  const pinAuthenticated = adminSession.data?.authenticated === true;
   const account = useGetAccount({ query: {
     queryKey: getGetAccountQueryKey(),
-    enabled: isLoaded && Boolean(isSignedIn),
+    enabled: (isLoaded && Boolean(isSignedIn)) || pinAuthenticated,
     retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 2,
   } });
-  if (!isLoaded) return <Loading />;
-  if (!isSignedIn) return <Redirect to="/sign-in" />;
+  if (pinAuthenticated) return <>{children}</>;
+  if (!isLoaded || adminSession.isPending) return <Loading />;
+  if (!isSignedIn) return <div className="grid min-h-[100dvh] place-items-center bg-background px-5 text-foreground">
+    <div className="max-w-md rounded-2xl border border-border bg-card p-7 text-center">
+      <h1 className="text-2xl font-bold">Aanmelden vereist</h1>
+      <p className="my-4 text-sm text-muted-foreground">Meld je aan met je account of gebruik de bestaande admin-PIN voor de eigenaarssessie.</p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Link href="/sign-in" className="rounded-xl border border-border px-4 py-3 text-xs font-bold">Aanmelden</Link>
+        <Link href={`/admin-access?next=${encodeURIComponent(location)}`} className="rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground">Admin-PIN gebruiken</Link>
+      </div>
+    </div>
+  </div>;
   if (account.isPending) return <Loading />;
   if (account.isError) return <div className="grid min-h-[100dvh] place-items-center bg-background p-8 text-foreground">
     <div className="text-center" data-testid="account-access-error">
@@ -175,9 +198,11 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 
 function AccountScopedPropertyTransformer() {
   const { isLoaded, user } = useUser();
-  if (!isLoaded || !user) return <Loading />;
-  const accountId = user.externalId ?? user.id;
-  return <PropertyTransformer key={accountId} accountId={accountId} userEmail={user.primaryEmailAddress?.emailAddress ?? ''} />;
+  const account = useGetAccount();
+  if ((!isLoaded && !account.data) || account.isPending) return <Loading />;
+  if (account.isError || !account.data) return <div className="grid min-h-[100dvh] place-items-center"><p>Je account kon niet worden geladen.</p></div>;
+  const accountId = user?.externalId ?? user?.id ?? account.data.id;
+  return <PropertyTransformer key={accountId} accountId={accountId} userEmail={user?.primaryEmailAddress?.emailAddress ?? ''} />;
 }
 
 function Router() {
@@ -198,6 +223,7 @@ function Router() {
     <Route path="/control-room"><AdminProtectedPage><ControlRoom /></AdminProtectedPage></Route>
     <Route path="/control-room/homepage"><AdminProtectedPage><HomepageManagement /></AdminProtectedPage></Route>
     <Route path="/control-room/content-autopilot"><AdminProtectedPage><ContentAutopilot /></AdminProtectedPage></Route>
+    <Route path="/control-room/golden-members"><AdminProtectedPage><GoldenMembersAdminPage /></AdminProtectedPage></Route>
     <Route path="/innovation-center"><InnovationCenter /></Route>
     <Route path="/opportunity-engine"><ProtectedPage><OpportunityEngine /></ProtectedPage></Route>
     <Route path="/property-transformer"><ProtectedPage><AccountScopedPropertyTransformer /></ProtectedPage></Route>

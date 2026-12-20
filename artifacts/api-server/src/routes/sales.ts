@@ -43,6 +43,8 @@ import { getContributionLinks } from "../lib/contribution-links";
 import { parseConsentTrafficEvent, TRAFFIC_EVENT_NAMES } from "../lib/traffic-events";
 import { createOpenAIClient } from "@workspace/integrations-openai-ai-server/direct";
 import { readAIProviderConfig } from "../lib/ai-provider-config";
+import { safeErrorDiagnosticFields } from "../lib/safe-error-diagnostics";
+import { loadSalesAnalytics } from "../lib/sales-analytics";
 
 export const LEAD_CONSENT_VERSION = "realestatex-lead-v1";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
@@ -87,7 +89,10 @@ function campaignDraftDatabaseError(
   res: Response,
   error: unknown,
 ): void {
-  req.log?.error({ err: error }, "Sales campaign draft database operation failed");
+  req.log?.error(safeErrorDiagnosticFields(error, {
+    stage: "sales_campaign_draft",
+    tenantPresent: Boolean(req.dbUser?.tenantId || isAdminAccessSession(req)),
+  }), "Sales campaign draft operation failed");
   res.status(503).json({
     error: "Het campagneconcept kon niet worden geladen of opgeslagen. Controleer de PostgreSQL-verbinding en de tabellen bij het opstarten.",
     code: "DATABASE_OPERATION_FAILED",
@@ -210,7 +215,10 @@ publicSalesRouter.post("/public/innovation-intake", async (req, res): Promise<vo
     });
     res.status(201).json(SubmitInnovationIntakeResponse.parse({ ok: true, recommendation }));
   } catch (error) {
-    req.log?.error({ err: error }, "X Innovation intake could not be saved");
+    req.log?.error(safeErrorDiagnosticFields(error, {
+      stage: "innovation_intake.persist",
+      tenantPresent: true,
+    }), "X Innovation intake could not be saved");
     res.status(503).json({
       error: "Je aanvraag kon niet worden opgeslagen. Probeer het later opnieuw.",
       code: "DATABASE_OPERATION_FAILED",
@@ -352,7 +360,10 @@ publicSalesRouter.post("/public/leads", async (req, res): Promise<void> => {
     // Do not disclose whether this address already exists in the CRM.
     res.status(201).json({ ok: true });
   } catch (error) {
-    req.log?.error({ err: error }, "Could not save the lead");
+    req.log?.error(safeErrorDiagnosticFields(error, {
+      stage: "sales_lead.persist",
+      tenantPresent: true,
+    }), "Could not save the lead");
     res.status(503).json({ error: "Je aanvraag kon niet worden opgeslagen. Probeer het later opnieuw." });
   }
 });
@@ -413,7 +424,10 @@ export function createPublicTrafficHandler(
       });
       res.status(204).end();
     } catch (error) {
-      req.log?.error({ err: error }, "Could not save the traffic event");
+      req.log?.error(safeErrorDiagnosticFields(error, {
+        stage: "sales_traffic.persist",
+        tenantPresent: true,
+      }), "Could not save the traffic event");
       res.status(503).json({ error: "Traffic event could not be saved." });
     }
   };
@@ -474,96 +488,98 @@ function requireSalesAdmin(req: Request, res: Response): { tenantId: string; act
   return { tenantId: req.dbUser.tenantId, actorId: req.dbUser.id };
 }
 
-const TOOL_LABELS: Array<[string, string]> = [
-  ["/property-transformer", "Property Transformer"],
-  ["/calculators", "Rekentools (WWS)"],
-  ["/suite", "Suite / EnergyX-modules"],
-  ["/dealing-room", "Dealing Room"],
-  ["/training-room", "Training Room"],
-  ["/market", "Markt"],
-  ["/properties", "Objecten"],
-  ["/dashboard", "Overzicht"],
-];
-
-salesRouter.get("/sales/analytics", async (req, res, next): Promise<void> => {
-  try {
-    const scope = requireSalesAdmin(req, res);
-    if (!scope) return;
-    const { db } = requireDb();
-    await db.delete(trafficEventsTable).where(
-      lt(trafficEventsTable.timestamp, trafficRetentionCutoff()),
-    );
-    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const activeSince = new Date(Date.now() - 5 * 60 * 1000);
-    const inTenant = eq(trafficEventsTable.tenantId, scope.tenantId);
-    const [totals] = await db
-      .select({
-        views: sql<number>`count(*) filter (where ${trafficEventsTable.eventType} = 'page_view')::int`,
-        sessions: sql<number>`count(distinct ${trafficEventsTable.sessionId})::int`,
-      })
-      .from(trafficEventsTable)
-      .where(and(inTenant, gt(trafficEventsTable.timestamp, dayAgo)));
-    const [active] = await db
-      .select({ sessions: sql<number>`count(distinct ${trafficEventsTable.sessionId})::int` })
-      .from(trafficEventsTable)
-      .where(and(inTenant, gt(trafficEventsTable.timestamp, activeSince)));
-    const pages = await db
-      .select({
-        page: trafficEventsTable.pageUrl,
-        views: sql<number>`count(*)::int`,
-      })
-      .from(trafficEventsTable)
-      .where(and(inTenant, gt(trafficEventsTable.timestamp, dayAgo)))
-      .groupBy(trafficEventsTable.pageUrl)
-      .orderBy(desc(sql`count(*)`))
-      .limit(50);
-    const recent = await db
-      .select({
-        page: trafficEventsTable.pageUrl,
-        eventType: trafficEventsTable.eventType,
-        referrer: trafficEventsTable.referrer,
-        timestamp: trafficEventsTable.timestamp,
-      })
-      .from(trafficEventsTable)
-      .where(inTenant)
-      .orderBy(desc(trafficEventsTable.timestamp))
-      .limit(15);
-    const eventCounts = await db
-      .select({
-        eventType: trafficEventsTable.eventType,
-        platform: trafficEventsTable.platform,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(trafficEventsTable)
-      .where(and(inTenant, gt(trafficEventsTable.timestamp, dayAgo)))
-      .groupBy(trafficEventsTable.eventType, trafficEventsTable.platform)
-      .orderBy(desc(sql`count(*)`));
-    const tools = TOOL_LABELS.map(([prefix, label]) => ({
-      tool: label,
-      views: pages.filter((row) => row.page.startsWith(prefix)).reduce((sum, row) => sum + row.views, 0),
-    }))
-      .filter((row) => row.views > 0)
-      .sort((a, b) => b.views - a.views);
-    res.json(GetSalesAnalyticsResponse.parse({
-      last24h: { pageViews: totals?.views ?? 0, sessions: totals?.sessions ?? 0 },
-      activeSessions: active?.sessions ?? 0,
-      eventCounts,
-      contributionClicks: eventCounts
-        .filter((row) => row.eventType === "contribution_click" && row.platform === "realestatex")
-        .reduce((total, row) => total + row.count, 0),
-      topPages: pages.slice(0, 8),
-      tools,
-      recent,
-    }));
-  } catch (error) {
-    next(error);
+salesRouter.get("/sales/analytics", async (req, res): Promise<void> => {
+  const scope = requireSalesAdmin(req, res);
+  if (!scope) return;
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const activeSince = new Date(Date.now() - 5 * 60 * 1000);
+  const retentionCutoff = trafficRetentionCutoff();
+  const inTenant = eq(trafficEventsTable.tenantId, scope.tenantId);
+  const analytics = await loadSalesAnalytics({
+    last24h: async () => {
+      const { db } = requireDb();
+      const [row] = await db
+        .select({
+          pageViews: sql<number>`count(*) filter (where ${trafficEventsTable.eventType} = 'page_view')::int`,
+          sessions: sql<number>`count(distinct ${trafficEventsTable.sessionId})::int`,
+        })
+        .from(trafficEventsTable)
+        .where(and(inTenant, gt(trafficEventsTable.timestamp, dayAgo), gt(trafficEventsTable.timestamp, retentionCutoff)));
+      return { pageViews: row?.pageViews ?? 0, sessions: row?.sessions ?? 0 };
+    },
+    activeSessions: async () => {
+      const { db } = requireDb();
+      const [row] = await db
+        .select({ sessions: sql<number>`count(distinct ${trafficEventsTable.sessionId})::int` })
+        .from(trafficEventsTable)
+        .where(and(inTenant, gt(trafficEventsTable.timestamp, activeSince), gt(trafficEventsTable.timestamp, retentionCutoff)));
+      return row?.sessions ?? 0;
+    },
+    topPages: async () => {
+      const { db } = requireDb();
+      return db
+        .select({
+          page: trafficEventsTable.pageUrl,
+          views: sql<number>`count(*)::int`,
+        })
+        .from(trafficEventsTable)
+        .where(and(inTenant, gt(trafficEventsTable.timestamp, dayAgo), gt(trafficEventsTable.timestamp, retentionCutoff)))
+        .groupBy(trafficEventsTable.pageUrl)
+        .orderBy(desc(sql`count(*)`))
+        .limit(50);
+    },
+    recent: async () => {
+      const { db } = requireDb();
+      return db
+        .select({
+          page: trafficEventsTable.pageUrl,
+          eventType: trafficEventsTable.eventType,
+          referrer: trafficEventsTable.referrer,
+          timestamp: trafficEventsTable.timestamp,
+        })
+        .from(trafficEventsTable)
+        .where(and(inTenant, gt(trafficEventsTable.timestamp, retentionCutoff)))
+        .orderBy(desc(trafficEventsTable.timestamp))
+        .limit(15);
+    },
+    eventCounts: async () => {
+      const { db } = requireDb();
+      return db
+        .select({
+          eventType: trafficEventsTable.eventType,
+          platform: trafficEventsTable.platform,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(trafficEventsTable)
+        .where(and(inTenant, gt(trafficEventsTable.timestamp, dayAgo), gt(trafficEventsTable.timestamp, retentionCutoff)))
+        .groupBy(trafficEventsTable.eventType, trafficEventsTable.platform)
+        .orderBy(desc(sql`count(*)`));
+    },
+  }, {
+    tenantPresent: Boolean(scope.tenantId),
+    logFailure: (fields) => req.log?.warn(fields, "Sales analytics source unavailable"),
+  });
+  const parsed = GetSalesAnalyticsResponse.safeParse(analytics);
+  if (!parsed.success) {
+    req.log?.error(safeErrorDiagnosticFields(parsed.error, {
+      stage: "sales_analytics.response_validation",
+      durationMs: 0,
+      tenantPresent: Boolean(scope.tenantId),
+    }), "Sales analytics response validation failed");
+    res.status(503).json({
+      error: "Sales-gegevens zijn tijdelijk niet beschikbaar.",
+      code: "SALES_RESPONSE_UNAVAILABLE",
+    });
+    return;
   }
+  res.json(parsed.data);
 });
 
-salesRouter.get("/sales/leads", async (req, res, next): Promise<void> => {
+salesRouter.get("/sales/leads", async (req, res): Promise<void> => {
+  const startedAt = performance.now();
+  const scope = requireSalesAdmin(req, res);
+  if (!scope) return;
   try {
-    const scope = requireSalesAdmin(req, res);
-    if (!scope) return;
     const { db } = requireDb();
     res.json(
       await db
@@ -574,7 +590,15 @@ salesRouter.get("/sales/leads", async (req, res, next): Promise<void> => {
         .limit(500),
     );
   } catch (error) {
-    next(error);
+    req.log?.error(safeErrorDiagnosticFields(error, {
+      stage: "sales_leads.query",
+      durationMs: performance.now() - startedAt,
+      tenantPresent: Boolean(scope.tenantId),
+    }), "Sales leads source unavailable");
+    res.status(503).json({
+      error: "Sales-relaties zijn tijdelijk niet beschikbaar.",
+      code: "SALES_SOURCE_UNAVAILABLE",
+    });
   }
 });
 
@@ -1110,7 +1134,10 @@ Noem de partner alleen als expertisegebied (${PARTNER_CATEGORY_LABELS[selectedPa
       dealTitle: selectedDeal?.title ?? null,
     }));
   } catch (error) {
-    req.log?.error({ err: error }, "Sales content draft generation failed");
+    req.log?.error(safeErrorDiagnosticFields(error, {
+      stage: "sales_content_draft.generate",
+      tenantPresent: Boolean(req.dbUser?.tenantId || isAdminAccessSession(req)),
+    }), "Sales content draft generation failed");
     res.status(502).json({ error: "Het AI-berichtvoorstel kon niet worden opgehaald. Probeer het opnieuw." });
   }
 });

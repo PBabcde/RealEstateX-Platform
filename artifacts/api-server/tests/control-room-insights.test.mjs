@@ -12,6 +12,7 @@ import {
   aggregateControlRoomInsights,
   countValue,
 } from "../src/lib/control-room-insights.ts";
+import { safeErrorDiagnosticFields } from "../src/lib/safe-error-diagnostics.ts";
 
 const tenantId = "00000000-0000-0000-0000-000000000001";
 const emptySources = {
@@ -58,6 +59,20 @@ function snapshotWithInsights(insights, accountCount = 0) {
     modules: [],
     events: [],
     accounts: { total: countValue([{ count: accountCount }]), activeUsers: null, recent: [] },
+    sourceStatus: {
+      accountCount: "available",
+      propertyCount: "available",
+      leads: "available",
+      traffic: "available",
+      recentAccounts: "available",
+      syncedProperties: "available",
+      deals: "available",
+      contacts: "available",
+      insightTraffic: "available",
+      insightNewAccounts: "available",
+      insightNews: "available",
+      insightPromotions: "available",
+    },
     salesCrm: {
       status: "active",
       leads: 0,
@@ -83,16 +98,20 @@ function snapshotWithInsights(insights, accountCount = 0) {
 }
 
 const { createControlRoomRouter } = await import("../src/routes/control-room.ts");
-const { loadControlRoomInsights } = await import("../src/lib/control-room.ts");
+const { loadControlRoomInsights, loadControlRoomInsightsWithStatus } = await import("../src/lib/control-room.ts");
 let responseSnapshot = snapshotWithInsights(aggregateControlRoomInsights(emptySources));
+let snapshotFailure = null;
+const routeDiagnostics = [];
 const app = express();
 app.use((req, _res, next) => {
   req.dbUser = { id: "test-admin", role: "admin", tenantId };
+  req.log = { warn: (fields, message) => routeDiagnostics.push({ fields, message }) };
   next();
 });
 app.use("/api", createControlRoomRouter({
   getSnapshot: async (requestedTenantId) => {
     assert.equal(requestedTenantId, tenantId);
+    if (snapshotFailure) throw snapshotFailure;
     return responseSnapshot;
   },
   checkNetworkHealth: async () => ({
@@ -272,4 +291,89 @@ test("a failed table query only marks metrics from that source unavailable", asy
     approvedPromotions: 0,
     archivedPromotions: 0,
   });
+});
+
+test("source loader returns independent source states and logs redacted safe diagnostics", async () => {
+  const diagnostics = [];
+  const database = fakeDatabase(new Map([
+    [trafficEventsTable, []],
+    [usersTable, [{ count: 0 }]],
+    [newsfeedPostsTable, new Error("sensitive query text must not be logged")],
+    [campaignDraftsTable, []],
+  ]));
+
+  const result = await loadControlRoomInsightsWithStatus(
+    database,
+    tenantId,
+    (fields, message) => diagnostics.push({ fields, message }),
+  );
+  assert.deepEqual(result.sourceStatus, {
+    insightTraffic: "available",
+    insightNewAccounts: "available",
+    insightNews: "unavailable",
+    insightPromotions: "available",
+  });
+  assert.equal(result.insights.pageViews, 0);
+  assert.equal(result.insights.newAccounts, 0);
+  assert.equal(result.insights.publishedNews, null);
+  assert.equal(result.insights.promotionDrafts, 0);
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].fields.stage, "control_room.insight_news");
+  assert.equal(diagnostics[0].fields.category, "internal");
+  assert.equal(diagnostics[0].fields.tenantPresent, true);
+  assert.equal(JSON.stringify(diagnostics).includes("sensitive query text"), false);
+});
+
+test("diagnostics expose only allowlisted error details and fixed safe messages", () => {
+  const fields = safeErrorDiagnosticFields(
+    Object.assign(new Error("private query with PIN 1234"), { code: "42P01" }),
+    { stage: "control_room.recent_accounts", durationMs: 17, tenantPresent: true },
+  );
+  assert.equal(fields.stage, "control_room.recent_accounts");
+  assert.equal(fields.category, "schema");
+  assert.equal(fields.errorName, "Error");
+  assert.equal(fields.code, "42P01");
+  assert.equal(fields.durationMs, 17);
+  assert.equal(fields.tenantPresent, true);
+  assert.equal(JSON.stringify(fields).includes("private query"), false);
+  assert.equal(JSON.stringify(fields).includes("1234"), false);
+});
+
+test("the Control Room returns partial data and only uses 503 when all sources fail", async () => {
+  const partial = snapshotWithInsights(aggregateControlRoomInsights(emptySources));
+  partial.sourceStatus.recentAccounts = "unavailable";
+  responseSnapshot = partial;
+  const partialResponse = await fetch(endpoint);
+  assert.equal(partialResponse.status, 200);
+  assert.equal((await partialResponse.json()).sourceStatus.recentAccounts, "unavailable");
+
+  responseSnapshot = {
+    ...partial,
+    sourceStatus: Object.fromEntries(
+      Object.keys(partial.sourceStatus).map((key) => [key, "unavailable"]),
+    ),
+  };
+  const unavailableResponse = await fetch(endpoint);
+  assert.equal(unavailableResponse.status, 503);
+  assert.deepEqual(await unavailableResponse.json(), {
+    error: "De Control Room-bronnen zijn tijdelijk niet beschikbaar.",
+    code: "CONTROL_ROOM_SOURCES_UNAVAILABLE",
+  });
+});
+
+test("snapshot exceptions return a safe 503 without raw error details", async () => {
+  routeDiagnostics.length = 0;
+  snapshotFailure = new Error("sensitive database URL and request content");
+  try {
+    const response = await fetch(endpoint);
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.code, "CONTROL_ROOM_UNAVAILABLE");
+    assert.equal(JSON.stringify(body).includes("sensitive database URL"), false);
+    assert.equal(routeDiagnostics.length, 1);
+    assert.equal(routeDiagnostics[0].fields.stage, "control_room.snapshot");
+    assert.equal(JSON.stringify(routeDiagnostics).includes("sensitive database URL"), false);
+  } finally {
+    snapshotFailure = null;
+  }
 });

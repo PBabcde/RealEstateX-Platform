@@ -181,6 +181,9 @@ export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
   "title": zod.string(),
   "summary": zod.string(),
   "location": zod.string(),
+  "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "askingPrice": zod.number().nullish(),
   "grossYieldPercent": zod.number().nullish(),
@@ -197,6 +200,7 @@ export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
   "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
   "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
   "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().url().nullable(),
   "publishedAt": zod.coerce.date().nullish(),
   "detailUrl": zod.string().nullish(),
   "isActive": zod.boolean(),
@@ -213,6 +217,9 @@ export const ListHomepageCatchesResponseItem = zod.object({
   "title": zod.string(),
   "summary": zod.string(),
   "location": zod.string(),
+  "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "askingPrice": zod.number().nullish(),
   "grossYieldPercent": zod.number().nullish(),
@@ -229,6 +236,7 @@ export const ListHomepageCatchesResponseItem = zod.object({
   "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
   "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
   "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().url().nullable(),
   "publishedAt": zod.coerce.date().nullish(),
   "detailUrl": zod.string().nullish(),
   "isActive": zod.boolean(),
@@ -316,6 +324,9 @@ export const ListAdminHomepageCatchItemsResponseItem = zod.object({
   "title": zod.string(),
   "summary": zod.string(),
   "location": zod.string(),
+  "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "askingPrice": zod.number().nullish(),
   "grossYieldPercent": zod.number().nullish(),
@@ -332,6 +343,7 @@ export const ListAdminHomepageCatchItemsResponseItem = zod.object({
   "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
   "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
   "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().url().nullable(),
   "publishedAt": zod.coerce.date().nullish(),
   "detailUrl": zod.string().nullish(),
   "isActive": zod.boolean(),
@@ -382,6 +394,8 @@ export const CreateHomepageCatchOfTheDayBody = zod.object({
   "title": zod.string().min(createHomepageCatchOfTheDayBodyTitleMin).max(createHomepageCatchOfTheDayBodyTitleMax),
   "summary": zod.string().min(createHomepageCatchOfTheDayBodySummaryMin).max(createHomepageCatchOfTheDayBodySummaryMax),
   "location": zod.string().min(createHomepageCatchOfTheDayBodyLocationMin).max(createHomepageCatchOfTheDayBodyLocationMax),
+  "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullish(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullish(),
   "propertyType": zod.string().max(createHomepageCatchOfTheDayBodyPropertyTypeMax).optional(),
   "askingPrice": zod.number().min(createHomepageCatchOfTheDayBodyAskingPriceMin).nullish(),
   "grossYieldPercent": zod.number().min(createHomepageCatchOfTheDayBodyGrossYieldPercentMin).max(createHomepageCatchOfTheDayBodyGrossYieldPercentMax).nullish(),
@@ -398,6 +412,7 @@ export const CreateHomepageCatchOfTheDayBody = zod.object({
   "vacancyStatus": zod.enum(['yes', 'no']).optional(),
   "availabilityTiming": zod.enum(['0-3 maanden', '3-6 maanden', '6-12 maanden', 'flexibel']).optional(),
   "sourceLabel": zod.string().max(createHomepageCatchOfTheDayBodySourceLabelMax).optional(),
+  "sourceUrl": zod.string().url().optional(),
   "detailUrl": zod.string().url().optional()
 })
 
@@ -406,6 +421,9 @@ export const CreateHomepageCatchOfTheDayResponse = zod.object({
   "title": zod.string(),
   "summary": zod.string(),
   "location": zod.string(),
+  "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "askingPrice": zod.number().nullish(),
   "grossYieldPercent": zod.number().nullish(),
@@ -422,6 +440,7 @@ export const CreateHomepageCatchOfTheDayResponse = zod.object({
   "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
   "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
   "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().url().nullable(),
   "publishedAt": zod.coerce.date().nullish(),
   "detailUrl": zod.string().nullish(),
   "isActive": zod.boolean(),
@@ -475,6 +494,8 @@ export const UpdateHomepageCatchOfTheDayBody = zod.object({
   "title": zod.string().min(updateHomepageCatchOfTheDayBodyTitleMin).max(updateHomepageCatchOfTheDayBodyTitleMax).optional(),
   "summary": zod.string().min(updateHomepageCatchOfTheDayBodySummaryMin).max(updateHomepageCatchOfTheDayBodySummaryMax).optional(),
   "location": zod.string().min(updateHomepageCatchOfTheDayBodyLocationMin).max(updateHomepageCatchOfTheDayBodyLocationMax).optional(),
+  "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullish(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullish(),
   "propertyType": zod.string().max(updateHomepageCatchOfTheDayBodyPropertyTypeMax).nullish(),
   "askingPrice": zod.number().min(updateHomepageCatchOfTheDayBodyAskingPriceMin).nullish(),
   "grossYieldPercent": zod.number().min(updateHomepageCatchOfTheDayBodyGrossYieldPercentMin).max(updateHomepageCatchOfTheDayBodyGrossYieldPercentMax).nullish(),
@@ -491,6 +512,7 @@ export const UpdateHomepageCatchOfTheDayBody = zod.object({
   "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
   "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
   "sourceLabel": zod.string().max(updateHomepageCatchOfTheDayBodySourceLabelMax).nullish(),
+  "sourceUrl": zod.string().url().nullish(),
   "detailUrl": zod.string().url().nullish(),
   "isActive": zod.boolean().optional()
 })
@@ -500,6 +522,9 @@ export const UpdateHomepageCatchOfTheDayResponse = zod.object({
   "title": zod.string(),
   "summary": zod.string(),
   "location": zod.string(),
+  "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "askingPrice": zod.number().nullish(),
   "grossYieldPercent": zod.number().nullish(),
@@ -516,6 +541,7 @@ export const UpdateHomepageCatchOfTheDayResponse = zod.object({
   "vacancyStatus": zod.union([zod.literal('yes'),zod.literal('no'),zod.literal(null)]).nullish(),
   "availabilityTiming": zod.union([zod.literal('0-3 maanden'),zod.literal('3-6 maanden'),zod.literal('6-12 maanden'),zod.literal('flexibel'),zod.literal(null)]).nullish(),
   "sourceLabel": zod.string().nullish(),
+  "sourceUrl": zod.string().url().nullable(),
   "publishedAt": zod.coerce.date().nullish(),
   "detailUrl": zod.string().nullish(),
   "isActive": zod.boolean(),
@@ -4327,30 +4353,39 @@ export const SalesGetContentOptionsResponse = zod.object({
  */
 export const GetSalesAnalyticsResponse = zod.object({
   "last24h": zod.object({
-  "pageViews": zod.number().int(),
-  "sessions": zod.number().int()
+  "pageViews": zod.number().int().nullable(),
+  "sessions": zod.number().int().nullable()
 }),
-  "activeSessions": zod.number().int(),
+  "activeSessions": zod.number().int().nullable(),
   "eventCounts": zod.array(zod.object({
   "eventType": zod.string(),
   "platform": zod.string().nullish(),
   "count": zod.number().int()
-})),
-  "contributionClicks": zod.number().int(),
+})).nullable(),
+  "contributionClicks": zod.number().int().nullable(),
   "topPages": zod.array(zod.object({
   "page": zod.string(),
   "views": zod.number().int()
-})),
+})).nullable(),
   "tools": zod.array(zod.object({
   "tool": zod.string(),
   "views": zod.number().int()
-})),
+})).nullable(),
   "recent": zod.array(zod.object({
   "page": zod.string(),
   "eventType": zod.string(),
   "referrer": zod.string().nullish(),
   "timestamp": zod.coerce.date()
-}))
+})).nullable(),
+  "sourceStatus": zod.object({
+  "last24h": zod.enum(['available', 'unavailable']),
+  "activeSessions": zod.enum(['available', 'unavailable']),
+  "eventCounts": zod.enum(['available', 'unavailable']),
+  "contributionClicks": zod.enum(['available', 'unavailable']),
+  "topPages": zod.enum(['available', 'unavailable']),
+  "tools": zod.enum(['available', 'unavailable']),
+  "recent": zod.enum(['available', 'unavailable'])
+})
 })
 
 
@@ -4863,6 +4898,20 @@ export const GetControlRoomResponse = zod.object({
   "promotionDrafts": zod.number().int().nullable(),
   "approvedPromotions": zod.number().int().nullable(),
   "archivedPromotions": zod.number().int().nullable()
+}),
+  "sourceStatus": zod.object({
+  "accountCount": zod.enum(['available', 'unavailable']),
+  "propertyCount": zod.enum(['available', 'unavailable']),
+  "leads": zod.enum(['available', 'unavailable']),
+  "traffic": zod.enum(['available', 'unavailable']),
+  "recentAccounts": zod.enum(['available', 'unavailable']),
+  "syncedProperties": zod.enum(['available', 'unavailable']),
+  "deals": zod.enum(['available', 'unavailable']),
+  "contacts": zod.enum(['available', 'unavailable']),
+  "insightTraffic": zod.enum(['available', 'unavailable']),
+  "insightNewAccounts": zod.enum(['available', 'unavailable']),
+  "insightNews": zod.enum(['available', 'unavailable']),
+  "insightPromotions": zod.enum(['available', 'unavailable'])
 })
 })
 

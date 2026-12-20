@@ -21,7 +21,11 @@ delete process.env.OPENAI_API_KEY;
 
 const { default: adminAccessRouter } = await import("../src/routes/admin-access.ts");
 const { default: controlRoomRouter } = await import("../src/routes/control-room.ts");
-const { isIndependentAccessRequest } = await import("../src/lib/admin-access.ts");
+const {
+  adminAccessUserForRequest,
+  createAdminAccessUser,
+  isIndependentAccessRequest,
+} = await import("../src/lib/admin-access.ts");
 const app = express();
 app.use(express.json());
 app.use("/api", adminAccessRouter);
@@ -89,6 +93,71 @@ test("admin PIN login validates the PIN and protects admin routes with an HTTP-o
 
   const cookie = cookieHeader?.split(";")[0];
   assert.ok(cookie);
+  const protectedUserRoutes = [
+    ["GET", "/api/account"],
+    ["GET", "/api/properties"],
+    ["GET", "/api/market"],
+    ["GET", "/api/phase2/modules"],
+    ["GET", "/api/dealing-room"],
+    ["GET", "/api/training"],
+    ["GET", "/api/opportunity-engine"],
+    ["POST", "/api/property-transformations/declutter"],
+    ["GET", "/api/v1/energyx/status/example"],
+  ];
+  for (const [method, path] of protectedUserRoutes) {
+    assert.equal(
+      isIndependentAccessRequest({ method, path, headers: { cookie } }),
+      true,
+      `${method} ${path} should accept the existing PIN session`,
+    );
+  }
+  const pinOwner = createAdminAccessUser();
+  assert.equal(pinOwner.id, "admin-access");
+  assert.equal(pinOwner.role, "owner");
+  assert.equal(pinOwner.tenantId, "00000000-0000-0000-0000-000000000001");
+  assert.equal((await adminAccessUserForRequest({ headers: { cookie } }, null)).id, "admin-access");
+  assert.equal(await adminAccessUserForRequest({ headers: {} }, null), null);
+  const storedUsers = [];
+  let insertAttempts = 0;
+  const fakeDatabase = {
+    select() {
+      return {
+        from() {
+          return {
+            where() {
+              return { limit: async () => storedUsers.filter((user) => user.id === "admin-access") };
+            },
+          };
+        },
+      };
+    },
+    insert() {
+      return {
+        values(value) {
+          return {
+            onConflictDoNothing: async () => {
+              insertAttempts += 1;
+              if (!storedUsers.some((user) => user.id === value.id)) {
+                storedUsers.push({
+                  ...value,
+                  email: null,
+                  lastName: null,
+                  profileImageUrl: null,
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                });
+              }
+            },
+          };
+        },
+      };
+    },
+  };
+  const persistedPinOwner = await adminAccessUserForRequest({ headers: { cookie } }, fakeDatabase);
+  const repeatedPinOwner = await adminAccessUserForRequest({ headers: { cookie } }, fakeDatabase);
+  assert.equal(persistedPinOwner.id, "admin-access");
+  assert.equal(repeatedPinOwner.id, "admin-access");
+  assert.equal(insertAttempts, 1, "the PIN owner record should be created once without overwriting");
   assert.equal(
     isIndependentAccessRequest({ method: "POST", path: "/api/admin/pin-login/" }),
     true,
@@ -171,4 +240,21 @@ test("PIN login fails closed if the session secret is missing", async () => {
   });
   assert.equal(response.status, 503);
   process.env.SESSION_SECRET = "admin-pin-test-session-secret-at-least-32";
+});
+
+test("existing failed-login rate limit still blocks attempts after its budget", async () => {
+  let blocked = false;
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    const response = await fetch(`${baseUrl}/admin/pin-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: "invalid" }),
+    });
+    if (response.status === 429) {
+      blocked = true;
+      break;
+    }
+    assert.equal(response.status, 400);
+  }
+  assert.equal(blocked, true, "the configured failed-login budget should return 429");
 });

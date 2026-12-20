@@ -40,7 +40,11 @@ router.use((req, res, next) => {
   if (routePath.startsWith("/sales/")) { salesRouter(req, res, next); return; }
   if (routePath === "/crm/contacts" || routePath.startsWith("/crm/contacts/")) { crmRouter(req, res, next); return; }
   if (req.method === "GET" && routePath === "/visitor-intent/summary") { intelligenceRouter(req, res, next); return; }
-  if (req.method === "POST" && routePath === "/assistant/coach") { assistantChatRouter(req, res, next); return; }
+  if ((req.method === "POST" && ["/assistant/coach", "/assistant/retrieve", "/assistant/documents"].includes(routePath)) ||
+      (req.method === "GET" && routePath === "/assistant/documents") ||
+      (req.method === "DELETE" && routePath.startsWith("/assistant/documents/"))) {
+    assistantChatRouter(req, res, next); return;
+  }
   next();
 });
 router.use(realEstateRouter);

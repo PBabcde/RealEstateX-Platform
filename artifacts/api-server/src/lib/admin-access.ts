@@ -1,6 +1,7 @@
 import { createHmac, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
-import { DEFAULT_TENANT_ID } from "@workspace/db";
+import { db, DEFAULT_TENANT_ID, usersTable, type User } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 const SESSION_LIFETIME_SECONDS = 8 * 60 * 60;
 const COOKIE_NAME = "realestatex_admin_session";
@@ -18,7 +19,7 @@ function adminPin(): string | undefined {
 
 function cookieHeader(req: Request): string | undefined {
   const prefix = `${COOKIE_NAME}=`;
-  const item = (req.headers.cookie ?? "")
+  const item = (req.headers?.cookie ?? "")
     .split(";")
     .map((part) => part.trim())
     .find((part) => part.startsWith(prefix));
@@ -94,9 +95,59 @@ export function adminAccessIdentity() {
   };
 }
 
+export function createAdminAccessUser(): User {
+  const now = new Date();
+  return {
+    id: "admin-access",
+    email: null,
+    firstName: "Beheerder",
+    lastName: null,
+    profileImageUrl: null,
+    role: "owner",
+    tenantId: DEFAULT_TENANT_ID,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export async function adminAccessUserForRequest(
+  req: Request,
+  database: typeof db = db,
+): Promise<User | null> {
+  if (!isAdminAccessSession(req)) return null;
+  if (!database) return createAdminAccessUser();
+
+  let [user] = await database
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, "admin-access"))
+    .limit(1);
+  if (!user) {
+    await database.insert(usersTable).values({
+      id: "admin-access",
+      firstName: "Beheerder",
+      role: "owner",
+      tenantId: DEFAULT_TENANT_ID,
+    }).onConflictDoNothing();
+    [user] = await database
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, "admin-access"))
+      .limit(1);
+  }
+  if (!user || user.tenantId !== DEFAULT_TENANT_ID || user.role !== "owner") {
+    throw new Error("Admin access identity is unavailable.");
+  }
+  return user;
+}
+
 export function isIndependentAccessRequest(req: Request): boolean {
   const path = req.path.replace(/\/+$/u, "") || "/";
   if (path === "/api/admin/pin-login" || path === "/api/admin-access/session") return true;
+  if (
+    isAdminAccessSession(req) &&
+    (path === "/api" || path.startsWith("/api/"))
+  ) return true;
   if (req.method === "POST" && [
     "/api/public/leads",
     "/api/public/innovation-intake",
@@ -119,23 +170,7 @@ export function isIndependentAccessRequest(req: Request): boolean {
     "/scenarios/wws-punten-berekenen",
     "/scenarios/overwaarde-benutten",
   ].includes(path)) return true;
-  return isAdminAccessSession(req) && (
-    path === "/api/account" ||
-    path === "/api/admin/control-room" ||
-    path === "/api/admin/coach/status" ||
-    path === "/api/admin/coach/network-health" ||
-    path.startsWith("/api/admin/homepage/") ||
-    path.startsWith("/api/admin/community/") ||
-    path.startsWith("/api/admin/business-settings") ||
-    path.startsWith("/api/sales/") ||
-    path === "/api/crm/contacts" ||
-    path.startsWith("/api/crm/contacts/") ||
-    (req.method === "GET" && path === "/api/visitor-intent/summary") ||
-    (req.method === "POST" && (
-      path === "/api/assistant/coach" ||
-      path === "/api/assistant/retrieve"
-    ))
-  );
+  return false;
 }
 
 export async function createAdminPinSession(

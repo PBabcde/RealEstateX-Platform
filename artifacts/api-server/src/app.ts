@@ -20,10 +20,14 @@ import { attachEnterpriseContext } from "./lib/enterprise-core-access";
 import { recordControlRoomError } from "./lib/control-room";
 import paymentHoldRouter from "./routes/payment-hold";
 import apiDocsRouter from "./routes/api-docs";
-import { isIndependentAccessRequest } from "./lib/admin-access";
+import {
+  adminAccessUserForRequest,
+  isIndependentAccessRequest,
+} from "./lib/admin-access";
 import { createRateLimiter } from "./lib/rate-limiter";
 import { frontendShellFallback } from "./lib/frontend-routes";
 import scenarioPagesRouter from "./routes/scenario-pages";
+import { safeErrorDiagnosticFields } from "./lib/safe-error-diagnostics";
 
 const app: Express = express();
 const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
@@ -50,6 +54,10 @@ app.use(
     },
   }),
 );
+app.use((_req, res, next) => {
+  res.locals.requestStartedAt = performance.now();
+  next();
+});
 app.disable("x-powered-by");
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use((_req, res, next) => {
@@ -105,6 +113,18 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   if (isIndependentAccessRequest(req)) { next(); return; }
   void resolveLocalUser(req, res, next);
+});
+app.use((req, _res, next) => {
+  if (!req.dbUser && (req.path === "/api" || req.path.startsWith("/api/"))) {
+    void adminAccessUserForRequest(req)
+      .then((adminAccessUser) => {
+        if (adminAccessUser) req.dbUser = adminAccessUser;
+        next();
+      })
+      .catch(next);
+    return;
+  }
+  next();
 });
 app.use("/api/core", attachEnterpriseContext, enterpriseRecoveryGuard);
 
@@ -162,8 +182,16 @@ app.use(
       return;
     }
     recordControlRoomError();
-    req.log?.error({ err: error }, "Unhandled API error");
-    res.status(500).json({ error: "Internal server error" });
+    const startedAt = res.locals.requestStartedAt;
+    req.log?.error(safeErrorDiagnosticFields(error, {
+      stage: "http.unhandled",
+      durationMs: typeof startedAt === "number" ? performance.now() - startedAt : 0,
+      tenantPresent: Boolean(req.dbUser?.tenantId),
+    }), "Unhandled API request failure");
+    res.status(500).json({
+      error: "De aanvraag kon niet worden verwerkt. Probeer het later opnieuw.",
+      code: "INTERNAL_ERROR",
+    });
   },
 );
 

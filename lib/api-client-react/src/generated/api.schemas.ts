@@ -100,6 +100,30 @@ export interface InnovationIntakeResponse {
 /**
  * @nullable
  */
+export type HomepageCatchSearchRing = typeof HomepageCatchSearchRing[keyof typeof HomepageCatchSearchRing] | null;
+
+
+export const HomepageCatchSearchRing = {
+  ring1: 'ring1',
+  ring2: 'ring2',
+  ring3: 'ring3',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchRing3Region = typeof HomepageCatchRing3Region[keyof typeof HomepageCatchRing3Region] | null;
+
+
+export const HomepageCatchRing3Region = {
+  vlaanderen: 'vlaanderen',
+  portugal: 'portugal',
+  panama: 'panama',
+} as const;
+
+/**
+ * @nullable
+ */
 export type HomepageCatchOfferingType = typeof HomepageCatchOfferingType[keyof typeof HomepageCatchOfferingType] | null;
 
 
@@ -162,6 +186,11 @@ export interface HomepageCatch {
   summary: string;
   location: string;
   /** @nullable */
+  searchRing: HomepageCatchSearchRing;
+  /** @nullable */
+  ring3Region: HomepageCatchRing3Region;
+  ownerEntered: boolean;
+  /** @nullable */
   propertyType?: string | null;
   /** @nullable */
   askingPrice?: number | null;
@@ -194,6 +223,8 @@ export interface HomepageCatch {
   /** @nullable */
   sourceLabel?: string | null;
   /** @nullable */
+  sourceUrl: string | null;
+  /** @nullable */
   publishedAt?: string | null;
   /** @nullable */
   detailUrl?: string | null;
@@ -201,6 +232,30 @@ export interface HomepageCatch {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * @nullable
+ */
+export type HomepageCatchInputSearchRing = typeof HomepageCatchInputSearchRing[keyof typeof HomepageCatchInputSearchRing] | null;
+
+
+export const HomepageCatchInputSearchRing = {
+  ring1: 'ring1',
+  ring2: 'ring2',
+  ring3: 'ring3',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchInputRing3Region = typeof HomepageCatchInputRing3Region[keyof typeof HomepageCatchInputRing3Region] | null;
+
+
+export const HomepageCatchInputRing3Region = {
+  vlaanderen: 'vlaanderen',
+  portugal: 'portugal',
+  panama: 'panama',
+} as const;
 
 export type HomepageCatchInputOfferingType = typeof HomepageCatchInputOfferingType[keyof typeof HomepageCatchInputOfferingType];
 
@@ -262,6 +317,10 @@ export interface HomepageCatchInput {
      * @maxLength 160
      */
   location: string;
+  /** @nullable */
+  searchRing?: HomepageCatchInputSearchRing;
+  /** @nullable */
+  ring3Region?: HomepageCatchInputRing3Region;
   /** @maxLength 100 */
   propertyType?: string;
   /**
@@ -314,8 +373,33 @@ export interface HomepageCatchInput {
   availabilityTiming?: HomepageCatchInputAvailabilityTiming;
   /** @maxLength 120 */
   sourceLabel?: string;
+  sourceUrl?: string;
   detailUrl?: string;
 }
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateSearchRing = typeof HomepageCatchUpdateSearchRing[keyof typeof HomepageCatchUpdateSearchRing] | null;
+
+
+export const HomepageCatchUpdateSearchRing = {
+  ring1: 'ring1',
+  ring2: 'ring2',
+  ring3: 'ring3',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateRing3Region = typeof HomepageCatchUpdateRing3Region[keyof typeof HomepageCatchUpdateRing3Region] | null;
+
+
+export const HomepageCatchUpdateRing3Region = {
+  vlaanderen: 'vlaanderen',
+  portugal: 'portugal',
+  panama: 'panama',
+} as const;
 
 /**
  * @nullable
@@ -392,6 +476,10 @@ export interface HomepageCatchUpdate {
      * @maxLength 160
      */
   location?: string;
+  /** @nullable */
+  searchRing?: HomepageCatchUpdateSearchRing;
+  /** @nullable */
+  ring3Region?: HomepageCatchUpdateRing3Region;
   /**
      * @maxLength 100
      * @nullable
@@ -458,6 +546,8 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   sourceLabel?: string | null;
+  /** @nullable */
+  sourceUrl?: string | null;
   /** @nullable */
   detailUrl?: string | null;
   isActive?: boolean;
@@ -2137,8 +2227,10 @@ export interface PublicTrafficEventInput {
 }
 
 export type SalesAnalyticsLast24h = {
-  pageViews: number;
-  sessions: number;
+  /** @nullable */
+  pageViews: number | null;
+  /** @nullable */
+  sessions: number | null;
 };
 
 export type SalesAnalyticsEventCountsItem = {
@@ -2166,14 +2258,87 @@ export type SalesAnalyticsRecentItem = {
   timestamp: string;
 };
 
+export type SalesAnalyticsSourceStatusLast24h = typeof SalesAnalyticsSourceStatusLast24h[keyof typeof SalesAnalyticsSourceStatusLast24h];
+
+
+export const SalesAnalyticsSourceStatusLast24h = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusActiveSessions = typeof SalesAnalyticsSourceStatusActiveSessions[keyof typeof SalesAnalyticsSourceStatusActiveSessions];
+
+
+export const SalesAnalyticsSourceStatusActiveSessions = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusEventCounts = typeof SalesAnalyticsSourceStatusEventCounts[keyof typeof SalesAnalyticsSourceStatusEventCounts];
+
+
+export const SalesAnalyticsSourceStatusEventCounts = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusContributionClicks = typeof SalesAnalyticsSourceStatusContributionClicks[keyof typeof SalesAnalyticsSourceStatusContributionClicks];
+
+
+export const SalesAnalyticsSourceStatusContributionClicks = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusTopPages = typeof SalesAnalyticsSourceStatusTopPages[keyof typeof SalesAnalyticsSourceStatusTopPages];
+
+
+export const SalesAnalyticsSourceStatusTopPages = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusTools = typeof SalesAnalyticsSourceStatusTools[keyof typeof SalesAnalyticsSourceStatusTools];
+
+
+export const SalesAnalyticsSourceStatusTools = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatusRecent = typeof SalesAnalyticsSourceStatusRecent[keyof typeof SalesAnalyticsSourceStatusRecent];
+
+
+export const SalesAnalyticsSourceStatusRecent = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type SalesAnalyticsSourceStatus = {
+  last24h: SalesAnalyticsSourceStatusLast24h;
+  activeSessions: SalesAnalyticsSourceStatusActiveSessions;
+  eventCounts: SalesAnalyticsSourceStatusEventCounts;
+  contributionClicks: SalesAnalyticsSourceStatusContributionClicks;
+  topPages: SalesAnalyticsSourceStatusTopPages;
+  tools: SalesAnalyticsSourceStatusTools;
+  recent: SalesAnalyticsSourceStatusRecent;
+};
+
 export interface SalesAnalytics {
   last24h: SalesAnalyticsLast24h;
-  activeSessions: number;
-  eventCounts: SalesAnalyticsEventCountsItem[];
-  contributionClicks: number;
-  topPages: SalesAnalyticsTopPagesItem[];
-  tools: SalesAnalyticsToolsItem[];
-  recent: SalesAnalyticsRecentItem[];
+  /** @nullable */
+  activeSessions: number | null;
+  /** @nullable */
+  eventCounts: SalesAnalyticsEventCountsItem[] | null;
+  /** @nullable */
+  contributionClicks: number | null;
+  /** @nullable */
+  topPages: SalesAnalyticsTopPagesItem[] | null;
+  /** @nullable */
+  tools: SalesAnalyticsToolsItem[] | null;
+  /** @nullable */
+  recent: SalesAnalyticsRecentItem[] | null;
+  sourceStatus: SalesAnalyticsSourceStatus;
 }
 
 export interface DocumentInput {
@@ -2430,6 +2595,29 @@ export type ControlRoomSnapshotInsights = {
   archivedPromotions: number | null;
 };
 
+export type ControlRoomSourceState = typeof ControlRoomSourceState[keyof typeof ControlRoomSourceState];
+
+
+export const ControlRoomSourceState = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type ControlRoomSnapshotSourceStatus = {
+  accountCount: ControlRoomSourceState;
+  propertyCount: ControlRoomSourceState;
+  leads: ControlRoomSourceState;
+  traffic: ControlRoomSourceState;
+  recentAccounts: ControlRoomSourceState;
+  syncedProperties: ControlRoomSourceState;
+  deals: ControlRoomSourceState;
+  contacts: ControlRoomSourceState;
+  insightTraffic: ControlRoomSourceState;
+  insightNewAccounts: ControlRoomSourceState;
+  insightNews: ControlRoomSourceState;
+  insightPromotions: ControlRoomSourceState;
+};
+
 export interface ControlRoomSnapshot {
   generatedAt: string;
   platform: ControlRoomSnapshotPlatform;
@@ -2444,6 +2632,7 @@ export interface ControlRoomSnapshot {
   energyx: ControlRoomSnapshotEnergyx;
   realEstateX: ControlRoomSnapshotRealEstateX;
   insights: ControlRoomSnapshotInsights;
+  sourceStatus: ControlRoomSnapshotSourceStatus;
 }
 
 /**
@@ -2514,4 +2703,9 @@ export const GetSaasEntitlementsTier = {
   INVESTOR: 'INVESTOR',
   ENTERPRISE: 'ENTERPRISE',
 } as const;
+
+export type GetControlRoom503 = {
+  error: string;
+  code: string;
+};
 
