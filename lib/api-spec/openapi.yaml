@@ -288,6 +288,18 @@ paths:
                   $ref: "#/components/schemas/HomepageCatch"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          description: The snapshot could not be validated or loaded safely
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                required: [error, code]
     post:
       operationId: createHomepageCatchOfTheDay
       tags: [enterprise]
@@ -4806,6 +4818,46 @@ components:
             - promotionDrafts
             - approvedPromotions
             - archivedPromotions
+        sourceStatus:
+          type: object
+          properties:
+            accountCount:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            propertyCount:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            leads:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            traffic:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            recentAccounts:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            syncedProperties:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            deals:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            contacts:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            insightTraffic:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            insightNewAccounts:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            insightNews:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+            insightPromotions:
+              $ref: "#/components/schemas/ControlRoomSourceState"
+          required:
+            - accountCount
+            - propertyCount
+            - leads
+            - traffic
+            - recentAccounts
+            - syncedProperties
+            - deals
+            - contacts
+            - insightTraffic
+            - insightNewAccounts
+            - insightNews
+            - insightPromotions
       required:
         - generatedAt
         - platform
@@ -4820,3 +4872,7 @@ components:
         - energyx
         - realEstateX
         - insights
+        - sourceStatus
+    ControlRoomSourceState:
+      type: string
+      enum: [available, unavailable]
