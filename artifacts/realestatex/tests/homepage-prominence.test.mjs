@@ -6,29 +6,24 @@ const landing = readFileSync(
   new URL("../src/pages/landing.tsx", import.meta.url),
   "utf8",
 );
+const homepageModules = readFileSync(
+  new URL("../src/components/homepage-modules.tsx", import.meta.url),
+  "utf8",
+);
 
-test("Catch and Golden actions are in the first homepage action group", () => {
-  const quickActions = landing.indexOf('data-testid="section-homepage-quick-actions"');
-  const scenarios = landing.indexOf('data-testid="section-scenario-guides"');
-
-  assert.notEqual(quickActions, -1);
-  assert.ok(scenarios > quickActions);
-  assert.match(landing.slice(quickActions, scenarios), /data-testid="link-quick-catch"/u);
-  assert.match(landing.slice(quickActions, scenarios), /data-testid="link-quick-golden"/u);
+test("Catch and Golden are prominent on the public homepage", () => {
   assert.match(landing, /data-testid="button-hero-catch"/u);
   assert.match(landing, /data-testid="button-hero-golden"/u);
+  assert.match(landing, /id="catch-of-the-day"/u);
+  assert.match(landing, /data-testid="section-search-rings"/u);
+  assert.match(landing, /data-testid="section-golden-intro"/u);
 });
 
-test("homepage labels the existing source scanner as admin-only and avoids live-feed claims", () => {
-  const quickActions = landing.slice(
-    landing.indexOf('data-testid="section-homepage-quick-actions"'),
-    landing.indexOf('data-testid="section-scenario-guides"'),
-  );
-
-  assert.match(quickActions, /href="\/control-room\/homepage"/u);
-  assert.match(quickActions, /Beheer · bestaande PIN-toegang/u);
-  assert.match(quickActions, /geen live web- of Funda-scan/u);
-  assert.match(quickActions, /geen live woningaanbodfeed/u);
-  assert.match(quickActions, /href="\/cirkel-1\/preview"/u);
-  assert.match(landing, /id="catch-of-the-day"/u);
+test("homepage and Catch cards avoid unsupported feed claims and incomplete citations", () => {
+  assert.match(landing, /Catch · research, geen feed/u);
+  assert.match(landing, /kandidaten die handmatig zijn ingevoerd en expliciet gepubliceerd/u);
+  assert.match(landing, /Bronlink alleen wanneer bronlabel én URL zijn opgegeven/u);
+  assert.match(homepageModules, /Geen live aanbodfeed/u);
+  assert.match(homepageModules, /Geen bronverwijzing opgegeven/u);
+  assert.match(homepageModules, /Handmatig ingevoerd/u);
 });

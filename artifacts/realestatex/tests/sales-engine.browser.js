@@ -116,8 +116,8 @@ try {
   await client.invalidateQueries({ queryKey: ["sales", "analytics"] });
   activateTab(byId("tab-traffic"));
   await waitFor(() => byId("stat-Actieve sessies (5 min)")?.textContent.includes("Niet gemeten"), "Een uitgevallen Sales-bron werd niet als Niet gemeten weergegeven.");
-  assert.equal(byId("stat-Bezoeken (24 uur)").textContent.trim(), "0", "een geslaagde lege bron moet 0 tonen");
-  assert.equal(byId("stat-Bijdrageklikken (24 uur)").textContent.trim(), "0", "een geslaagde lege bron moet 0 behouden");
+  assert(byId("stat-Bezoeken (24 uur)").textContent.trim() === "0", "een geslaagde lege bron moet 0 tonen");
+  assert(byId("stat-Bijdrageklikken (24 uur)").textContent.trim() === "0", "een geslaagde lege bron moet 0 behouden");
   assert(document.body.textContent.includes("Nog geen bezoeken gemeten."), "Een geslaagde lege paginaweergavebron werd niet als leeg getoond.");
   activateTab(byId("tab-pipeline"));
   await waitFor(() => byId("lead-card-00000000-0000-0000-0000-000000000101"), `De bestaande leadpijplijn ontbreekt. Actieve tab: ${byId("tab-pipeline").getAttribute("data-state")}; inhoud: ${document.body.innerText.slice(-1500)}`);
@@ -247,15 +247,16 @@ try {
   assert(promotionUpdate?.title === "Illustratieve Catch na beoordeling" && promotionUpdate?.summary === "Illustratief concept; geen bestaand object." && promotionUpdate?.content === "Handmatig gecontroleerde illustratieve tekst.", "De zichtbare wijzigingen zijn niet samen met goedkeuring opgeslagen.");
 
   root.render(createElement(QueryClientProvider, { client }, createElement(Landing)));
-  await waitFor(() => byId("link-energyx"), "De EnergyX-link ontbreekt op de openbare homepage.");
-  assert(byId("link-energyx").getAttribute("href") === "https://energyxsuite.nl/?ref=realestatex", "De EnergyX-link heeft niet de exacte gevraagde bestemming.");
+  await waitFor(() => byId("page-public-catch"), "De openbare Catch-homepage is niet geladen.");
+  assert(byId("button-hero-catch") && byId("button-hero-golden"), "De openbare homepage mist de prominente Catch- of Golden-actie.");
+  assert(byId("section-catch-of-the-day") && byId("section-search-rings") && byId("section-golden-intro"), "De Catch-, ringen- of Golden-sectie ontbreekt.");
   assert(![...document.querySelectorAll("a")].some((link) => link.href.includes("realestate.nl")), "De homepage linkt onverwacht naar realestate.nl.");
-  assert(byId("section-public-report-preview") === null || document.documentElement.scrollWidth <= window.innerWidth, "De homepage veroorzaakt horizontaal scrollen op mobiel.");
+  assert(document.documentElement.scrollWidth <= window.innerWidth, "De homepage veroorzaakt horizontaal scrollen op mobiel.");
 
   assert(document.documentElement.scrollWidth <= window.innerWidth, "De Sales Engine veroorzaakt horizontaal scrollen op mobiel.");
   assert(errors.length === 0, `Browserfouten: ${errors.join(" | ")}`);
   result.dataset.status = "passed";
-  result.textContent = "Coach brand and controls, EnergyX outbound link, X Innovation intake, promotion workflows, CRM partners, and 390px layout passed.";
+  result.textContent = "PIN-backed Sales status states, X Innovation intake, promotion workflows, CRM partners, Catch homepage, and 390px layout passed.";
 } catch (error) {
   result.dataset.status = "failed";
   result.textContent = error instanceof Error ? error.stack ?? error.message : String(error);

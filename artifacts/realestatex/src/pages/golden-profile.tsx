@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, ArrowUpRight, Check, CircleHelp, ShieldCheck, Trash2 } from "lucide-react";
 import {
@@ -12,6 +12,7 @@ import {
   clearGoldenProfile,
   createDefaultGoldenProfile,
   createEmptyGoldenMatchFilters,
+  filterHomepageCatches,
   filterGoldenMatches,
   filterGoldenCatches,
   GOLDEN_PROFILE_STORAGE_KEY,
@@ -22,6 +23,8 @@ import {
   type GoldenCriterionFilter,
   type GoldenMatchFilters,
   type GoldenCatchFilter,
+  type HomepageCatchRegionFilter,
+  type HomepageCatchRingFilter,
   type RankedGoldenCatch,
 } from "@/lib/catch-golden";
 
@@ -118,8 +121,8 @@ export function GoldenProfilePage() {
   const [catchSearch, setCatchSearch] = useState("");
   const [catchFilter, setCatchFilter] = useState<GoldenCatchFilter>("all");
   const [matchFilters, setMatchFilters] = useState<GoldenMatchFilters>(createEmptyGoldenMatchFilters());
-  const [ringFilter, setRingFilter] = useState("all");
-  const [ring3RegionFilter, setRing3RegionFilter] = useState("all");
+  const [ringFilter, setRingFilter] = useState<HomepageCatchRingFilter>("all");
+  const [ring3RegionFilter, setRing3RegionFilter] = useState<HomepageCatchRegionFilter>("all");
   const [ownerEnteredOnly, setOwnerEnteredOnly] = useState(false);
 
   useEffect(() => {
@@ -133,12 +136,20 @@ export function GoldenProfilePage() {
 
   const liveProfile = toProfile(form.watch());
   const rankedCatches = rankGoldenCatches(candidateQuery.data ?? [], liveProfile);
+  const ringFilteredIds = useMemo(
+    () => new Set(filterHomepageCatches(candidateQuery.data ?? [], {
+      ring: ringFilter,
+      region: ring3RegionFilter,
+      ownerEnteredOnly,
+    }).map((candidate) => candidate.id)),
+    [candidateQuery.data, ringFilter, ring3RegionFilter, ownerEnteredOnly],
+  );
   const visibleCatches = filterGoldenMatches(
-    filterGoldenCatches(rankedCatches.filter(({ candidate }) =>
-      (ringFilter === "all" || candidate.searchRing === ringFilter) &&
-      (ringFilter !== "ring3" || ring3RegionFilter === "all" || candidate.ring3Region === ring3RegionFilter) &&
-      (!ownerEnteredOnly || candidate.ownerEntered)
-    ), catchSearch, catchFilter),
+    filterGoldenCatches(
+      rankedCatches.filter(({ candidate }) => ringFilteredIds.has(candidate.id)),
+      catchSearch,
+      catchFilter,
+    ),
     matchFilters,
   );
 
@@ -213,8 +224,8 @@ export function GoldenProfilePage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold text-[#617568]">Zoek in gepubliceerde kansen<input value={catchSearch} onChange={(event) => setCatchSearch(event.target.value)} className={fieldClass} placeholder="Titel, locatie, omschrijving…" data-testid="input-golden-catch-search" /></label>
                 <label className="text-xs font-semibold text-[#617568]">Algemene matchfilter<select value={catchFilter} onChange={(event) => setCatchFilter(event.target.value as GoldenCatchFilter)} className={fieldClass} data-testid="select-golden-catch-filter"><option value="all">Alle kansen</option><option value="matches">Zonder bekende afwijking</option><option value="review">Afwijking of onbekend</option></select></label>
-                <label className="text-xs font-semibold text-[#617568]">Zoekring<select value={ringFilter} onChange={(event) => { setRingFilter(event.target.value); if (event.target.value !== "ring3") setRing3RegionFilter("all"); }} className={fieldClass} data-testid="select-golden-ring-filter"><option value="all">Alle zoekringen</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option></select></label>
-                <label className="text-xs font-semibold text-[#617568]">Regio Ring 3<select value={ring3RegionFilter} onChange={(event) => setRing3RegionFilter(event.target.value)} disabled={ringFilter !== "ring3"} className={`${fieldClass} disabled:opacity-50`} data-testid="select-golden-ring3-region"><option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
+                <label className="text-xs font-semibold text-[#617568]">Zoekring<select value={ringFilter} onChange={(event) => { setRingFilter(event.target.value as HomepageCatchRingFilter); if (event.target.value !== "ring3") setRing3RegionFilter("all"); }} className={fieldClass} data-testid="select-golden-ring-filter"><option value="all">Alle zoekringen</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option></select></label>
+                <label className="text-xs font-semibold text-[#617568]">Regio Ring 3<select value={ring3RegionFilter} onChange={(event) => setRing3RegionFilter(event.target.value as HomepageCatchRegionFilter)} disabled={ringFilter !== "ring3"} className={`${fieldClass} disabled:opacity-50`} data-testid="select-golden-ring3-region"><option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
                 <label className="flex items-center gap-2 rounded-xl border border-[#dce4dc] bg-[#f8faf7] p-3 text-xs font-semibold text-[#617568]"><input type="checkbox" checked={ownerEnteredOnly} onChange={(event) => setOwnerEnteredOnly(event.target.checked)} className="h-4 w-4 accent-[#34765d]" data-testid="checkbox-golden-owner-entered" />Alleen eigenaar-invoer</label>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
