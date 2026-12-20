@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, customFetch } from '@workspace/api-client-react';
+import { ApiError, customFetch, useGetAccount } from '@workspace/api-client-react';
 import { useUser } from '@clerk/react';
 import { Download, Loader2, RefreshCw, X, Zap } from 'lucide-react';
 import { ErrorBlock, formatEuro, formatNumber, LoadingBlock } from '@/components/ui-elements';
@@ -32,10 +32,12 @@ const numberOrNull = (form: FormData, key: string) => { const v = String(form.ge
 export function EnergyXModule({ propertyId, adres, onClose }: { propertyId: string; adres: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { user } = useUser();
+  const account = useGetAccount();
   const [view, setView] = useState<'b2b' | 'b2c'>('b2b');
   const [consent, setConsent] = useState(false);
   const [serviceDialog, setServiceDialog] = useState<'service' | 'maintenance' | null>(null);
-  const preferenceKey = user?.id ? `energyx:view:${user.id}:${propertyId}` : null;
+  const viewerId = user?.externalId ?? user?.id ?? account.data?.id;
+  const preferenceKey = viewerId ? `energyx:view:${viewerId}:${propertyId}` : null;
   useEffect(() => {
     if (!preferenceKey) {
       setView('b2b');

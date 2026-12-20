@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+
+const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+const goldenAdminSource = await readFile(new URL("../src/pages/golden-members-admin.tsx", import.meta.url), "utf8");
+
+test("all protected user pages keep the shared PIN session as an authentication alternative", () => {
+  const protectedPaths = [
+    "/dashboard",
+    "/properties",
+    "/market",
+    "/suite",
+    "/dealing-room",
+    "/training-room",
+    "/opportunity-engine",
+    "/property-transformer",
+  ];
+  for (const path of protectedPaths) {
+    assert.match(appSource, new RegExp(`<Route path="${path}"><ProtectedPage>`), `${path} remains protected`);
+  }
+  assert.match(appSource, /function ProtectedPage[\s\S]*?queryKey: \['admin-access', 'session'\][\s\S]*?pinAuthenticated[\s\S]*?return <>\{children\}<\/>/);
+});
+
+test("all administrator pages, including Golden profile management, retain the shared PIN gate", () => {
+  for (const path of [
+    "/sales",
+    "/control-room",
+    "/control-room/homepage",
+    "/control-room/content-autopilot",
+    "/control-room/golden-members",
+  ]) {
+    assert.match(appSource, new RegExp(`<Route path="${path}"><AdminProtectedPage>`), `${path} must remain admin-protected`);
+  }
+});
+
+test("PIN-only Golden profile management is protected and remains browser-local", () => {
+  assert.match(appSource, /<Route path="\/control-room\/golden-members"><AdminProtectedPage><GoldenMembersAdminPage \/><\/AdminProtectedPage><\/Route>/);
+  assert.match(goldenAdminSource, /GOLDEN_PROFILE_STORAGE_KEY/);
+  assert.match(goldenAdminSource, /window\.localStorage/);
+  assert.match(goldenAdminSource, /checked=\{consent\}/);
+  assert.match(goldenAdminSource, /disabled=\{!consent\}/);
+  assert.doesNotMatch(goldenAdminSource, /\b(fetch|customFetch)\s*\(/);
+  assert.match(goldenAdminSource, /geen serverlijst van Golden-leden/i);
+});

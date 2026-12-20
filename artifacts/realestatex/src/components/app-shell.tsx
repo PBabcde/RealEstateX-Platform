@@ -2,7 +2,7 @@ import { BarChart3, Boxes, Calculator, ChevronRight, GraduationCap, Handshake, L
 import { Link, useLocation } from 'wouter';
 import { useState, type ReactNode } from 'react';
 import { useUser, useClerk } from '@clerk/react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getGetAccountQueryKey, useGetAccount } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
 import { ModelCoach } from '@/components/model-coach';
@@ -23,6 +23,7 @@ const navItems = [
 const adminNavItems = [
   { href: '/sales', label: 'Sales & CRM', note: 'Leads & verkeer', icon: LineChart },
   { href: '/control-room', label: 'Control Room', note: 'Platformstatus', icon: SlidersHorizontal },
+  { href: '/control-room/golden-members', label: 'Golden-profielen', note: 'Lokaal profielbeheer', icon: Sparkles },
 ];
 
 export function AppShell({ children, onAddProperty, publicMode = false }: { children: ReactNode; onAddProperty?: () => void; publicMode?: boolean }) {
@@ -32,9 +33,20 @@ export function AppShell({ children, onAddProperty, publicMode = false }: { chil
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const isPublicPage = publicMode || location === '/calculators' || location === '/innovation-center';
+  const adminSession = useQuery({
+    queryKey: ['admin-access', 'session'],
+    queryFn: async () => {
+      const response = await fetch('/api/admin-access/session', { credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Adminstatus kon niet worden gecontroleerd.');
+      return response.json() as Promise<{ authenticated: boolean }>;
+    },
+    enabled: !isPublicPage,
+    staleTime: 0,
+    retry: false,
+  });
   const { data: account } = useGetAccount({ query: {
     queryKey: getGetAccountQueryKey(),
-    enabled: !isPublicPage && (Boolean(user) || location === '/sales' || location === '/control-room'),
+    enabled: !isPublicPage && (Boolean(user) || adminSession.data?.authenticated === true || location === '/sales' || location === '/control-room'),
   } });
   const email = user?.primaryEmailAddress?.emailAddress;
   const logout = async () => {

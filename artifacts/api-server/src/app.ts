@@ -20,7 +20,10 @@ import { attachEnterpriseContext } from "./lib/enterprise-core-access";
 import { recordControlRoomError } from "./lib/control-room";
 import paymentHoldRouter from "./routes/payment-hold";
 import apiDocsRouter from "./routes/api-docs";
-import { isIndependentAccessRequest } from "./lib/admin-access";
+import {
+  adminAccessUserForRequest,
+  isIndependentAccessRequest,
+} from "./lib/admin-access";
 import { createRateLimiter } from "./lib/rate-limiter";
 import { frontendShellFallback } from "./lib/frontend-routes";
 import scenarioPagesRouter from "./routes/scenario-pages";
@@ -110,6 +113,18 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   if (isIndependentAccessRequest(req)) { next(); return; }
   void resolveLocalUser(req, res, next);
+});
+app.use((req, _res, next) => {
+  if (!req.dbUser && (req.path === "/api" || req.path.startsWith("/api/"))) {
+    void adminAccessUserForRequest(req)
+      .then((adminAccessUser) => {
+        if (adminAccessUser) req.dbUser = adminAccessUser;
+        next();
+      })
+      .catch(next);
+    return;
+  }
+  next();
 });
 app.use("/api/core", attachEnterpriseContext, enterpriseRecoveryGuard);
 
