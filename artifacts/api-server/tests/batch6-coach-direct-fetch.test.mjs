@@ -41,7 +41,7 @@ test("coach uses direct fetch for the compatible chat-completions endpoint", asy
       fetch: async (url, init) => {
         request = { url, init, body: JSON.parse(init.body) };
         return jsonResponse({
-          choices: [{ message: { content: "Controleer de lokale regels." } }],
+          choices: [{ message: { content: "Controleer de lokale regels [S1]." } }],
         });
       },
     },
@@ -57,7 +57,7 @@ test("coach uses direct fetch for the compatible chat-completions endpoint", asy
   assert.equal(request.body.messages[1].content, "Wat moet ik controleren?");
   assert.match(request.body.messages[0].content, /Controleer altijd de lokale regels/u);
   assert.deepEqual(reply, {
-    answer: "Controleer de lokale regels.",
+    answer: "Controleer de lokale regels [S1].",
     sources: [{
       citationId: "S1",
       documentId: "doc-1",

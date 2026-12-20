@@ -142,9 +142,9 @@ export async function generateWithOptionalCoachContext<T>(
 }
 
 const COACH_CONTEXT_UNAVAILABLE_NOTICE =
-  "Ik kon de documentbronnen tijdelijk niet ophalen. Dit antwoord gebruikt daarom geen interne documenten en is indicatief.";
+  "De documentbronnen konden niet worden opgehaald. Ik heb ze niet kunnen controleren; het antwoord hieronder is algemene, indicatieve informatie.";
 const COACH_CONTEXT_EMPTY_NOTICE =
-  "Ik vond geen relevante interne documenten voor deze vraag. Hieronder volgt algemene, indicatieve informatie en geen antwoord op basis van interne bronnen.";
+  "Ik vond geen relevante interne documentfragmenten voor deze vraag. Dit is daarom algemene, indicatieve informatie en gebruikt geen interne bron.";
 const COACH_RESPONSE_MAX_CHARS = 6_000;
 
 export function addCoachContextUnavailableNotice(
@@ -213,6 +213,7 @@ export function coachContextLogFields(
   stage: string;
   category: string;
   storage_backend: "postgres" | "json";
+  storage_locator: "module_data" | "tenant_aware_json_fallback";
   source_count: number;
   duration_ms: number;
   error_name?: string;
@@ -256,6 +257,9 @@ export function coachContextLogFields(
     stage,
     category,
     storage_backend: storageBackend,
+    storage_locator: storageBackend === "postgres"
+      ? "module_data"
+      : "tenant_aware_json_fallback",
     source_count: context.passages.length,
     duration_ms: Number.isFinite(context.durationMs)
       ? Math.max(0, Math.min(60_000, Math.round(context.durationMs)))
@@ -883,13 +887,35 @@ export async function generateCoachReply(
         reasonCode: "upstream_invalid_payload",
       });
     }
+    const availablePassages = passages.slice(0, 4);
+    const availableCitationIds = new Set(
+      availablePassages.map(({ citationId }) => citationId),
+    );
+    const citedCitationIds = new Set<string>();
+    const safeAnswer = answer.trim().slice(0, 6_000)
+      .replace(/\[(S\d+)\]/gu, (marker, citationId: string) => {
+        if (!availableCitationIds.has(citationId)) return "";
+        citedCitationIds.add(citationId);
+        return marker;
+      })
+      .replace(/[ \t]{2,}/gu, " ")
+      .replace(/[ \t]+([,.!?;:])/gu, "$1")
+      .replace(/[ \t]+\n/gu, "\n")
+      .trim();
+    if (!safeAnswer) {
+      throw new CoachProviderError("invalid_response", {
+        reasonCode: "upstream_invalid_payload",
+      });
+    }
     return {
-      answer: answer.trim().slice(0, 6_000),
-      sources: passages.slice(0, 4).map(({ citationId, documentId, filename }) => ({
-        citationId,
-        documentId,
-        filename: filename.slice(0, 180),
-      })),
+      answer: safeAnswer,
+      sources: availablePassages
+        .filter(({ citationId }) => citedCitationIds.has(citationId))
+        .map(({ citationId, documentId, filename }) => ({
+          citationId,
+          documentId,
+          filename: filename.slice(0, 180),
+        })),
     };
   } catch (error) {
     if (error instanceof CoachProviderError) throw error;
