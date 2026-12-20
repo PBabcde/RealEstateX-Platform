@@ -121,6 +121,9 @@ test("startup creates the application tables using repeatable DDL in one transac
   );
   assert.equal(catchColumnStatements.length, 2);
   for (const column of [
+    "search_ring",
+    "ring3_region",
+    "source_url",
     "offering_type",
     "floor_area_sqm",
     "unit_count",
@@ -151,6 +154,22 @@ test("startup creates the application tables using repeatable DDL in one transac
     pool.queries.some((query) =>
       query.includes("homepage_catch_offering_type_check"),
     ),
+  );
+  for (const constraint of [
+    "homepage_catch_search_ring_check",
+    "homepage_catch_ring3_region_check",
+    "homepage_catch_ring3_pair_check",
+  ]) {
+    assert.ok(
+      pool.queries.some((query) => query.includes(constraint)),
+      `missing idempotent Catch constraint ${constraint}`,
+    );
+  }
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes('CREATE INDEX IF NOT EXISTS "homepage_catch_ring_active_updated_idx"'),
+    ),
+    "missing index for ring-filtered published Catch records",
   );
   assert.ok(
     pool.queries.some((query) =>

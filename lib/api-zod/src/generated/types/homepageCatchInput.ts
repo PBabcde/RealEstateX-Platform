@@ -9,6 +9,8 @@ import type { HomepageCatchInputAvailabilityTiming } from './homepageCatchInputA
 import type { HomepageCatchInputMonumentStatus } from './homepageCatchInputMonumentStatus';
 import type { HomepageCatchInputOfferingType } from './homepageCatchInputOfferingType';
 import type { HomepageCatchInputPermitStatus } from './homepageCatchInputPermitStatus';
+import type { HomepageCatchInputRing3Region } from './homepageCatchInputRing3Region';
+import type { HomepageCatchInputSearchRing } from './homepageCatchInputSearchRing';
 import type { HomepageCatchInputVacancyStatus } from './homepageCatchInputVacancyStatus';
 
 export interface HomepageCatchInput {
@@ -27,6 +29,10 @@ export interface HomepageCatchInput {
      * @maxLength 160
      */
   location: string;
+  /** @nullable */
+  searchRing?: HomepageCatchInputSearchRing;
+  /** @nullable */
+  ring3Region?: HomepageCatchInputRing3Region;
   /** @maxLength 100 */
   propertyType?: string;
   /**
@@ -79,5 +85,6 @@ export interface HomepageCatchInput {
   availabilityTiming?: HomepageCatchInputAvailabilityTiming;
   /** @maxLength 120 */
   sourceLabel?: string;
+  sourceUrl?: string;
   detailUrl?: string;
 }

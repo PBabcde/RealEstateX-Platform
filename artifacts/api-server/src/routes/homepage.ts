@@ -34,6 +34,9 @@ const catchResponseFields = {
   title: homepageCatchTable.title,
   summary: homepageCatchTable.summary,
   location: homepageCatchTable.location,
+  searchRing: homepageCatchTable.searchRing,
+  ring3Region: homepageCatchTable.ring3Region,
+  ownerEntered: sql<boolean>`coalesce(${homepageCatchTable.createdBy} = 'admin-access', false)`,
   propertyType: homepageCatchTable.propertyType,
   askingPrice: homepageCatchTable.askingPrice,
   grossYieldPercent: homepageCatchTable.grossYieldPercent,
@@ -50,6 +53,7 @@ const catchResponseFields = {
   vacancyStatus: homepageCatchTable.vacancyStatus,
   availabilityTiming: homepageCatchTable.availabilityTiming,
   sourceLabel: homepageCatchTable.sourceLabel,
+  sourceUrl: homepageCatchTable.sourceUrl,
   detailUrl: homepageCatchTable.detailUrl,
   isActive: homepageCatchTable.isActive,
   publishedAt: homepageCatchTable.publishedAt,
@@ -85,10 +89,18 @@ function formatNewsPost<T extends { archivedAt: Date | null; restoredAt: Date | 
 function safeUrl(value: string | null | undefined): boolean {
   if (!value) return true;
   try {
-    return new URL(value).protocol === "https:";
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
   } catch {
     return false;
   }
+}
+
+function validRingAssignment(input: {
+  searchRing?: string | null;
+  ring3Region?: string | null;
+}): boolean {
+  return !input.ring3Region || input.searchRing === "ring3";
 }
 
 export function isValidIban(value: string): boolean {
@@ -270,8 +282,12 @@ router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> 
     invalid(res, "Controleer de titel, locatie, omschrijving en bedragen.");
     return;
   }
-  if (!safeUrl(parsed.data.detailUrl)) {
-    invalid(res, "Een detailpagina moet een geldige HTTPS-link zijn.");
+  if (!safeUrl(parsed.data.detailUrl) || !safeUrl(parsed.data.sourceUrl)) {
+    invalid(res, "Bron- en detaillinks moeten geldige HTTPS-links zonder inloggegevens zijn.");
+    return;
+  }
+  if (!validRingAssignment(parsed.data)) {
+    invalid(res, "Kies Ring 3 voordat je een regio van Ring 3 invult.");
     return;
   }
   try {
@@ -310,8 +326,17 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
     invalid(res, "Er zijn geen geldige wijzigingen ingevuld.");
     return;
   }
-  if (parsed.data.detailUrl !== undefined && !safeUrl(parsed.data.detailUrl)) {
-    invalid(res, "Een detailpagina moet een geldige HTTPS-link zijn.");
+  if ((parsed.data.detailUrl !== undefined && !safeUrl(parsed.data.detailUrl)) ||
+      (parsed.data.sourceUrl !== undefined && !safeUrl(parsed.data.sourceUrl))) {
+    invalid(res, "Bron- en detaillinks moeten geldige HTTPS-links zonder inloggegevens zijn.");
+    return;
+  }
+  if (!validRingAssignment(parsed.data)) {
+    invalid(res, "Kies Ring 3 voordat je een regio van Ring 3 invult.");
+    return;
+  }
+  if (parsed.data.isActive !== undefined && !isAdminAccessSession(req)) {
+    res.status(403).json({ error: "Alleen de eigenaar via de bestaande PIN-sessie kan een Catch publiceren of intrekken." });
     return;
   }
   try {

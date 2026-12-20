@@ -127,6 +127,13 @@
       "when": 1797700000000,
       "tag": "0017_catch_of_the_day_scorecard",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797779547139,
+      "tag": "0018_homepage_catch_rings",
+      "breakpoints": true
     }
   ]
 }

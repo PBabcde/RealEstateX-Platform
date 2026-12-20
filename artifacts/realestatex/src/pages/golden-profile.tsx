@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, Check, CircleHelp, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, CircleHelp, ShieldCheck, Trash2 } from "lucide-react";
 import {
   type HomepageCatch,
   getListHomepageCatchesQueryKey,
@@ -18,7 +18,6 @@ import {
   parseGoldenProfile,
   rankGoldenCatches,
   saveGoldenProfile,
-  GOLDEN_OFFER_GUARDRAIL,
   type GoldenWishProfile,
   type GoldenCriterionFilter,
   type GoldenMatchFilters,
@@ -48,6 +47,7 @@ type ProfileFormValues = {
 const fieldClass = "mt-1.5 w-full rounded-xl border border-[#d4dce1] bg-[#fffefa] px-3.5 py-3 text-sm text-[#24384a] outline-none transition focus:border-[#477b68] focus:ring-2 focus:ring-[#477b68]/15";
 const cardClass = "rounded-2xl border border-[#dce2e0] bg-[#fffefa] p-5 sm:p-7";
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const ringLabels = { ring1: "Ring 1 · Gorinchem e.o.", ring2: "Ring 2 · Het Gooi", ring3: "Ring 3" } as const;
 
 function profileValues(profile: GoldenWishProfile): ProfileFormValues {
   return {
@@ -118,6 +118,9 @@ export function GoldenProfilePage() {
   const [catchSearch, setCatchSearch] = useState("");
   const [catchFilter, setCatchFilter] = useState<GoldenCatchFilter>("all");
   const [matchFilters, setMatchFilters] = useState<GoldenMatchFilters>(createEmptyGoldenMatchFilters());
+  const [ringFilter, setRingFilter] = useState("all");
+  const [ring3RegionFilter, setRing3RegionFilter] = useState("all");
+  const [ownerEnteredOnly, setOwnerEnteredOnly] = useState(false);
 
   useEffect(() => {
     const stored = parseGoldenProfile(window.localStorage.getItem(GOLDEN_PROFILE_STORAGE_KEY));
@@ -131,7 +134,11 @@ export function GoldenProfilePage() {
   const liveProfile = toProfile(form.watch());
   const rankedCatches = rankGoldenCatches(candidateQuery.data ?? [], liveProfile);
   const visibleCatches = filterGoldenMatches(
-    filterGoldenCatches(rankedCatches, catchSearch, catchFilter),
+    filterGoldenCatches(rankedCatches.filter(({ candidate }) =>
+      (ringFilter === "all" || candidate.searchRing === ringFilter) &&
+      (ringFilter !== "ring3" || ring3RegionFilter === "all" || candidate.ring3Region === ring3RegionFilter) &&
+      (!ownerEnteredOnly || candidate.ownerEntered)
+    ), catchSearch, catchFilter),
     matchFilters,
   );
 
@@ -206,6 +213,9 @@ export function GoldenProfilePage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold text-[#617568]">Zoek in gepubliceerde kansen<input value={catchSearch} onChange={(event) => setCatchSearch(event.target.value)} className={fieldClass} placeholder="Titel, locatie, omschrijving…" data-testid="input-golden-catch-search" /></label>
                 <label className="text-xs font-semibold text-[#617568]">Algemene matchfilter<select value={catchFilter} onChange={(event) => setCatchFilter(event.target.value as GoldenCatchFilter)} className={fieldClass} data-testid="select-golden-catch-filter"><option value="all">Alle kansen</option><option value="matches">Zonder bekende afwijking</option><option value="review">Afwijking of onbekend</option></select></label>
+                <label className="text-xs font-semibold text-[#617568]">Zoekring<select value={ringFilter} onChange={(event) => { setRingFilter(event.target.value); if (event.target.value !== "ring3") setRing3RegionFilter("all"); }} className={fieldClass} data-testid="select-golden-ring-filter"><option value="all">Alle zoekringen</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option></select></label>
+                <label className="text-xs font-semibold text-[#617568]">Regio Ring 3<select value={ring3RegionFilter} onChange={(event) => setRing3RegionFilter(event.target.value)} disabled={ringFilter !== "ring3"} className={`${fieldClass} disabled:opacity-50`} data-testid="select-golden-ring3-region"><option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
+                <label className="flex items-center gap-2 rounded-xl border border-[#dce4dc] bg-[#f8faf7] p-3 text-xs font-semibold text-[#617568]"><input type="checkbox" checked={ownerEnteredOnly} onChange={(event) => setOwnerEnteredOnly(event.target.checked)} className="h-4 w-4 accent-[#34765d]" data-testid="checkbox-golden-owner-entered" />Alleen eigenaar-invoer</label>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="text-xs font-semibold text-[#617568]">Minimale matchscore (0–100)<input type="number" min="0" max="100" value={matchFilters.minimumScore ?? ""} onChange={(event) => setMatchFilters({ ...matchFilters, minimumScore: event.target.value.trim() ? Number(event.target.value) : null })} className={fieldClass} data-testid="input-golden-minimum-score" /></label>
@@ -262,11 +272,11 @@ export function GoldenProfilePage() {
           </Form>
         </section>
 
-        <aside className="mt-5 flex gap-3 rounded-2xl border border-[#d9c9b8] bg-[#f6f0e7] p-5 text-[#574b3d]" data-testid="notice-offer-guardrail">
-          <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#8c704a]" />
-          <p className="text-xs leading-5"><strong className="text-sm">Beslisgrens</strong><br />{GOLDEN_OFFER_GUARDRAIL}</p>
+        <aside className="mt-5 flex gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f7f6ef] p-5 text-[#58695d]" data-testid="notice-profile-local">
+          <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#66816a]" />
+          <div className="flex flex-1 flex-wrap items-center justify-between gap-3"><p className="text-xs leading-5"><strong className="text-sm">Alleen in deze browser</strong><br />Je wensen worden niet naar de server verstuurd. Je kunt later terugkeren; er worden geen notificaties verzonden.</p><Link href="/" className="rounded-lg border border-[#ccd6ca] bg-white/70 px-3 py-2 text-[11px] font-bold text-[#526c56]" data-testid="link-golden-return-later">Later verder</Link></div>
         </aside>
-        <footer className="mt-8 border-t border-[#dce2e0] pt-5 text-xs text-[#74818b]"><Link href="/" className="font-semibold text-[#526b79] underline underline-offset-4" data-testid="link-profile-public-site">Terug naar de publieke RealEstateX-site</Link><span className="mx-2">·</span>Geen live aanbodfeed. Kandidaatdata kan onvolledig zijn.</footer>
+        <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#dce2e0] pt-5 text-xs text-[#74818b]"><Link href="/" className="font-semibold text-[#526b79] underline underline-offset-4" data-testid="link-profile-public-site">Terug naar gepubliceerde Catch-kandidaten</Link><span>Geen live aanbodfeed · ontbrekende gegevens blijven onbekend.</span></footer>
       </div>
     </main>
   );
@@ -276,12 +286,13 @@ function GoldenCatchCard({ entry }: { entry: RankedGoldenCatch<HomepageCatch> })
   const { candidate, match } = entry;
   return <article className="rounded-xl border border-[#d5e1d8] bg-[#fbfcfa] p-4" data-testid={`card-golden-match-${candidate.id}`}>
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h3 className="display text-lg font-bold text-[#24384a]">{candidate.title || "Titel onbekend"}</h3><p className="mt-1 text-xs font-semibold text-[#667c6d]">{candidate.location || "Locatie onbekend"} · {candidate.propertyType ?? "Type onbekend"} · {candidate.publishedAt ? new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" }).format(new Date(candidate.publishedAt)) : "publicatiedatum onbekend"}</p></div>
+      <div><h3 className="display text-lg font-bold text-[#24384a]">{candidate.title || "Titel onbekend"}</h3><p className="mt-1 text-xs font-semibold text-[#667c6d]">{candidate.location || "Locatie onbekend"} · {candidate.propertyType ?? "Type onbekend"} · {candidate.searchRing ? `${ringLabels[candidate.searchRing]}${candidate.searchRing === "ring3" && candidate.ring3Region ? ` · ${candidate.ring3Region}` : ""}` : "Zoekring onbekend"} · {candidate.publishedAt ? new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" }).format(new Date(candidate.publishedAt)) : "publicatiedatum onbekend"}</p></div>
       <div className="rounded-lg border border-[#d3dfd5] bg-white px-3 py-1.5 text-right"><span className="mono text-xl font-bold text-[#34765d]">{match.score ?? "—"}</span><span className="text-[10px] text-[#718276]"> / 100</span><p className="text-[9px] text-[#718276]">{match.earnedPoints}/{match.possiblePoints} punten</p></div>
     </div>
     <p className="mt-3 text-sm leading-6 text-[#53695a]">{candidate.summary || "Omschrijving onbekend."}</p>
     <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-semibold text-[#667c6d]">
-      <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">{candidate.sourceLabel ? `Bron: ${candidate.sourceLabel} · niet gecontroleerd` : "Bronlabel niet opgegeven"}</span>
+      {candidate.ownerEntered && <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">Eigenaar ingevoerd</span>}
+      {candidate.sourceLabel?.trim() && candidate.sourceUrl?.trim() ? <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-[#edf3ee] px-2.5 py-1 underline underline-offset-2" data-testid={`link-golden-source-${candidate.id}`}>Bron: {candidate.sourceLabel} · niet gecontroleerd <ArrowUpRight size={11} /></a> : <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">Geen bronverwijzing opgegeven</span>}
       <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">{candidate.permitStatus == null ? "Vergunning onbekend / niet gecontroleerd" : `Vergunningstatus ${candidate.permitStatus} · ingevoerd`}</span>
     </div>
     <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">

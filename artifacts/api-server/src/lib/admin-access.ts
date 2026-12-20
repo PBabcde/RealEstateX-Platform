@@ -128,12 +128,15 @@ export function isIndependentAccessRequest(req: Request): boolean {
     path.startsWith("/api/admin/community/") ||
     path.startsWith("/api/admin/business-settings") ||
     path.startsWith("/api/sales/") ||
+    (path === "/api/assistant/documents" ||
+      path.startsWith("/api/assistant/documents/")) ||
     path === "/api/crm/contacts" ||
     path.startsWith("/api/crm/contacts/") ||
     (req.method === "GET" && path === "/api/visitor-intent/summary") ||
     (req.method === "POST" && (
       path === "/api/assistant/coach" ||
-      path === "/api/assistant/retrieve"
+      path === "/api/assistant/retrieve" ||
+      path === "/api/assistant/documents"
     ))
   );
 }

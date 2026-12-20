@@ -74,13 +74,17 @@ const router: IRouter = Router();
 router.use((req, res, next) => {
   const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
   const retrievalRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/retrieve";
-  if ((coachRoute || retrievalRoute) && isAdminAccessSession(req)) { next(); return; }
+  const documentRoute = req.path.replace(/\/+$/u, "") === "/assistant/documents" ||
+    req.path.startsWith("/assistant/documents/");
+  if ((coachRoute || retrievalRoute || documentRoute) && isAdminAccessSession(req)) { next(); return; }
   requireAuthentication(req, res, next);
 });
 router.use((req, res, next) => {
   const coachRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/coach";
   const retrievalRoute = req.method === "POST" && req.path.replace(/\/+$/u, "") === "/assistant/retrieve";
-  if ((coachRoute || retrievalRoute) && isAdminAccessSession(req)) {
+  const documentRoute = req.path.replace(/\/+$/u, "") === "/assistant/documents" ||
+    req.path.startsWith("/assistant/documents/");
+  if ((coachRoute || retrievalRoute || documentRoute) && isAdminAccessSession(req)) {
     const identity = adminAccessIdentity();
     req.enterpriseContext = {
       actorId: identity.actorId,
@@ -109,6 +113,13 @@ function now(): string {
 
 const allowCoachMessage = createRateLimiter(12, 60_000);
 const allowAssistantRequest = createRateLimiter(60, 60_000);
+
+function getAssistantStorageIdentity(req: Parameters<typeof router.get>[1] extends never ? never : any) {
+  const admin = isAdminAccessSession(req) ? adminAccessIdentity() : undefined;
+  const ownerId = req.dbUser?.id ?? admin?.actorId;
+  const tenantId = req.enterpriseContext?.tenantId ?? admin?.tenantId;
+  return ownerId && tenantId ? { ownerId, tenantId } : undefined;
+}
 
 router.use((req, res, next) => {
   const actor = req.dbUser?.id ?? (isAdminAccessSession(req) ? adminAccessIdentity().actorId : req.ip);
@@ -324,14 +335,24 @@ router.post("/assistant/ask", async (req, res): Promise<void> => {
 });
 
 router.get("/assistant/documents", async (req, res): Promise<void> => {
+  const identity = getAssistantStorageIdentity(req);
+  if (!identity) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
   const documents = await listDocuments(
-    req.dbUser!.id,
-    req.enterpriseContext!.tenantId,
+    identity.ownerId,
+    identity.tenantId,
   );
   res.json(ListAssistantDocumentsResponse.parse({ status: "ok", documents }));
 });
 
 router.post("/assistant/documents", async (req, res): Promise<void> => {
+  const identity = getAssistantStorageIdentity(req);
+  if (!identity) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
   const body = IngestAssistantDocumentBody.safeParse(req.body);
   if (!body.success) {
     res.status(400).json({ error: body.error.message });
@@ -339,8 +360,8 @@ router.post("/assistant/documents", async (req, res): Promise<void> => {
   }
   try {
     const document = await ingestDocument({
-      ownerId: req.dbUser!.id,
-      tenantId: req.enterpriseContext!.tenantId,
+      ownerId: identity.ownerId,
+      tenantId: identity.tenantId,
       filename: body.data.filename,
       content: body.data.content,
       contentType: body.data.contentType,
@@ -351,11 +372,14 @@ router.post("/assistant/documents", async (req, res): Promise<void> => {
       .status(201)
       .json(IngestAssistantDocumentResponse.parse({ status: "ok", document }));
   } catch (error) {
-    res
-      .status(400)
-      .json({
-        error: error instanceof Error ? error.message : "Invalid document",
-      });
+    req.log?.warn({
+      stage: "rag_document_ingest",
+      category: "document_rejected",
+      errorName: error instanceof Error ? error.name : "Error",
+      tenantPresent: Boolean(identity.tenantId),
+      documentCount: 0,
+    }, "RAG document ingestion rejected");
+    res.status(400).json({ error: "Het document kon niet worden verwerkt. Controleer bestandstype en inhoud." });
   }
 });
 
@@ -367,10 +391,15 @@ router.delete(
       res.status(400).json({ error: params.error.message });
       return;
     }
+    const identity = getAssistantStorageIdentity(req);
+    if (!identity) {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
     const deleted = await deleteDocument(
-      req.dbUser!.id,
+      identity.ownerId,
       params.data.documentId,
-      req.enterpriseContext!.tenantId,
+      identity.tenantId,
     );
     if (!deleted) {
       res.status(404).json({ error: "Document not found" });

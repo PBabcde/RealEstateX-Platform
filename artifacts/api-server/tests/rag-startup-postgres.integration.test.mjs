@@ -54,9 +54,43 @@ test("startup upgrades legacy RAG storage idempotently and keeps tenant data iso
          (entity_type, entity_id, source_class, source_boundary)
        VALUES ('module_data', 'legacy-row', 'CANONICAL', 'module:RealEstateX')`,
     );
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS homepage_catch_of_the_day (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        is_active boolean NOT NULL DEFAULT false,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
 
     await initializeStartupTables(pool);
     await initializeStartupTables(pool);
+
+    const catchColumns = await pool.query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND table_name = 'homepage_catch_of_the_day'`,
+    );
+    const catchColumnNames = new Set(catchColumns.rows.map((row) => row.column_name));
+    for (const column of ["search_ring", "ring3_region", "source_url"]) {
+      assert.ok(catchColumnNames.has(column), `startup must add ${column} to a legacy Catch table`);
+    }
+    const catchConstraints = await pool.query(
+      `SELECT conname FROM pg_constraint
+       WHERE conrelid = 'homepage_catch_of_the_day'::regclass`,
+    );
+    for (const constraint of [
+      "homepage_catch_search_ring_check",
+      "homepage_catch_ring3_region_check",
+      "homepage_catch_ring3_pair_check",
+    ]) {
+      assert.ok(catchConstraints.rows.some((row) => row.conname === constraint));
+    }
+    const catchIndex = await pool.query(
+      `SELECT indexname FROM pg_indexes
+       WHERE schemaname = current_schema()
+         AND tablename = 'homepage_catch_of_the_day'`,
+    );
+    assert.ok(catchIndex.rows.some((row) => row.indexname === "homepage_catch_ring_active_updated_idx"));
 
     const columns = await pool.query(
       `SELECT column_name FROM information_schema.columns

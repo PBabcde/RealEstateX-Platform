@@ -50,7 +50,7 @@ export const homepageCatchTable = pgTable(
     index("homepage_catch_ring_active_updated_idx").on(table.searchRing, table.isActive, table.updatedAt),
     check("homepage_catch_search_ring_check", sql`${table.searchRing} is null or ${table.searchRing} in ('ring1', 'ring2', 'ring3')`),
     check("homepage_catch_ring3_region_check", sql`${table.ring3Region} is null or ${table.ring3Region} in ('vlaanderen', 'portugal', 'panama')`),
-    check("homepage_catch_ring3_pair_check", sql`${table.searchRing} = 'ring3' or ${table.ring3Region} is null`),
+    check("homepage_catch_ring3_pair_check", sql`${table.ring3Region} is null or ${table.searchRing} is not distinct from 'ring3'`),
     check("homepage_catch_price_check", sql`${table.askingPrice} is null or ${table.askingPrice} >= 0`),
     check("homepage_catch_yield_check", sql`${table.grossYieldPercent} is null or ${table.grossYieldPercent} between 0 and 100`),
     check("homepage_catch_offering_type_check", sql`${table.offeringType} is null or ${table.offeringType} in ('koop', 'huur')`),

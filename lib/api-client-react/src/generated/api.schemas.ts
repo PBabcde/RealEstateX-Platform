@@ -100,6 +100,30 @@ export interface InnovationIntakeResponse {
 /**
  * @nullable
  */
+export type HomepageCatchSearchRing = typeof HomepageCatchSearchRing[keyof typeof HomepageCatchSearchRing] | null;
+
+
+export const HomepageCatchSearchRing = {
+  ring1: 'ring1',
+  ring2: 'ring2',
+  ring3: 'ring3',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchRing3Region = typeof HomepageCatchRing3Region[keyof typeof HomepageCatchRing3Region] | null;
+
+
+export const HomepageCatchRing3Region = {
+  vlaanderen: 'vlaanderen',
+  portugal: 'portugal',
+  panama: 'panama',
+} as const;
+
+/**
+ * @nullable
+ */
 export type HomepageCatchOfferingType = typeof HomepageCatchOfferingType[keyof typeof HomepageCatchOfferingType] | null;
 
 
@@ -162,6 +186,11 @@ export interface HomepageCatch {
   summary: string;
   location: string;
   /** @nullable */
+  searchRing: HomepageCatchSearchRing;
+  /** @nullable */
+  ring3Region: HomepageCatchRing3Region;
+  ownerEntered: boolean;
+  /** @nullable */
   propertyType?: string | null;
   /** @nullable */
   askingPrice?: number | null;
@@ -194,6 +223,8 @@ export interface HomepageCatch {
   /** @nullable */
   sourceLabel?: string | null;
   /** @nullable */
+  sourceUrl: string | null;
+  /** @nullable */
   publishedAt?: string | null;
   /** @nullable */
   detailUrl?: string | null;
@@ -201,6 +232,30 @@ export interface HomepageCatch {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * @nullable
+ */
+export type HomepageCatchInputSearchRing = typeof HomepageCatchInputSearchRing[keyof typeof HomepageCatchInputSearchRing] | null;
+
+
+export const HomepageCatchInputSearchRing = {
+  ring1: 'ring1',
+  ring2: 'ring2',
+  ring3: 'ring3',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchInputRing3Region = typeof HomepageCatchInputRing3Region[keyof typeof HomepageCatchInputRing3Region] | null;
+
+
+export const HomepageCatchInputRing3Region = {
+  vlaanderen: 'vlaanderen',
+  portugal: 'portugal',
+  panama: 'panama',
+} as const;
 
 export type HomepageCatchInputOfferingType = typeof HomepageCatchInputOfferingType[keyof typeof HomepageCatchInputOfferingType];
 
@@ -262,6 +317,10 @@ export interface HomepageCatchInput {
      * @maxLength 160
      */
   location: string;
+  /** @nullable */
+  searchRing?: HomepageCatchInputSearchRing;
+  /** @nullable */
+  ring3Region?: HomepageCatchInputRing3Region;
   /** @maxLength 100 */
   propertyType?: string;
   /**
@@ -314,8 +373,33 @@ export interface HomepageCatchInput {
   availabilityTiming?: HomepageCatchInputAvailabilityTiming;
   /** @maxLength 120 */
   sourceLabel?: string;
+  sourceUrl?: string;
   detailUrl?: string;
 }
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateSearchRing = typeof HomepageCatchUpdateSearchRing[keyof typeof HomepageCatchUpdateSearchRing] | null;
+
+
+export const HomepageCatchUpdateSearchRing = {
+  ring1: 'ring1',
+  ring2: 'ring2',
+  ring3: 'ring3',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateRing3Region = typeof HomepageCatchUpdateRing3Region[keyof typeof HomepageCatchUpdateRing3Region] | null;
+
+
+export const HomepageCatchUpdateRing3Region = {
+  vlaanderen: 'vlaanderen',
+  portugal: 'portugal',
+  panama: 'panama',
+} as const;
 
 /**
  * @nullable
@@ -392,6 +476,10 @@ export interface HomepageCatchUpdate {
      * @maxLength 160
      */
   location?: string;
+  /** @nullable */
+  searchRing?: HomepageCatchUpdateSearchRing;
+  /** @nullable */
+  ring3Region?: HomepageCatchUpdateRing3Region;
   /**
      * @maxLength 100
      * @nullable
@@ -458,6 +546,8 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   sourceLabel?: string | null;
+  /** @nullable */
+  sourceUrl?: string | null;
   /** @nullable */
   detailUrl?: string | null;
   isActive?: boolean;
