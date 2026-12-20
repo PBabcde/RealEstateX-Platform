@@ -32,6 +32,7 @@ import {
   ingestDocument,
   listDocuments,
   retrieveDocuments,
+  retrieveDocumentsWithMetrics,
   type RagPassage,
 } from "../lib/rag-storage";
 import {
@@ -45,6 +46,7 @@ import { createRateLimiter } from "../lib/rate-limiter";
 import {
   coachRequestFailureLogFields,
   coachContextLogFields,
+  coachCitationLogFields,
   coachConfigurationErrorCategory,
   coachErrorMessage,
   CoachProviderError,
@@ -158,14 +160,23 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
   let failureStage: "provider_request" | "response_validation" = "provider_request";
   try {
     const context = await retrieveCoachContext(
-      () => retrieveDocuments(
+      () => retrieveDocumentsWithMetrics(
         ownerId,
         message,
         req.enterpriseContext!.tenantId,
         4,
       ),
     );
-    const contextFields = coachContextLogFields(context, storageMode);
+    const requestMetadata = {
+      tenantPresent: Boolean(req.enterpriseContext?.tenantId),
+      ownerPresent: Boolean(ownerId),
+      databaseUrlConfigured: storageMode === "postgres",
+    };
+    const contextFields = coachContextLogFields(
+      context,
+      storageMode,
+      requestMetadata,
+    );
     if (context.availability === "unavailable") {
       req.log?.warn(contextFields, "Model coach context retrieval failed");
     } else {
@@ -181,6 +192,10 @@ router.post("/assistant/coach", async (req, res): Promise<void> => {
       settings,
       {},
       context.availability,
+    );
+    req.log?.info(
+      coachCitationLogFields(context, result.sources.length, requestMetadata),
+      "Model coach citation mapping completed",
     );
     failureStage = "response_validation";
     const response = PostAssistantCoachMessageResponse.parse(result);
@@ -379,9 +394,13 @@ router.post("/assistant/retrieve", async (req, res): Promise<void> => {
     return;
   }
   const context = await retrieveCoachContext(() =>
-    retrieveDocuments(ownerId, body.data.query, tenantId, body.data.topK),
+    retrieveDocumentsWithMetrics(ownerId, body.data.query, tenantId, body.data.topK),
   );
-  const diagnostics = coachContextLogFields(context, storageMode);
+  const diagnostics = coachContextLogFields(context, storageMode, {
+    tenantPresent: Boolean(tenantId),
+    ownerPresent: Boolean(ownerId),
+    databaseUrlConfigured: storageMode === "postgres",
+  });
   if (context.availability === "unavailable") {
     req.log?.warn(diagnostics, "Assistant document retrieval unavailable");
     res.status(503).json({

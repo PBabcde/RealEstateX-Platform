@@ -32,6 +32,7 @@ test("startup creates the application tables using repeatable DDL in one transac
 
   const statements = pool.queries.filter((query) => query.startsWith("CREATE TABLE"));
   for (const table of [
+    "trust_metadata",
     "module_data",
     "leads",
     "newsfeed_posts",
@@ -70,12 +71,24 @@ test("startup creates the application tables using repeatable DDL in one transac
     ),
     "missing additive tenant column upgrade for legacy module_data",
   );
-  assert.ok(
-    pool.queries.some((query) =>
-      query.includes("module_data_tenant_id_module_name_data_key_pk"),
-    ),
-    "missing tenant-scoped module_data primary key",
+  for (const column of ["source_file", "updated_at"]) {
+    assert.ok(
+      pool.queries.some((query) =>
+        query.includes(`ADD COLUMN IF NOT EXISTS "${column}"`),
+      ),
+      `missing additive module_data column upgrade for ${column}`,
+    );
+  }
+  const primaryKeyMigration = pool.queries.find((query) =>
+    query.includes("pg_get_constraintdef(oid)") &&
+    query.includes("module_data"),
   );
+  assert.ok(primaryKeyMigration, "missing tenant-scoped module_data primary key");
+  assert.match(primaryKeyMigration, /pg_get_constraintdef\(oid\)/u);
+  assert.match(primaryKeyMigration, /PRIMARY KEY \(module_name, data_key\)/u);
+  assert.match(primaryKeyMigration, /PRIMARY KEY \(tenant_id, module_name, data_key\)/u);
+  assert.match(primaryKeyMigration, /DROP CONSTRAINT "module_data_module_name_data_key_pk"/u);
+  assert.doesNotMatch(primaryKeyMigration, /DROP TABLE|DELETE FROM|TRUNCATE/iu);
   assert.ok(
     pool.queries.some((query) =>
       query.includes('CREATE INDEX IF NOT EXISTS "module_data_tenant_updated_idx"'),
@@ -83,7 +96,23 @@ test("startup creates the application tables using repeatable DDL in one transac
     "missing module_data tenant index",
   );
   assert.ok(
-    pool.queries.every((query) => !/\b(?:DELETE FROM|TRUNCATE)\b/iu.test(query)),
+    pool.queries.some((query) =>
+      query.includes('CREATE INDEX IF NOT EXISTS "trust_metadata_boundary_idx"') &&
+      query.includes('"tenant_id", "source_boundary"'),
+    ),
+    "missing tenant-scoped trust metadata index required by document ingestion",
+  );
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes("trust_metadata_tenant_id_entity_type_entity_id_pk") &&
+      query.includes("pg_get_constraintdef(oid)"),
+    ),
+    "missing tenant-scoped trust metadata primary key",
+  );
+  assert.ok(
+    pool.queries.every((query) =>
+      !/\b(?:DROP TABLE|DELETE FROM|TRUNCATE)\b/iu.test(query),
+    ),
     "startup schema setup must not delete application data",
   );
   const catchColumnStatements = pool.queries.filter((query) =>
