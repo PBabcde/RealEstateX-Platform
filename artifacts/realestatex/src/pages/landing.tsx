@@ -74,6 +74,16 @@ export function Landing() {
           <Link href="/golden-profiel" className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-[#c9d5c9] px-4 text-xs font-bold text-[#45654e] hover:bg-[#edf2ea]" data-testid="link-intro-golden">Open Golden-profiel <ArrowUpRight size={14} /></Link>
         </article>
       </section>
+      <section className="mt-8 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-5 sm:p-7" aria-labelledby="scenario-guides-title" data-testid="section-scenario-guides">
+        <p className="mono text-[10px] uppercase tracking-[0.16em] text-[#58745f]">Scenario’s met bronnen</p>
+        <h2 id="scenario-guides-title" className="display mt-2 text-xl font-bold">Verken drie vastgoedvragen</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#69786e]">Praktische uitleg met officiële verwijzingen en controledatum. Indicatief; geen vergunningsoordeel, WWS-berekening, taxatie of financieel advies.</p>
+        <ul className="mt-4 grid gap-2 sm:grid-cols-3">
+          <li><Link className="block rounded-xl border border-[#d9ddd1] bg-white p-3 text-sm font-semibold hover:bg-[#e8eee5]" href="/scenarios/huis-splitsen-kosten-vergunning" data-testid="link-scenario-splitting">Huis splitsen: kosten en vergunning</Link></li>
+          <li><Link className="block rounded-xl border border-[#d9ddd1] bg-white p-3 text-sm font-semibold hover:bg-[#e8eee5]" href="/scenarios/wws-punten-berekenen" data-testid="link-scenario-wws">WWS-punten controleren</Link></li>
+          <li><Link className="block rounded-xl border border-[#d9ddd1] bg-white p-3 text-sm font-semibold hover:bg-[#e8eee5]" href="/scenarios/overwaarde-benutten" data-testid="link-scenario-equity">Overwaarde verkennen</Link></li>
+        </ul>
+      </section>
       <footer className="mt-10 flex flex-col gap-2 border-t border-[#d9ddd1] pt-5 text-[10px] leading-5 text-[#7a877c] sm:flex-row sm:items-center sm:justify-between">
         <span>RealEstateX.nl · Vastgoedinformatie kan onvolledig zijn en vraagt om eigen controle.</span>
         <Link href="/golden-profiel" className="font-semibold text-[#55715a] underline underline-offset-4" data-testid="link-footer-golden">Profiel lokaal beheren</Link>
