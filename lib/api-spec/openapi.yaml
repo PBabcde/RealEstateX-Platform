@@ -2602,7 +2602,7 @@ components:
           $ref: "#/components/schemas/InnovationRecommendation"
     HomepageCatch:
       type: object
-      required: [id, title, summary, location, isActive, createdAt, updatedAt]
+      required: [id, title, summary, location, searchRing, ring3Region, ownerEntered, sourceUrl, isActive, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2613,6 +2613,14 @@ components:
           type: string
         location:
           type: string
+        searchRing:
+          type: [string, "null"]
+          enum: [ring1, ring2, ring3, null]
+        ring3Region:
+          type: [string, "null"]
+          enum: [vlaanderen, portugal, panama, null]
+        ownerEntered:
+          type: boolean
         propertyType:
           type: [string, "null"]
         askingPrice:
@@ -2650,6 +2658,9 @@ components:
           enum: [0-3 maanden, 3-6 maanden, 6-12 maanden, flexibel, null]
         sourceLabel:
           type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
         publishedAt:
           type: [string, "null"]
           format: date-time
@@ -2679,6 +2690,12 @@ components:
           type: string
           minLength: 2
           maxLength: 160
+        searchRing:
+          type: [string, "null"]
+          enum: [ring1, ring2, ring3, null]
+        ring3Region:
+          type: [string, "null"]
+          enum: [vlaanderen, portugal, panama, null]
         propertyType:
           type: string
           maxLength: 100
@@ -2728,6 +2745,9 @@ components:
         sourceLabel:
           type: string
           maxLength: 120
+        sourceUrl:
+          type: string
+          format: uri
         detailUrl:
           type: string
           format: uri
@@ -2747,6 +2767,12 @@ components:
           type: string
           minLength: 2
           maxLength: 160
+        searchRing:
+          type: [string, "null"]
+          enum: [ring1, ring2, ring3, null]
+        ring3Region:
+          type: [string, "null"]
+          enum: [vlaanderen, portugal, panama, null]
         propertyType:
           type: [string, "null"]
           maxLength: 100
@@ -2796,6 +2822,9 @@ components:
         sourceLabel:
           type: [string, "null"]
           maxLength: 120
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
         detailUrl:
           type: [string, "null"]
           format: uri
