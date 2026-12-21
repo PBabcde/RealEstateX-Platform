@@ -21,7 +21,7 @@ import { recordControlRoomError } from "./lib/control-room";
 import paymentHoldRouter from "./routes/payment-hold";
 import apiDocsRouter from "./routes/api-docs";
 import {
-  adminAccessUserForRequest,
+  adminAccessIdentityMiddleware,
   isIndependentAccessRequest,
 } from "./lib/admin-access";
 import { createRateLimiter } from "./lib/rate-limiter";
@@ -30,6 +30,9 @@ import scenarioPagesRouter from "./routes/scenario-pages";
 import { safeErrorDiagnosticFields } from "./lib/safe-error-diagnostics";
 
 const app: Express = express();
+// Coolify exposes the app through one Traefik proxy hop; trust only that hop
+// so Express resolves req.ip from the forwarded client address safely.
+app.set("trust proxy", 1);
 const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
@@ -95,6 +98,14 @@ app.use(express.urlencoded({ extended: true, limit: process.env.JSON_BODY_LIMIT 
 const allowGeneralApiRequest = createRateLimiter(300, 60_000);
 app.use("/api", (req, res, next) => {
   if (!allowGeneralApiRequest(req.ip || req.socket.remoteAddress || "unknown")) {
+    if (req.path.replace(/\/+$/u, "") === "/admin/pin-login") {
+      res.status(429).json({
+        error: "Te veel pogingen. Probeer het later opnieuw.",
+        code: "pin_rate_limited",
+        stage: "pin.api_rate_limit",
+      });
+      return;
+    }
     res.status(429).json({ error: "Er zijn te veel verzoeken. Probeer het straks opnieuw." });
     return;
   }
@@ -114,18 +125,7 @@ app.use((req, res, next) => {
   if (isIndependentAccessRequest(req)) { next(); return; }
   void resolveLocalUser(req, res, next);
 });
-app.use((req, _res, next) => {
-  if (!req.dbUser && (req.path === "/api" || req.path.startsWith("/api/"))) {
-    void adminAccessUserForRequest(req)
-      .then((adminAccessUser) => {
-        if (adminAccessUser) req.dbUser = adminAccessUser;
-        next();
-      })
-      .catch(next);
-    return;
-  }
-  next();
-});
+app.use(adminAccessIdentityMiddleware());
 app.use("/api/core", attachEnterpriseContext, enterpriseRecoveryGuard);
 
 app.use("/api", router);
@@ -164,20 +164,47 @@ app.use(
     res: Response,
     _next: NextFunction,
   ): void => {
+    const pinLoginRequest =
+      req.method === "POST" &&
+      req.path.replace(/\/+$/u, "") === "/api/admin/pin-login";
     if (
       error !== null &&
       typeof error === "object" &&
       "type" in error &&
       error.type === "entity.too.large"
     ) {
+      if (pinLoginRequest) {
+        res.status(413).json({
+          error: "De aanvraag is te groot.",
+          code: "pin_validation",
+          stage: "pin.body_parse",
+        });
+        return;
+      }
       res.status(413).json({ error: "Request body is too large." });
       return;
     }
     if (error instanceof SyntaxError) {
+      if (pinLoginRequest) {
+        res.status(400).json({
+          error: "De aanvraag bevat geen geldige JSON.",
+          code: "pin_validation",
+          stage: "pin.body_parse",
+        });
+        return;
+      }
       res.status(400).json({ error: "Invalid JSON body" });
       return;
     }
     if (error instanceof Error && error.message === "Origin not allowed") {
+      if (pinLoginRequest) {
+        res.status(403).json({
+          error: "Aanvraag vanaf deze website geweigerd.",
+          code: "pin_origin_rejected",
+          stage: "pin.cors",
+        });
+        return;
+      }
       res.status(403).json({ error: "Origin not allowed" });
       return;
     }
@@ -188,6 +215,14 @@ app.use(
       durationMs: typeof startedAt === "number" ? performance.now() - startedAt : 0,
       tenantPresent: Boolean(req.dbUser?.tenantId),
     }), "Unhandled API request failure");
+    if (pinLoginRequest) {
+      res.status(500).json({
+        error: "PIN-toegang kon niet worden verwerkt.",
+        code: "pin_server_error",
+        stage: "pin.middleware",
+      });
+      return;
+    }
     res.status(500).json({
       error: "De aanvraag kon niet worden verwerkt. Probeer het later opnieuw.",
       code: "INTERNAL_ERROR",

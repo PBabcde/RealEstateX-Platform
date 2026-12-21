@@ -13,7 +13,13 @@ router.post("/admin/pin-login", async (req, res): Promise<void> => {
 
 router.get("/admin-access/session", (req, res): void => {
   res.setHeader("Cache-Control", "no-store");
-  res.json({ authenticated: isAdminAccessSession(req) });
+  const authenticated = isAdminAccessSession(req);
+  res.json({
+    authenticated,
+    ...(authenticated
+      ? { identity: res.locals.adminAccessIdentity ?? "pin-session" }
+      : {}),
+  });
 });
 
 router.delete("/admin-access/session", (_req, res): void => {
