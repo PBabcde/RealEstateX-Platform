@@ -130,5 +130,8 @@ test("scenario stays inside PIN-protected admin route and labels assumptions", (
   assert.match(catchCreationSource, /testId="input-scenario-acquisition-costs"/u);
   assert.match(catchCreationSource, /testId="input-scenario-heat-pump"/u);
   assert.match(catchCreationSource, /testId="input-scenario-pv"/u);
+  assert.match(catchCreationSource, /select-scenario-location-class[\s\S]*?A-locatie · eigen inschatting[\s\S]*?Onbekend/u);
+  assert.match(catchCreationSource, /verandert de berekening niet/u);
+  assert.match(catchCreationSource, /Locatie-inschatting[\s\S]*?value=\{locationClassLabel\}/u);
   assert.match(catchCreationSource, /Vergunning[\s\S]*?WWS/u);
 });

@@ -20,6 +20,7 @@ export function CatchCreationPage() {
   const [catchId, setCatchId] = useState(initialCatchId);
   const selected = catches.data?.find((item) => item.id === catchId);
   const [unitCount, setUnitCount] = useState<2 | 3>(2);
+  const [locationClass, setLocationClass] = useState<"a" | "b_c" | "unknown">("unknown");
   const [ownerUseUnits, setOwnerUseUnits] = useState("");
   const [purchasePrice, setPurchasePrice] = useState("");
   const [acquisitionCosts, setAcquisitionCosts] = useState("");
@@ -37,6 +38,11 @@ export function CatchCreationPage() {
   }, [selected]);
   const ownerUseValue = ownerUseUnits.trim() ? Number(ownerUseUnits) : Number.NaN;
   const ownerUseValid = Number.isInteger(ownerUseValue) && ownerUseValue >= 0 && ownerUseValue <= unitCount;
+  const locationClassLabel = locationClass === "a"
+    ? "A-locatie · eigen inschatting"
+    : locationClass === "b_c"
+      ? "B/C-locatie · eigen inschatting"
+      : "Onbekend";
   const scenario = useMemo(() => calculateCatchSplitScenario({
     purchasePrice: num(purchasePrice),
     acquisitionCosts: num(acquisitionCosts),
@@ -104,6 +110,7 @@ export function CatchCreationPage() {
           <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="mono text-[9px] uppercase tracking-[.16em] text-[#788978]">Scenario-invoer</p><h2 className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34]">Splitsen, verhuren of verkopen</h2></div><div className="inline-flex rounded-xl border border-[#d9ded3] bg-[#f7f7f1] p-1" role="group" aria-label="Aantal eenheden">{([2, 3] as const).map((count) => <button type="button" key={count} onClick={() => { setUnitCount(count); if (Number(ownerUseUnits) > count) setOwnerUseUnits(String(count)); }} className={`rounded-lg px-4 py-2 text-xs font-bold ${unitCount === count ? "bg-[#315642] text-[#fffefa]" : "text-[#6d7b70]"}`} data-testid={`button-scenario-units-${count}`}>{count} eenheden</button>)}</div></div>
           <p className="mt-2 text-xs leading-5 text-[#78847a]">Aankoopprijs wordt voorgesteld vanuit de Catch als die bekend is. Aankoopkosten, verbouwkosten per eenheid (exclusief installaties), warmtepomp en PV worden apart ingevoerd en tellen elk eenmaal mee. Gebruik 5 kW als vaste warmtepomp-rekenbasis en controleer of die passend is. Catch-maandhuur wordt niet automatisch als huur per eenheid geïnterpreteerd. Huur en verkoop zijn alternatieven voor dezelfde resterende eenheden en worden niet bij elkaar opgeteld.</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-[#607267]">Locatie-inschatting<select value={locationClass} onChange={(event) => setLocationClass(event.target.value as typeof locationClass)} className={fieldClass} data-testid="select-scenario-location-class"><option value="unknown">Onbekend</option><option value="a">A-locatie · eigen inschatting</option><option value="b_c">B/C-locatie · eigen inschatting</option></select><span className="mt-1 block text-[10px] font-normal text-muted-foreground">Niet onafhankelijk bevestigd en verandert de berekening niet.</span></label>
             <MoneyField label="Aankoopprijs (€)" value={purchasePrice} onChange={setPurchasePrice} testId="input-scenario-purchase" />
             <MoneyField label="Aankoopkosten (€)" value={acquisitionCosts} onChange={setAcquisitionCosts} testId="input-scenario-acquisition-costs" />
             <MoneyField label="Verbouwkosten per eenheid (€)" value={renovationPerUnit} onChange={setRenovationPerUnit} testId="input-scenario-renovation" />
@@ -121,6 +128,7 @@ export function CatchCreationPage() {
         <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="mono text-[9px] uppercase tracking-[.16em] text-[#64806d]">Rekenuitkomst · lokaal in deze sessie</p><h2 id="scenario-results-title" className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34]">Scenario-overzicht</h2></div><span className="rounded-full border border-[#d2ddd1] bg-[#f9fbf7] px-3 py-2 text-[10px] font-bold text-[#55705d]">{unitCount} eenheden · {ownerUseValid ? `${scenario.rentedUnits} verhuur- of ${scenario.saleUnits} verkoop-eenheden` : "verdeling onbekend"}</span></div>
         {scenario.missingInvestmentInputs.length > 0 && <p className="mt-4 rounded-xl border border-[#e2d5c1] bg-[#fbf7ef] p-3 text-xs leading-5 text-[#75694e]" data-testid="scenario-missing-inputs">Totaal investering is onbekend zolang deze invoer ontbreekt: {scenario.missingInvestmentInputs.join(", ")}.</p>}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Metric label="Locatie-inschatting" value={locationClassLabel} />
           <Metric label="Totale investering" value={displayValue(scenario.totalInvestment)} prominent />
           <Metric label="Bruto jaarhuur" value={displayValue(scenario.annualGrossRent)} />
           <Metric label="Indicatieve bruto BAR" value={scenario.grossBarPercent == null || !Number.isFinite(scenario.grossBarPercent) ? "Onbekend" : `${scenario.grossBarPercent.toLocaleString("nl-NL", { maximumFractionDigits: 1 })}%`} />
