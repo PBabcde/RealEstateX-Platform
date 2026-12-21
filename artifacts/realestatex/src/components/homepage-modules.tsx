@@ -1,8 +1,11 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type HomepageCatch,
+  type ContributionLinksResponse,
   getListHomepageCatchesQueryKey,
+  getGetPublicContributionLinksQueryKey,
+  useGetPublicContributionLinks,
   useListHomepageCatches,
   customFetch,
 } from "@workspace/api-client-react";
@@ -18,6 +21,7 @@ import {
   scoreGoldenMatch,
   type GoldenCatchFilter,
 } from "@/lib/catch-golden";
+import { trackEvent } from "@/lib/measurement";
 
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const dateFormatter = new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" });
@@ -42,7 +46,10 @@ export function HomepageCatchOfTheDay() {
   const [ownerEnteredOnly, setOwnerEnteredOnly] = useState(false);
   const [matchFilter, setMatchFilter] = useState<GoldenCatchFilter>("all");
 
-  const published = useMemo(() => (query.data ?? []).filter((item) => item.isActive), [query.data]);
+  const published = useMemo<HomepageCatch[]>(
+    () => (query.data ?? []).filter((item) => item.isActive),
+    [query.data],
+  );
   const results = useMemo(() => {
     const filtered = filterHomepageCatches(published, {
       search,
@@ -283,5 +290,55 @@ export function HomepageNewsAndCommunity() {
       <HomepageNewsfeed />
       <CommunityBoard />
     </div>
+  );
+}
+
+export function HomepageContributionLinks() {
+  const query = useGetPublicContributionLinks({
+    query: {
+      queryKey: getGetPublicContributionLinksQueryKey(),
+      retry: false,
+      staleTime: 30_000,
+    },
+  });
+  const links: ContributionLinksResponse = query.data ?? [];
+
+  return (
+    <section
+      className="mt-5 rounded-2xl border border-[#d7e2dc] bg-[#f2f7f3] p-5 sm:p-6"
+      aria-labelledby="homepage-contribution-title"
+      data-testid="section-homepage-contributions"
+    >
+      <p className="mono text-[9px] uppercase tracking-[0.15em] text-[#287b6a]">Vrijwillig · geen betaling in RealEstateX</p>
+      <h2 id="homepage-contribution-title" className="display mt-1 text-xl font-bold">Draag vrijblijvend bij</h2>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        De rekentools blijven gratis. Kies alleen zelf een bedrag als je dat wilt; er wordt niets gestart zonder jouw klik.
+      </p>
+      {query.isLoading ? (
+        <p className="mt-3 text-xs text-muted-foreground" role="status">Beschikbare bijdrage-links laden…</p>
+      ) : query.isError ? (
+        <p className="mt-3 text-xs text-muted-foreground" role="alert">Bijdrage-links zijn tijdelijk niet beschikbaar.</p>
+      ) : links.length ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {links.map((link) => (
+            <a
+              key={link.amountEur}
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => trackEvent("contribution_click", "realestatex")}
+              className="inline-flex min-h-10 items-center rounded-xl border border-[#c9d9d0] bg-white px-3 text-xs font-bold text-[#315c4c] hover:bg-[#e7f1ec]"
+              data-testid={`link-home-contribution-${link.amountEur}`}
+            >
+              €{link.amountEur} via Tikkie
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-muted-foreground" data-testid="empty-home-contributions">
+          Er zijn momenteel geen bijdrage-links geconfigureerd.
+        </p>
+      )}
+    </section>
   );
 }

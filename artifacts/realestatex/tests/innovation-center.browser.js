@@ -72,14 +72,18 @@ try {
 
   root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Landing)));
   await waitFor(() => byId('section-international-opportunities'), 'De publieke verkenningspagina met internationale try-out ontbreekt.');
+  assert(byId('section-homepage-quick-actions')?.compareDocumentPosition(document.querySelector('#hero-title')) & Node.DOCUMENT_POSITION_FOLLOWING, 'Catch-, Golden- en bronnenactietegels staan niet vóór de hero.');
+  assert(byId('link-quick-catch') && byId('link-quick-golden') && byId('link-quick-source-scan'), 'Een prominente Catch-, Golden- of bronneningang ontbreekt.');
   assert(byId('section-public-report-preview') && byId('section-catch-of-the-day'), 'De publieke rapportpreview of Catch of the Day ontbreekt.');
   assert(byId('section-homepage-newsfeed') && byId('section-community-board'), 'De homepage-nieuwsfeed of community ontbreekt.');
   assert(byId('section-search-rings') && byId('section-golden-intro'), 'De RAG-zoekringen of Golden-intro ontbreekt.');
   assert(byId('section-scenario-guides') && byId('link-home-calculators'), 'Scenario-previews of de link naar rekentools ontbreekt.');
   assert(byId('link-admin-pin') && byId('link-home-coach') && byId('link-home-innovation-center'), 'PIN-, Coach- of Innovation Center-ingang ontbreekt.');
   assert(byId('link-energyx')?.getAttribute('href')?.startsWith('https://energyxsuite.nl/'), 'De EnergyX-link verwijst niet naar het juiste domein.');
+  assert(!document.querySelector('a[href*="realestate.nl"]'), 'Er staat een link naar het andere domein realestate.nl.');
   assert(!document.body.textContent.includes('live woningaanbod'), 'De homepage claimt onverwacht live woningaanbod.');
   assert(byId('card-international-spain') && byId('card-international-portugal') && byId('card-international-panama'), 'De drie illustratieve internationale voorbeelden ontbreken.');
+  assert([5, 10, 25, 50].every((amount) => byId(`link-home-contribution-${amount}`)?.textContent.includes(`€${amount} via Tikkie`)), 'Niet alle vier de geconfigureerde Tikkie-bedragen worden getoond.');
   byId('button-open-lead').click();
   await waitFor(() => byId('input-lead-email'), 'Het publieke e-mailformulier opent niet.');
   window.__innovationShouldFail = false;
@@ -90,6 +94,7 @@ try {
   byId('checkbox-lead-consent').click();
   byId('button-lead-submit').click();
   await waitFor(() => byId('status-lead-saved'), 'De publieke e-mailcapture gaf geen bevestiging.');
+  assert(byId('status-lead-saved'), `De publieke e-mailcapture faalde: ${byId('text-lead-error')?.textContent ?? 'onbekende fout'}`);
   const publicLead = window.__innovationSubmissions.at(-1);
   assert(publicLead.email === 'public-entry@example.invalid' && publicLead.consent === true, 'De publieke capture heeft het e-mailadres of de toestemming niet opgeslagen.');
   assert(publicLead.source === 'public_report_unlock', 'De publieke leadbron is niet vastgelegd.');

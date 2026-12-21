@@ -1,5 +1,7 @@
 import { useMutation, useQuery, type UseMutationOptions } from "@tanstack/react-query";
 import type { CrmContactRecord, HomepageCatch, InnovationIntakeInput, InnovationIntakeResponse, SalesCampaignDraft, SalesCampaignDraftInput, SalesCampaignDraftUpdate, SalesContentType, SalesPartnerCategory, SalesPromotionDraftInput, VisitorIntentSummary } from "../../../lib/api-client-react/src/generated/api.schemas";
+export * from "../../../lib/api-client-react/src/generated/api";
+export * from "../../../lib/api-client-react/src/generated/api.schemas";
 
 export class ApiError extends Error {
   status: number;
