@@ -5,8 +5,10 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminSessionStatusIdentity } from './adminSessionStatusIdentity';
 
 export interface AdminSessionStatus {
   authenticated: boolean;
   expiresInSeconds?: number;
+  identity?: AdminSessionStatusIdentity;
 }

@@ -53,32 +53,37 @@ paths:
               schema: { $ref: '#/components/schemas/AddressEvidence' }
         '400':
           description: Invalid address input
-  /admin-access/session:
+  /admin/pin-login:
     post:
-      operationId: createAdminSession
+      operationId: createAdminPinSession
       tags: [Auth]
-      summary: Validate the installation admin key and set an eight-hour HttpOnly cookie
+      summary: Validate the installation admin PIN and set an eight-hour HttpOnly cookie
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AdminSessionInput"
+              $ref: "#/components/schemas/AdminPinLoginInput"
       responses:
         "201":
-          description: Admin session established
+          description: PIN session established
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminSessionStatus"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          description: PIN did not match
         "403":
           description: Cross-site login denied
         "429":
           description: Too many login attempts
+        "400":
+          description: PIN input is malformed
         "503":
-          description: Admin key not configured
+          description: Admin PIN session configuration is missing
+        "500":
+          description: PIN login failed unexpectedly; response includes safe code and stage
+  /admin-access/session:
     get:
       operationId: getAdminSession
       tags: [Auth]
@@ -2505,14 +2510,15 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
-    AdminSessionInput:
+    AdminPinLoginInput:
       type: object
-      required: [key]
+      required: [pin]
       properties:
-        key:
+        pin:
           type: string
-          minLength: 1
-          maxLength: 1024
+          minLength: 4
+          maxLength: 6
+          pattern: "^[0-9]{4,6}$"
           writeOnly: true
     AdminSessionStatus:
       type: object
@@ -2522,6 +2528,9 @@ components:
           type: boolean
         expiresInSeconds:
           type: integer
+        identity:
+          type: string
+          enum: [pin-session, pin-session-degraded-db]
     PublicLeadInput:
       type: object
       required: [email, consent]

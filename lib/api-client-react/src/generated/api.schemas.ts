@@ -5,17 +5,27 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
-export interface AdminSessionInput {
+export interface AdminPinLoginInput {
   /**
-     * @minLength 1
-     * @maxLength 1024
+     * @minLength 4
+     * @maxLength 6
+     * @pattern ^[0-9]{4,6}$
      */
-  key: string;
+  pin: string;
 }
+
+export type AdminSessionStatusIdentity = typeof AdminSessionStatusIdentity[keyof typeof AdminSessionStatusIdentity];
+
+
+export const AdminSessionStatusIdentity = {
+  'pin-session': 'pin-session',
+  'pin-session-degraded-db': 'pin-session-degraded-db',
+} as const;
 
 export interface AdminSessionStatus {
   authenticated: boolean;
   expiresInSeconds?: number;
+  identity?: AdminSessionStatusIdentity;
 }
 
 export interface PublicLeadInput {

@@ -2,6 +2,11 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { KeyRound, ShieldCheck } from "lucide-react";
+import {
+  adminPinErrorMessage,
+  adminPinNetworkErrorMessage,
+  adminPinSessionUnconfirmedMessage,
+} from "../lib/admin-pin-errors";
 
 const ADMIN_PIN_LOGIN_URL = "/api/admin/pin-login";
 const ADMIN_SESSION_URL = "/api/admin-access/session";
@@ -30,17 +35,26 @@ export function AdminAccessPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin }),
       });
-      const payload = await response.json().catch(() => ({})) as { error?: unknown };
+      const payload = await response.json().catch(() => ({})) as {
+        code?: unknown;
+        stage?: unknown;
+      };
       if (!response.ok) {
-        setError(typeof payload.error === "string" ? payload.error : "Toegang is niet gelukt. Probeer het opnieuw.");
+        setError(adminPinErrorMessage(response.status, payload));
         return;
       }
       const statusResponse = await fetch(ADMIN_SESSION_URL, { credentials: "same-origin" });
-      const status = statusResponse.ok
-        ? await statusResponse.json() as { authenticated?: boolean }
-        : { authenticated: false };
+      if (!statusResponse.ok) {
+        const statusPayload = await statusResponse.json().catch(() => ({})) as {
+          code?: unknown;
+          stage?: unknown;
+        };
+        setError(adminPinErrorMessage(statusResponse.status, statusPayload));
+        return;
+      }
+      const status = await statusResponse.json() as { authenticated?: boolean };
       if (!status.authenticated) {
-        setError("De sessie kon niet worden bevestigd. Probeer het opnieuw.");
+        setError(adminPinSessionUnconfirmedMessage());
         return;
       }
       queryClient.clear();
@@ -48,7 +62,7 @@ export function AdminAccessPage() {
       setPin("");
       setLocation(safeDestination());
     } catch {
-      setError("De beheerverbinding is niet beschikbaar. Probeer het later opnieuw.");
+      setError(adminPinNetworkErrorMessage());
     } finally {
       setPending(false);
     }

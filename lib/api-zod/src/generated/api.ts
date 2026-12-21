@@ -29,19 +29,23 @@ export const LookupInvestmentAddressResponse = zod.object({
 
 
 /**
- * @summary Validate the installation admin key and set an eight-hour HttpOnly cookie
+ * @summary Validate the installation admin PIN and set an eight-hour HttpOnly cookie
  */
-export const createAdminSessionBodyKeyMax = 1024;
+export const createAdminPinSessionBodyPinMin = 4;
+export const createAdminPinSessionBodyPinMax = 6;
 
 
+export const createAdminPinSessionBodyPinRegExp = new RegExp('^[0-9]{4,6}$');
 
-export const CreateAdminSessionBody = zod.object({
-  "key": zod.string().min(1).max(createAdminSessionBodyKeyMax)
+
+export const CreateAdminPinSessionBody = zod.object({
+  "pin": zod.string().min(createAdminPinSessionBodyPinMin).max(createAdminPinSessionBodyPinMax).regex(createAdminPinSessionBodyPinRegExp)
 })
 
-export const CreateAdminSessionResponse = zod.object({
+export const CreateAdminPinSessionResponse = zod.object({
   "authenticated": zod.boolean(),
-  "expiresInSeconds": zod.number().int().optional()
+  "expiresInSeconds": zod.number().int().optional(),
+  "identity": zod.enum(['pin-session', 'pin-session-degraded-db']).optional()
 })
 
 
@@ -50,7 +54,8 @@ export const CreateAdminSessionResponse = zod.object({
  */
 export const GetAdminSessionResponse = zod.object({
   "authenticated": zod.boolean(),
-  "expiresInSeconds": zod.number().int().optional()
+  "expiresInSeconds": zod.number().int().optional(),
+  "identity": zod.enum(['pin-session', 'pin-session-degraded-db']).optional()
 })
 
 

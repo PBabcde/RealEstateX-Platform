@@ -10,6 +10,8 @@
 
     "test:circle-one": "node --experimental-strip-types --test ./tests/circle-one.test.mjs",
     "test:catch-golden": "node --experimental-strip-types --test ./tests/catch-golden.test.mjs",
+    "test:admin-pin-routes": "node --test ./tests/admin-pin-routes.test.mjs && node --experimental-strip-types --test ./tests/admin-pin-errors.test.mjs",
+    "test:admin-pin-errors": "node --experimental-strip-types --test ./tests/admin-pin-errors.test.mjs",
     "test:property-storage": "node ./tests/property-transformer-storage.browser.test.mjs && node ./tests/property-transformer-portfolio-transfer.browser.test.mjs && node ./tests/property-transformer-pro-beta.browser.test.mjs && node ./tests/property-transformer-dossier.browser.test.mjs",
     "test:energyx-ui": "node ./tests/energyx-module.browser.test.mjs",
     "test:innovation-center-ui": "node ./tests/innovation-center.browser.test.mjs",

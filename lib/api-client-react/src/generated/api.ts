@@ -21,7 +21,7 @@ import type {
 
 import type {
   AddressEvidence,
-  AdminSessionInput,
+  AdminPinLoginInput,
   AdminSessionStatus,
   AnalysisLimitResponse,
   ApplicationAccount,
@@ -248,18 +248,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getLookupInvestmentAddressMutationOptions(options));
     }
 
-export const getCreateAdminSessionUrl = () => {
+export const getCreateAdminPinSessionUrl = () => {
 
 
 
 
-  return `/api/admin-access/session`
+  return `/api/admin/pin-login`
 }
 
 /**
- * @summary Validate the installation admin key and set an eight-hour HttpOnly cookie
+ * @summary Validate the installation admin PIN and set an eight-hour HttpOnly cookie
  */
-export const createAdminSession = async (adminSessionInput: AdminSessionInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSessionStatus> => {
+export const createAdminPinSession = async (adminPinLoginInput: AdminPinLoginInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSessionStatus> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -275,12 +275,12 @@ export const createAdminSession = async (adminSessionInput: AdminSessionInput, o
     }
     return headers;
   };
-return customFetch<AdminSessionStatus>(getCreateAdminSessionUrl(),
+return customFetch<AdminSessionStatus>(getCreateAdminPinSessionUrl(),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(adminSessionInput)
+    body: JSON.stringify(adminPinLoginInput)
   }
 );}
 
@@ -288,13 +288,13 @@ return customFetch<AdminSessionStatus>(getCreateAdminSessionUrl(),
 
 
 
-export const getCreateAdminSessionMutationKey = () => ['createAdminSession'] as const;
+export const getCreateAdminPinSessionMutationKey = () => ['createAdminPinSession'] as const;
 
-export const getCreateAdminSessionMutationOptions = <TError = ErrorType<UnauthorizedResponse | void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminSession>>, TError,CreateAdminSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createAdminSession>>, TError,CreateAdminSessionMutationVariables, TContext> => {
+export const getCreateAdminPinSessionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminPinSession>>, TError,CreateAdminPinSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminPinSession>>, TError,CreateAdminPinSessionMutationVariables, TContext> => {
 
-const mutationKey = getCreateAdminSessionMutationKey();
+const mutationKey = getCreateAdminPinSessionMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -304,10 +304,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminSession>>, CreateAdminSessionMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminPinSession>>, CreateAdminPinSessionMutationVariables> = (props) => {
           const {data} = props ?? {};
 
-          return  createAdminSession(data,requestOptions)
+          return  createAdminPinSession(data,requestOptions)
         }
 
 
@@ -317,23 +317,23 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type CreateAdminSessionMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminSession>>>
-    export type CreateAdminSessionMutationBody = BodyType<AdminSessionInput>
-    export type CreateAdminSessionMutationError = ErrorType<UnauthorizedResponse | void>
-    export type CreateAdminSessionMutationVariables = {data: BodyType<AdminSessionInput>}
+    export type CreateAdminPinSessionMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminPinSession>>>
+    export type CreateAdminPinSessionMutationBody = BodyType<AdminPinLoginInput>
+    export type CreateAdminPinSessionMutationError = ErrorType<void>
+    export type CreateAdminPinSessionMutationVariables = {data: BodyType<AdminPinLoginInput>}
 
     /**
- * @summary Validate the installation admin key and set an eight-hour HttpOnly cookie
+ * @summary Validate the installation admin PIN and set an eight-hour HttpOnly cookie
  */
-export const useCreateAdminSession = <TError = ErrorType<UnauthorizedResponse | void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminSession>>, TError,CreateAdminSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+export const useCreateAdminPinSession = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminPinSession>>, TError,CreateAdminPinSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
-        Awaited<ReturnType<typeof createAdminSession>>,
+        Awaited<ReturnType<typeof createAdminPinSession>>,
         TError,
-        CreateAdminSessionMutationVariables,
+        CreateAdminPinSessionMutationVariables,
         TContext
       > => {
-      return useMutation(getCreateAdminSessionMutationOptions(options));
+      return useMutation(getCreateAdminPinSessionMutationOptions(options));
     }
 
 export const getGetAdminSessionUrl = () => {
