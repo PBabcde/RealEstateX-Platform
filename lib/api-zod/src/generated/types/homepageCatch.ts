@@ -9,6 +9,7 @@ import type { HomepageCatchAvailabilityTiming } from './homepageCatchAvailabilit
 import type { HomepageCatchMonumentStatus } from './homepageCatchMonumentStatus';
 import type { HomepageCatchOfferingType } from './homepageCatchOfferingType';
 import type { HomepageCatchPermitStatus } from './homepageCatchPermitStatus';
+import type { HomepageCatchRemainderUse } from './homepageCatchRemainderUse';
 import type { HomepageCatchRing3Region } from './homepageCatchRing3Region';
 import type { HomepageCatchSearchRing } from './homepageCatchSearchRing';
 import type { HomepageCatchVacancyStatus } from './homepageCatchVacancyStatus';
@@ -16,6 +17,7 @@ import type { HomepageCatchVacancyStatus } from './homepageCatchVacancyStatus';
 export interface HomepageCatch {
   id: string;
   title: string;
+  address: string;
   summary: string;
   location: string;
   /** @nullable */
@@ -25,6 +27,12 @@ export interface HomepageCatch {
   ownerEntered: boolean;
   /** @nullable */
   propertyType?: string | null;
+  /** @nullable */
+  transformationPotential?: string | null;
+  /** @nullable */
+  observedAt?: Date | null;
+  /** @nullable */
+  remainderUse?: HomepageCatchRemainderUse;
   /** @nullable */
   askingPrice?: number | null;
   /** @nullable */

@@ -1,0 +1,2 @@
+ALTER TABLE "homepage_catch_of_the_day" ADD COLUMN "remainder_use" varchar(16);--> statement-breakpoint
+ALTER TABLE "homepage_catch_of_the_day" ADD CONSTRAINT "homepage_catch_remainder_use_check" CHECK ("homepage_catch_of_the_day"."remainder_use" is null or "homepage_catch_of_the_day"."remainder_use" in ('rent', 'sell', 'rent_or_sell'));

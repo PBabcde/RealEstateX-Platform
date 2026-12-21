@@ -245,6 +245,7 @@ export function isIndependentAccessRequest(req: Request): boolean {
     "/api/public/contribution-links",
     "/api/homepage/catch-of-the-day",
     "/api/homepage/catches",
+    "/api/homepage/catches/archive",
     "/api/homepage/newsfeed",
     "/api/community/posts",
     "/api/public/manual-invoice-details",

@@ -7,6 +7,7 @@ import {
   type HomepageCatchUpdate,
   type RetrievalResponse,
   getListAdminHomepageCatchItemsQueryKey,
+  getListHomepageCatchArchiveQueryKey,
   getListHomepageCatchesQueryKey,
   useCreateHomepageCatchOfTheDay,
   useDeleteHomepageCatchOfTheDay,
@@ -23,26 +24,27 @@ import { ArrowLeft, ArrowUpRight, Check, FileSearch, Plus, ScanSearch, ShieldChe
 const inputClass = "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm";
 const panelClass = "rounded-2xl border border-border bg-card p-5 sm:p-7";
 type CatchFormValues = {
-  title: string; summary: string; location: string; searchRing: string; ring3Region: string;
+  title: string; address: string; summary: string; location: string; searchRing: string; ring3Region: string;
   propertyType: string; askingPrice: string; grossYieldPercent: string; energyLabel: string;
   offeringType: string; floorAreaSqm: string; unitCount: string; ownerUseAreaSqm: string;
   monthlyRent: string; wwsPoints: string; permitStatus: string; renovationCost: string;
   monumentStatus: string; vacancyStatus: string; availabilityTiming: string;
   sourceLabel: string; sourceUrl: string; detailUrl: string;
+  transformationPotential: string; observedAt: string; remainderUse: string;
 };
 const emptyValues: CatchFormValues = {
-  title: "", summary: "", location: "", searchRing: "", ring3Region: "", propertyType: "",
+  title: "", address: "", summary: "", location: "", searchRing: "", ring3Region: "", propertyType: "",
   askingPrice: "", grossYieldPercent: "", energyLabel: "", offeringType: "", floorAreaSqm: "",
   unitCount: "", ownerUseAreaSqm: "", monthlyRent: "", wwsPoints: "", permitStatus: "",
   renovationCost: "", monumentStatus: "", vacancyStatus: "", availabilityTiming: "",
-  sourceLabel: "", sourceUrl: "", detailUrl: "",
+  sourceLabel: "", sourceUrl: "", detailUrl: "", transformationPotential: "", observedAt: "", remainderUse: "",
 };
 const toNumber = (value: string): number | null => value.trim() ? Number(value) : null;
 const euro = (value: number | null | undefined) => value == null ? "Onbekend" : new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
 
 function valuesFrom(item: HomepageCatch): CatchFormValues {
   return {
-    title: item.title, summary: item.summary, location: item.location, searchRing: item.searchRing ?? "",
+    title: item.title, address: item.address ?? "", summary: item.summary, location: item.location, searchRing: item.searchRing ?? "",
     ring3Region: item.ring3Region ?? "", propertyType: item.propertyType ?? "",
     askingPrice: item.askingPrice == null ? "" : String(item.askingPrice),
     grossYieldPercent: item.grossYieldPercent == null ? "" : String(item.grossYieldPercent),
@@ -56,13 +58,19 @@ function valuesFrom(item: HomepageCatch): CatchFormValues {
     monumentStatus: item.monumentStatus ?? "", vacancyStatus: item.vacancyStatus ?? "",
     availabilityTiming: item.availabilityTiming ?? "", sourceLabel: item.sourceLabel ?? "",
     sourceUrl: item.sourceUrl ?? "", detailUrl: item.detailUrl ?? "",
+    transformationPotential: item.transformationPotential ?? "", observedAt: item.observedAt?.slice(0, 10) ?? "",
+    remainderUse: item.remainderUse ?? "",
   };
 }
 
 function payload(values: CatchFormValues): HomepageCatchInput {
   const number = (value: string) => toNumber(value);
   return {
-    title: values.title.trim(), summary: values.summary.trim(), location: values.location.trim(),
+    title: values.title.trim(), address: values.address.trim(), summary: values.summary.trim(), location: values.location.trim(),
+    sourceLabel: values.sourceLabel.trim(), sourceUrl: values.sourceUrl.trim(),
+    ...(values.transformationPotential.trim() ? { transformationPotential: values.transformationPotential.trim() } : {}),
+    observedAt: values.observedAt || null,
+    remainderUse: values.remainderUse ? values.remainderUse as HomepageCatchInput["remainderUse"] : null,
     searchRing: values.searchRing ? values.searchRing as HomepageCatchInput["searchRing"] : null,
     ring3Region: values.searchRing === "ring3" && values.ring3Region ? values.ring3Region as HomepageCatchInput["ring3Region"] : null,
     ...(values.propertyType.trim() ? { propertyType: values.propertyType.trim() } : {}),
@@ -76,8 +84,6 @@ function payload(values: CatchFormValues): HomepageCatchInput {
     ...(values.monumentStatus ? { monumentStatus: values.monumentStatus as HomepageCatchInput["monumentStatus"] } : {}),
     ...(values.vacancyStatus ? { vacancyStatus: values.vacancyStatus as HomepageCatchInput["vacancyStatus"] } : {}),
     ...(values.availabilityTiming ? { availabilityTiming: values.availabilityTiming as HomepageCatchInput["availabilityTiming"] } : {}),
-    ...(values.sourceLabel.trim() ? { sourceLabel: values.sourceLabel.trim() } : {}),
-    ...(values.sourceUrl.trim() ? { sourceUrl: values.sourceUrl.trim() } : {}),
     ...(values.detailUrl.trim() ? { detailUrl: values.detailUrl.trim() } : {}),
   };
 }
@@ -93,6 +99,9 @@ function updatePayload(values: CatchFormValues): HomepageCatchUpdate {
     availabilityTiming: values.availabilityTiming ? values.availabilityTiming as HomepageCatchUpdate["availabilityTiming"] : null,
     sourceLabel: values.sourceLabel.trim() || null, sourceUrl: values.sourceUrl.trim() || null,
     detailUrl: values.detailUrl.trim() || null,
+    transformationPotential: values.transformationPotential.trim() || null,
+    observedAt: values.observedAt || null,
+    remainderUse: values.remainderUse ? values.remainderUse as HomepageCatchUpdate["remainderUse"] : null,
   };
 }
 
@@ -115,6 +124,7 @@ function CatchAdminSection() {
   const refresh = async () => Promise.all([
     queryClient.invalidateQueries({ queryKey: getListAdminHomepageCatchItemsQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getListHomepageCatchesQueryKey() }),
+    queryClient.invalidateQueries({ queryKey: getListHomepageCatchArchiveQueryKey() }),
   ]);
   const create = useCreateHomepageCatchOfTheDay({ mutation: { onSuccess: refresh } });
   const update = useUpdateHomepageCatchOfTheDay({ mutation: { onSuccess: refresh } });
@@ -124,6 +134,10 @@ function CatchAdminSection() {
   async function submit(values: CatchFormValues) {
     setError(""); setNotice("");
     const data = payload(values);
+    if ((values.sourceLabel.trim() || values.sourceUrl.trim()) &&
+      (!values.sourceLabel.trim() || !/^https:\/\//i.test(values.sourceUrl.trim()))) {
+      setError("Vul voor een bron zowel de naam als een HTTPS-link in; laat beide leeg als de bron onbekend is."); return;
+    }
     if (Object.values(data).some((value) => typeof value === "number" && !Number.isFinite(value))) {
       setError("Controleer de numerieke velden; er staat een ongeldige waarde in."); return;
     }
@@ -131,7 +145,7 @@ function CatchAdminSection() {
       if (editing) await update.mutateAsync({ id: editing, data: updatePayload(values) });
       else await create.mutateAsync({ data });
       setEditing(null); form.reset(emptyValues);
-      setNotice(editing ? "Wijzigingen opgeslagen." : "Concept opgeslagen. Publiceren is een aparte actie.");
+      setNotice(editing ? "Wijzigingen opgeslagen. De huidige publicatiestatus is niet gewijzigd." : "Concept opgeslagen. Publiceren is een aparte actie.");
     } catch (caught) { setError(errorText(caught)); }
   }
 
@@ -155,35 +169,39 @@ function CatchAdminSection() {
   return <section className={panelClass} aria-labelledby="catch-admin-title" data-testid="admin-catch-section">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><p className="mono text-[10px] uppercase tracking-[.17em] text-[#758679]">Handmatig beheren · expliciete publicatie</p><h2 id="catch-admin-title" className="display mt-2 text-2xl font-bold tracking-[-.04em]">Catch-kandidaten</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Vul alleen bevestigde feiten in. Lege velden blijven onbekend. Opslaan maakt of wijzigt een concept; alleen de aparte publicatieknop maakt het publiek zichtbaar.</p></div>
-      <Link href="/" className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 text-xs font-bold" data-testid="link-preview-public-catch"><ArrowLeft size={13} /> Publieke Catch</Link>
+       <div className="flex flex-wrap gap-2"><Link href="/control-room/catch-creatie" className="inline-flex items-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground" data-testid="link-open-catch-creation"><Plus size={13} /> Scenario openen</Link><Link href="/" className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 text-xs font-bold" data-testid="link-preview-public-catch"><ArrowLeft size={13} /> Publieke Catch</Link></div>
     </div>
     <div className="mt-5 flex gap-3 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-4 text-xs leading-5 text-[#59705d]"><ShieldCheck size={17} className="mt-0.5 shrink-0" /><p><strong>Herkomst zorgvuldig vastleggen.</strong> Een bronverwijzing wordt alleen publiek getoond wanneer zowel bronlabel als URL zijn ingevuld. Bronmateriaal is niet automatisch onafhankelijk gecontroleerd.</p></div>
     <Form {...form}>
       <form onSubmit={form.handleSubmit(submit)} className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="form-create-homepage-catch">
         <label className="text-xs font-semibold">Titel *<input required minLength={3} maxLength={180} className={inputClass} {...form.register("title")} data-testid="input-catch-title" /></label>
+        <label className="text-xs font-semibold">Adres *<input required minLength={3} maxLength={240} className={inputClass} {...form.register("address")} data-testid="input-catch-address" /></label>
         <label className="text-xs font-semibold">Locatie *<input required minLength={2} maxLength={160} className={inputClass} {...form.register("location")} data-testid="input-catch-location" /></label>
         <label className="text-xs font-semibold">Zoekring<select className={inputClass} {...form.register("searchRing")} data-testid="select-catch-ring"><option value="">Onbekend / niet ingedeeld</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option></select></label>
         <label className="text-xs font-semibold">Regio Ring 3<select disabled={watch.searchRing !== "ring3"} className={`${inputClass} disabled:opacity-50`} {...form.register("ring3Region")} data-testid="select-catch-ring3-region"><option value="">Onbekend</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
         <label className="text-xs font-semibold">Type vastgoed<input maxLength={100} className={inputClass} {...form.register("propertyType")} data-testid="input-catch-property-type" /></label>
+        <label className="text-xs font-semibold">Waargenomen op<input type="date" className={inputClass} {...form.register("observedAt")} data-testid="input-catch-observed-at" /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">Leeg betekent: datum onbekend.</span></label>
         <label className="text-xs font-semibold">Vraagprijs (€)<input type="number" min="0" step="0.01" className={inputClass} {...form.register("askingPrice")} data-testid="input-catch-asking-price" /></label>
         <label className="text-xs font-semibold">Bruto BAR (%)<input type="number" min="0" max="100" step="0.01" className={inputClass} {...form.register("grossYieldPercent")} data-testid="input-catch-yield" /></label>
-        <label className="text-xs font-semibold">Energielabel<input maxLength={10} className={inputClass} {...form.register("energyLabel")} data-testid="input-catch-energy-label" /></label>
+        <label className="text-xs font-semibold">Energielabel<input maxLength={10} placeholder="Onbekend" className={inputClass} {...form.register("energyLabel")} data-testid="input-catch-energy-label" /></label>
         <label className="text-xs font-semibold">Aanbodtype<select className={inputClass} {...form.register("offeringType")} data-testid="select-catch-offering"><option value="">Onbekend</option><option value="koop">Koop</option><option value="huur">Huur</option></select></label>
         <label className="text-xs font-semibold">Oppervlakte (m²)<input type="number" min="0" className={inputClass} {...form.register("floorAreaSqm")} data-testid="input-catch-area" /></label>
         <label className="text-xs font-semibold">Aantal eenheden<input type="number" min="0" className={inputClass} {...form.register("unitCount")} data-testid="input-catch-units" /></label>
         <label className="text-xs font-semibold">Eigen gebruik (m²)<input type="number" min="0" className={inputClass} {...form.register("ownerUseAreaSqm")} data-testid="input-catch-owner-area" /></label>
-        <label className="text-xs font-semibold">Maandhuur (€)<input type="number" min="0" className={inputClass} {...form.register("monthlyRent")} data-testid="input-catch-monthly-rent" /></label>
+        <label className="text-xs font-semibold">Gebruik resterende ruimte<select className={inputClass} {...form.register("remainderUse")} data-testid="select-catch-remainder-use"><option value="">Onbekend / niet gekozen</option><option value="rent">Verhuren</option><option value="sell">Verkopen</option><option value="rent_or_sell">Verhuren of verkopen</option></select></label>
+        <label className="text-xs font-semibold">Maandhuur (€)<input type="number" min="0" placeholder="Onbekend" className={inputClass} {...form.register("monthlyRent")} data-testid="input-catch-monthly-rent" /></label>
         <label className="text-xs font-semibold">WWS-punten · ingevoerd<input type="number" min="0" className={inputClass} {...form.register("wwsPoints")} data-testid="input-catch-wws" /></label>
         <label className="text-xs font-semibold">Vergunningstatus<select className={inputClass} {...form.register("permitStatus")} data-testid="select-catch-permit"><option value="">Onbekend / niet gecontroleerd</option><option value="not_checked">Niet gecontroleerd</option><option value="checked">Gecontroleerd</option><option value="not_required">Niet vereist</option><option value="blocked">Geblokkeerd</option></select></label>
         <label className="text-xs font-semibold">Renovatiekosten (€)<input type="number" min="0" className={inputClass} {...form.register("renovationCost")} data-testid="input-catch-renovation" /></label>
         <label className="text-xs font-semibold">Monument<select className={inputClass} {...form.register("monumentStatus")} data-testid="select-catch-monument"><option value="">Onbekend</option><option value="yes">Ja</option><option value="no">Nee</option></select></label>
         <label className="text-xs font-semibold">Leegstand<select className={inputClass} {...form.register("vacancyStatus")} data-testid="select-catch-vacancy"><option value="">Onbekend</option><option value="yes">Ja</option><option value="no">Nee</option></select></label>
         <label className="text-xs font-semibold">Beschikbaarheid<select className={inputClass} {...form.register("availabilityTiming")} data-testid="select-catch-timing"><option value="">Onbekend</option><option value="0-3 maanden">0–3 maanden</option><option value="3-6 maanden">3–6 maanden</option><option value="6-12 maanden">6–12 maanden</option><option value="flexibel">Flexibel</option></select></label>
-        <label className="text-xs font-semibold">Bronlabel<input maxLength={120} className={inputClass} {...form.register("sourceLabel")} data-testid="input-catch-source-label" /></label>
-        <label className="text-xs font-semibold">Bron-URL<input type="url" className={inputClass} placeholder="https://" {...form.register("sourceUrl")} data-testid="input-catch-source-url" /></label>
+        <label className="text-xs font-semibold">Bronnaam<input maxLength={120} placeholder="Onbekend" className={inputClass} {...form.register("sourceLabel")} data-testid="input-catch-source-label" /></label>
+        <label className="text-xs font-semibold">Bron-URL<input type="url" className={inputClass} placeholder="https://" {...form.register("sourceUrl")} data-testid="input-catch-source-url" /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">HTTPS vereist wanneer je een bron invult; onbekend mag leeg blijven.</span></label>
         <label className="text-xs font-semibold">Objectdetail-URL<input type="url" className={inputClass} placeholder="https://" {...form.register("detailUrl")} data-testid="input-catch-detail-url" /></label>
-        <label className="text-xs font-semibold sm:col-span-2 lg:col-span-3">Korte omschrijving *<textarea required minLength={10} maxLength={1200} rows={3} className={inputClass} {...form.register("summary")} data-testid="textarea-catch-summary" /></label>
-        <p className="text-[10px] leading-4 text-muted-foreground sm:col-span-2 lg:col-span-3">Eigenaar-invoer wordt door de API als zodanig vastgelegd. Leeg laten is beter dan een waarde raden.</p>
+        <label className="text-xs font-semibold sm:col-span-2 lg:col-span-3">Transformatiepotentieel<textarea maxLength={500} rows={2} className={inputClass} {...form.register("transformationPotential")} data-testid="textarea-catch-transformation-potential" placeholder="Alleen concrete, handmatig onderbouwde observaties." /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">Niet ingevuld betekent onbekend; dit is geen vergunningsoordeel.</span></label>
+        <label className="text-xs font-semibold sm:col-span-2 lg:col-span-3">Korte redennotitie *<textarea required minLength={10} maxLength={1200} rows={3} className={inputClass} {...form.register("summary")} data-testid="textarea-catch-summary" /></label>
+        <p className="text-[10px] leading-4 text-muted-foreground sm:col-span-2 lg:col-span-3">Eigenaar-invoer wordt door de API als zodanig vastgelegd. Leeg laten is beter dan een waarde raden; lege bedragen en labels blijven onbekend.</p>
         {error && <p className="text-xs font-semibold text-destructive sm:col-span-2 lg:col-span-3" role="alert" data-testid="error-catch-admin">{error}</p>}
         {notice && <p className="text-xs font-semibold text-[#387153] sm:col-span-2 lg:col-span-3" role="status" data-testid="status-catch-admin">{notice}</p>}
         <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
@@ -200,9 +218,10 @@ function CatchAdminSection() {
           : items.isError ? <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-xs text-destructive" role="alert" data-testid="error-catch-list">Catch-items konden niet worden geladen. <button onClick={() => items.refetch()} className="ml-1 font-bold underline" data-testid="button-retry-catch-list">Opnieuw proberen</button></div>
             : items.data?.length ? items.data.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between" data-testid={`admin-catch-item-${item.id}`}>
               <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h4 className="text-sm font-bold">{item.title || "Titel onbekend"}</h4><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${item.isActive ? "bg-[#e5efe6] text-[#36704c]" : "bg-muted text-muted-foreground"}`} data-testid={`status-catch-${item.id}`}>{item.isActive ? "Gepubliceerd" : "Concept"}</span><span className="rounded-full bg-secondary px-2 py-1 text-[9px] font-bold">{item.ownerEntered ? "Eigenaar ingevoerd" : "Eigenaar-invoer onbekend"}</span></div>
-                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{item.location || "Locatie onbekend"} · {item.searchRing === "ring1" ? "Ring 1 · Gorinchem e.o." : item.searchRing === "ring2" ? "Ring 2 · Het Gooi" : item.searchRing === "ring3" ? `Ring 3 · ${item.ring3Region ?? "regio onbekend"}` : "Zoekring onbekend"} · {item.propertyType || "Type onbekend"} · {euro(item.askingPrice)} · {item.sourceLabel && item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline" data-testid={`admin-source-link-${item.id}`}>{item.sourceLabel}<ArrowUpRight size={10} /></a> : "Bronverwijzing niet compleet"} · {item.publishedAt ? `Gepubliceerd ${new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.publishedAt))}` : "Nog niet gepubliceerd"}</p>
+                 <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{item.address || "Adres onbekend"} · {item.location || "Locatie onbekend"} · {item.searchRing === "ring1" ? "Ring 1 · Gorinchem e.o." : item.searchRing === "ring2" ? "Ring 2 · Het Gooi" : item.searchRing === "ring3" ? `Ring 3 · ${item.ring3Region ?? "regio onbekend"}` : "Zoekring onbekend"} · {item.propertyType || "Type onbekend"} · {euro(item.askingPrice)} · {item.sourceLabel && item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline" data-testid={`admin-source-link-${item.id}`}>{item.sourceLabel}<ArrowUpRight size={10} /></a> : "Bronverwijzing onbekend"} · {item.publishedAt ? `Gepubliceerd ${new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.publishedAt))}` : "Nog niet gepubliceerd"}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
+                <Link href={`/control-room/catch-creatie?catchId=${encodeURIComponent(item.id)}`} className="rounded-lg border border-[#b9d2c2] px-3 py-2 text-[11px] font-bold text-[#287b6a]" data-testid={`link-catch-scenario-${item.id}`}>Scenario</Link>
                 <button type="button" onClick={() => edit(item)} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold" data-testid={`button-edit-catch-${item.id}`}>Bewerken</button>
                 <button type="button" disabled={update.isPending} onClick={() => void toggle(item)} className={`rounded-lg border px-3 py-2 text-[11px] font-bold disabled:opacity-60 ${item.isActive ? "border-[#d9bdb4] text-[#8c5146]" : "border-[#b9d2c2] text-[#287b6a]"}`} data-testid={`button-toggle-catch-${item.id}`}>{item.isActive ? "Publicatie stoppen" : "Expliciet publiceren"}</button>
                 <button type="button" disabled={remove.isPending} onClick={() => void deleteItem(item)} className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-2 text-[11px] font-bold text-destructive disabled:opacity-60" data-testid={`button-delete-catch-${item.id}`}><Trash2 size={12} /> Verwijderen</button>

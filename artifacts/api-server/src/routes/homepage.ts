@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   businessSettingsTable,
   communityPostsTable,
@@ -32,12 +32,15 @@ const communityRateWindows = new Map<string, { startedAt: number; count: number 
 const catchResponseFields = {
   id: homepageCatchTable.id,
   title: homepageCatchTable.title,
+  address: homepageCatchTable.address,
   summary: homepageCatchTable.summary,
   location: homepageCatchTable.location,
   searchRing: homepageCatchTable.searchRing,
   ring3Region: homepageCatchTable.ring3Region,
   ownerEntered: sql<boolean>`coalesce(${homepageCatchTable.createdBy} = 'admin-access', false)`,
   propertyType: homepageCatchTable.propertyType,
+  transformationPotential: homepageCatchTable.transformationPotential,
+  observedAt: homepageCatchTable.observedAt,
   askingPrice: homepageCatchTable.askingPrice,
   grossYieldPercent: homepageCatchTable.grossYieldPercent,
   energyLabel: homepageCatchTable.energyLabel,
@@ -164,17 +167,26 @@ function validId(value: string): boolean {
   return UpdateHomepageCatchOfTheDayParams.safeParse({ id: value }).success;
 }
 
+function observedDateValue(value: Date | null | undefined): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  return value.toISOString().slice(0, 10);
+}
+
+function hasPublishedSource(sourceLabel: string | null | undefined, sourceUrl: string | null | undefined): boolean {
+  return Boolean(sourceLabel?.trim() && sourceUrl && safeUrl(sourceUrl));
+}
+
 router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
   try {
     const { db } = requireDb();
-    const [item] = await db
+    const items = await db
       .select(catchResponseFields)
       .from(homepageCatchTable)
       .where(eq(homepageCatchTable.isActive, true))
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
-      .limit(1);
+      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2);
     res.setHeader("Cache-Control", "no-store");
-    res.json(item ?? null);
+    res.json(items.find((item) => hasPublishedSource(item.sourceLabel, item.sourceUrl)) ?? null);
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -188,9 +200,25 @@ router.get("/homepage/catches", async (req, res): Promise<void> => {
       .from(homepageCatchTable)
       .where(eq(homepageCatchTable.isActive, true))
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
-      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES);
+      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items);
+    res.json(items.filter((item) => hasPublishedSource(item.sourceLabel, item.sourceUrl)).slice(0, MAX_PUBLISHED_HOMEPAGE_CATCHES));
+  } catch (error) {
+    unavailable(req, res, error);
+  }
+});
+
+router.get("/homepage/catches/archive", async (req, res): Promise<void> => {
+  try {
+    const { db } = requireDb();
+    const items = await db
+      .select(catchResponseFields)
+      .from(homepageCatchTable)
+      .where(and(eq(homepageCatchTable.isActive, false), isNotNull(homepageCatchTable.publishedAt)))
+      .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
+      .limit(500);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(items.filter((item) => hasPublishedSource(item.sourceLabel, item.sourceUrl)));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -279,11 +307,15 @@ router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> 
   if (!actorId) return;
   const parsed = CreateHomepageCatchOfTheDayBody.safeParse(req.body);
   if (!parsed.success) {
-    invalid(res, "Controleer de titel, locatie, omschrijving en bedragen.");
+    invalid(res, "Vul titel, adres, plaats, korte toelichting en bronverwijzing in en controleer de bedragen.");
     return;
   }
-  if (!safeUrl(parsed.data.detailUrl) || !safeUrl(parsed.data.sourceUrl)) {
+  if (!safeUrl(parsed.data.sourceUrl) || !safeUrl(parsed.data.detailUrl)) {
     invalid(res, "Bron- en detaillinks moeten geldige HTTPS-links zonder inloggegevens zijn.");
+    return;
+  }
+  if (!hasPublishedSource(parsed.data.sourceLabel, parsed.data.sourceUrl)) {
+    invalid(res, "Een Catch-concept vereist een bronnaam en geldige HTTPS-bronlink.");
     return;
   }
   if (!validRingAssignment(parsed.data)) {
@@ -295,7 +327,10 @@ router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> 
     const item = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(homepageCatchTable)
-        .values(buildHomepageCatchDraft(parsed.data, actorId))
+      .values(buildHomepageCatchDraft({
+        ...parsed.data,
+        observedAt: observedDateValue(parsed.data.observedAt),
+      }, actorId))
         .returning(catchResponseFields);
       return created;
     });
@@ -331,6 +366,13 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
     invalid(res, "Bron- en detaillinks moeten geldige HTTPS-links zonder inloggegevens zijn.");
     return;
   }
+  if (
+    parsed.data.isActive === true &&
+    !hasPublishedSource(parsed.data.sourceLabel, parsed.data.sourceUrl)
+  ) {
+    invalid(res, "Publiceren kan alleen met een bronnaam en geldige HTTPS-bronlink.");
+    return;
+  }
   if (!validRingAssignment(parsed.data)) {
     invalid(res, "Kies Ring 3 voordat je een regio van Ring 3 invult.");
     return;
@@ -361,7 +403,12 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
       const publicationPatch = buildHomepageCatchPublicationPatch(parsed.data.isActive, new Date());
       const [item] = await tx
         .update(homepageCatchTable)
-        .set({ ...parsed.data, ...publicationPatch, updatedAt: new Date() })
+        .set({
+          ...parsed.data,
+          observedAt: observedDateValue(parsed.data.observedAt),
+          ...publicationPatch,
+          updatedAt: new Date(),
+        })
         .where(eq(homepageCatchTable.id, req.params.id))
         .returning(catchResponseFields);
       return { item };

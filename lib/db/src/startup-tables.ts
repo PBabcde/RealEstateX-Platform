@@ -254,11 +254,15 @@ const STARTUP_TABLE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "homepage_catch_of_the_day" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "title" varchar(180) NOT NULL,
+    "address" varchar(240) NOT NULL DEFAULT '',
     "summary" varchar(1200) NOT NULL,
     "location" varchar(160) NOT NULL,
      "search_ring" varchar(12),
      "ring3_region" varchar(16),
     "property_type" varchar(100),
+    "transformation_potential" varchar(500),
+    "observed_at" date,
+    "remainder_use" varchar(16),
     "asking_price" numeric(15, 2),
     "gross_yield_percent" numeric(6, 2),
     "energy_label" varchar(10),
@@ -285,6 +289,10 @@ const STARTUP_TABLE_STATEMENTS = [
     CONSTRAINT "homepage_catch_yield_check" CHECK ("gross_yield_percent" IS NULL OR "gross_yield_percent" BETWEEN 0 AND 100)
   )`,
   `ALTER TABLE "homepage_catch_of_the_day"
+    ADD COLUMN IF NOT EXISTS "address" varchar(240) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS "transformation_potential" varchar(500),
+    ADD COLUMN IF NOT EXISTS "observed_at" date,
+    ADD COLUMN IF NOT EXISTS "remainder_use" varchar(16),
     ADD COLUMN IF NOT EXISTS "search_ring" varchar(12),
     ADD COLUMN IF NOT EXISTS "ring3_region" varchar(16),
     ADD COLUMN IF NOT EXISTS "source_url" text,
@@ -304,6 +312,19 @@ const STARTUP_TABLE_STATEMENTS = [
   `UPDATE "homepage_catch_of_the_day"
    SET "published_at" = "updated_at"
    WHERE "is_active" = true AND "published_at" IS NULL`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'homepage_catch_of_the_day'::regclass
+         AND conname = 'homepage_catch_remainder_use_check'
+     ) THEN
+       ALTER TABLE "homepage_catch_of_the_day"
+         ADD CONSTRAINT "homepage_catch_remainder_use_check"
+         CHECK ("remainder_use" IS NULL OR "remainder_use" IN ('rent', 'sell', 'rent_or_sell'));
+     END IF;
+   END;
+   $$`,
   `DO $$
    BEGIN
       IF NOT EXISTS (

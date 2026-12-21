@@ -1,5 +1,6 @@
 export type RiskPreference = "accept" | "avoid";
 export type OfferType = "koop" | "huur";
+export type CatchRemainderUse = "rent" | "sell" | "rent_or_sell";
 export type YesNoStatus = "yes" | "no" | null;
 
 export interface GoldenWishProfile {
@@ -23,9 +24,13 @@ export interface GoldenWishProfile {
 
 export interface CatchCandidateFacts {
   location?: string | null;
+  address?: string | null;
   askingPrice?: number | null;
   propertyType?: string | null;
   summary?: string | null;
+  transformationPotential?: string | null;
+  observedAt?: string | null;
+  remainderUse?: CatchRemainderUse | null;
   offeringType?: OfferType | null;
   floorAreaSqm?: number | null;
   unitCount?: number | null;
@@ -249,7 +254,7 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
   if (profile.strategy == null) {
     criteria.push(criterion("strategy", "Transformatie/splitsing", "not_configured", 0, "Strategie niet ingevuld."));
   } else {
-    const text = normalize(`${candidate.propertyType ?? ""} ${candidate.summary ?? ""}`);
+    const text = normalize(`${candidate.propertyType ?? ""} ${candidate.summary ?? ""} ${candidate.transformationPotential ?? ""}`);
     const explicitNoPotential = /\b(geen|niet)\s+(splits|transform|herbestem)\w*/u.test(text);
     const explicitPotential = /\b(transform|transformatie|splits|herindel|herbestem)\w*/u.test(text);
     const status = explicitNoPotential ? "mismatch" : explicitPotential ? "match" : "unknown";
@@ -300,15 +305,19 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
           : "Ingevoerde eigen gebruiksruimte is niet aanwezig."
       : "Ruimte voor eigen gebruik is onbekend; telt niet positief mee.",
   ));
-  criteria.push(optionalCriterion(
-    "remainder-use",
-    "Restgebruik verhuren/verkopen",
-    profile.remainderUse,
-    candidate.remainderUse != null,
-    candidate.remainderUse === profile.remainderUse,
-    5,
-    "Restgebruik is alleen bekend als het expliciet voor deze kandidaat is ingevoerd.",
-  ));
+  if (profile.remainderUse == null) {
+    criteria.push(criterion("remainder-use", "Restgebruik verhuren/verkopen", "not_configured", 0, "Restgebruik niet ingevuld in het Golden-profiel."));
+  } else if (candidate.remainderUse == null) {
+    criteria.push(criterion("remainder-use", "Restgebruik verhuren/verkopen", "unknown", 5, "Restgebruik is onbekend; telt niet positief mee."));
+  } else {
+    criteria.push(criterion(
+      "remainder-use",
+      "Restgebruik verhuren/verkopen",
+      profile.remainderUse === "rent_or_sell" || candidate.remainderUse === profile.remainderUse ? "match" : "mismatch",
+      5,
+      "Restgebruik is handmatig ingevoerd; de haalbaarheid is niet getoetst.",
+    ));
+  }
   criteria.push(optionalCriterion("transaction", "Voorkeur huur/koop", profile.transactionPreference, Boolean(candidate.offeringType), candidate.offeringType === profile.transactionPreference, 5, "Aanbod vergeleken met de ingevulde voorkeur."));
   criteria.push(optionalCriterion("gross-yield", "Bruto BAR", profile.minimumGrossYieldPercent, knownNumber(candidate.grossYieldPercent), knownNumber(candidate.grossYieldPercent) && knownNumber(profile.minimumGrossYieldPercent) && candidate.grossYieldPercent >= profile.minimumGrossYieldPercent, 10, "Ingevoerde bruto BAR vergeleken; geen nettorendement of goedkeuring."));
 

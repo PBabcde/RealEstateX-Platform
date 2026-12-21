@@ -238,6 +238,22 @@ paths:
                   $ref: "#/components/schemas/HomepageCatch"
         "503":
           description: Homepage content temporarily unavailable
+  /homepage/catches/archive:
+    get:
+      operationId: listHomepageCatchArchive
+      tags: [enterprise]
+      summary: Read previously published Catch candidates
+      responses:
+        "200":
+          description: Previously published candidates, newest publication first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HomepageCatch"
+        "503":
+          description: Catch archive temporarily unavailable
   /homepage/newsfeed:
     get:
       operationId: getHomepageNewsfeed
@@ -2664,12 +2680,14 @@ components:
           $ref: "#/components/schemas/InnovationRecommendation"
     HomepageCatch:
       type: object
-      required: [id, title, summary, location, searchRing, ring3Region, ownerEntered, sourceUrl, isActive, createdAt, updatedAt]
+      required: [id, title, address, summary, location, searchRing, ring3Region, ownerEntered, sourceUrl, isActive, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
         title:
+          type: string
+        address:
           type: string
         summary:
           type: string
@@ -2685,6 +2703,14 @@ components:
           type: boolean
         propertyType:
           type: [string, "null"]
+        transformationPotential:
+          type: [string, "null"]
+        observedAt:
+          type: [string, "null"]
+          format: date
+        remainderUse:
+          type: [string, "null"]
+          enum: [rent, sell, rent_or_sell, null]
         askingPrice:
           type: [number, "null"]
         grossYieldPercent:
@@ -2738,12 +2764,16 @@ components:
           format: date-time
     HomepageCatchInput:
       type: object
-      required: [title, summary, location]
+      required: [title, address, summary, location, sourceLabel, sourceUrl]
       properties:
         title:
           type: string
           minLength: 3
           maxLength: 180
+        address:
+          type: string
+          minLength: 3
+          maxLength: 240
         summary:
           type: string
           minLength: 10
@@ -2752,6 +2782,12 @@ components:
           type: string
           minLength: 2
           maxLength: 160
+        observedAt:
+          type: [string, "null"]
+          format: date
+        remainderUse:
+          type: [string, "null"]
+          enum: [rent, sell, rent_or_sell, null]
         searchRing:
           type: [string, "null"]
           enum: [ring1, ring2, ring3, null]
@@ -2761,6 +2797,9 @@ components:
         propertyType:
           type: string
           maxLength: 100
+        transformationPotential:
+          type: string
+          maxLength: 500
         askingPrice:
           type: [number, "null"]
           minimum: 0
@@ -2806,6 +2845,7 @@ components:
           enum: [0-3 maanden, 3-6 maanden, 6-12 maanden, flexibel]
         sourceLabel:
           type: string
+          minLength: 1
           maxLength: 120
         sourceUrl:
           type: string
@@ -2821,6 +2861,10 @@ components:
           type: string
           minLength: 3
           maxLength: 180
+        address:
+          type: string
+          minLength: 3
+          maxLength: 240
         summary:
           type: string
           minLength: 10
@@ -2829,6 +2873,12 @@ components:
           type: string
           minLength: 2
           maxLength: 160
+        observedAt:
+          type: [string, "null"]
+          format: date
+        remainderUse:
+          type: [string, "null"]
+          enum: [rent, sell, rent_or_sell, null]
         searchRing:
           type: [string, "null"]
           enum: [ring1, ring2, ring3, null]
@@ -2838,6 +2888,9 @@ components:
         propertyType:
           type: [string, "null"]
           maxLength: 100
+        transformationPotential:
+          type: [string, "null"]
+          maxLength: 500
         askingPrice:
           type: [number, "null"]
           minimum: 0

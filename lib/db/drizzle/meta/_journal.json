@@ -134,6 +134,20 @@
       "when": 1797779547139,
       "tag": "0018_homepage_catch_rings",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797875102236,
+      "tag": "0019_catch_capture_creation",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797875148977,
+      "tag": "0020_catch_remainder_use",
+      "breakpoints": true
     }
   ]
 }

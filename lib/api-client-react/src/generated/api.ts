@@ -983,6 +983,83 @@ export function useListHomepageCatches<TData = Awaited<ReturnType<typeof listHom
 
 
 
+export const getListHomepageCatchArchiveUrl = () => {
+
+
+
+
+  return `/api/homepage/catches/archive`
+}
+
+/**
+ * @summary Read previously published Catch candidates
+ */
+export const listHomepageCatchArchive = async ( options?: Parameters<typeof customFetch>[1]): Promise<HomepageCatch[]> => {
+
+  return customFetch<HomepageCatch[]>(getListHomepageCatchArchiveUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListHomepageCatchArchiveQueryKey = () => {
+    return [
+    `/api/homepage/catches/archive`
+    ] as const;
+    }
+
+
+export const getListHomepageCatchArchiveQueryOptions = <TData = Awaited<ReturnType<typeof listHomepageCatchArchive>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listHomepageCatchArchive>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListHomepageCatchArchiveQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listHomepageCatchArchive>>> = ({ signal }) => listHomepageCatchArchive({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listHomepageCatchArchive>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListHomepageCatchArchiveQueryResult = NonNullable<Awaited<ReturnType<typeof listHomepageCatchArchive>>>
+export type ListHomepageCatchArchiveQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read previously published Catch candidates
+ */
+
+export function useListHomepageCatchArchive<TData = Awaited<ReturnType<typeof listHomepageCatchArchive>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listHomepageCatchArchive>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListHomepageCatchArchiveQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetHomepageNewsfeedUrl = () => {
 
 

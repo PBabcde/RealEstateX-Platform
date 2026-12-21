@@ -152,6 +152,18 @@ export const HomepageCatchRing3Region = {
 /**
  * @nullable
  */
+export type HomepageCatchRemainderUse = typeof HomepageCatchRemainderUse[keyof typeof HomepageCatchRemainderUse] | null;
+
+
+export const HomepageCatchRemainderUse = {
+  rent: 'rent',
+  sell: 'sell',
+  rent_or_sell: 'rent_or_sell',
+} as const;
+
+/**
+ * @nullable
+ */
 export type HomepageCatchOfferingType = typeof HomepageCatchOfferingType[keyof typeof HomepageCatchOfferingType] | null;
 
 
@@ -211,6 +223,7 @@ export const HomepageCatchAvailabilityTiming = {
 export interface HomepageCatch {
   id: string;
   title: string;
+  address: string;
   summary: string;
   location: string;
   /** @nullable */
@@ -220,6 +233,12 @@ export interface HomepageCatch {
   ownerEntered: boolean;
   /** @nullable */
   propertyType?: string | null;
+  /** @nullable */
+  transformationPotential?: string | null;
+  /** @nullable */
+  observedAt?: string | null;
+  /** @nullable */
+  remainderUse?: HomepageCatchRemainderUse;
   /** @nullable */
   askingPrice?: number | null;
   /** @nullable */
@@ -260,6 +279,18 @@ export interface HomepageCatch {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * @nullable
+ */
+export type HomepageCatchInputRemainderUse = typeof HomepageCatchInputRemainderUse[keyof typeof HomepageCatchInputRemainderUse] | null;
+
+
+export const HomepageCatchInputRemainderUse = {
+  rent: 'rent',
+  sell: 'sell',
+  rent_or_sell: 'rent_or_sell',
+} as const;
 
 /**
  * @nullable
@@ -336,6 +367,11 @@ export interface HomepageCatchInput {
      */
   title: string;
   /**
+     * @minLength 3
+     * @maxLength 240
+     */
+  address: string;
+  /**
      * @minLength 10
      * @maxLength 1200
      */
@@ -346,11 +382,17 @@ export interface HomepageCatchInput {
      */
   location: string;
   /** @nullable */
+  observedAt?: string | null;
+  /** @nullable */
+  remainderUse?: HomepageCatchInputRemainderUse;
+  /** @nullable */
   searchRing?: HomepageCatchInputSearchRing;
   /** @nullable */
   ring3Region?: HomepageCatchInputRing3Region;
   /** @maxLength 100 */
   propertyType?: string;
+  /** @maxLength 500 */
+  transformationPotential?: string;
   /**
      * @minimum 0
      * @nullable
@@ -399,11 +441,26 @@ export interface HomepageCatchInput {
   monumentStatus?: HomepageCatchInputMonumentStatus;
   vacancyStatus?: HomepageCatchInputVacancyStatus;
   availabilityTiming?: HomepageCatchInputAvailabilityTiming;
-  /** @maxLength 120 */
-  sourceLabel?: string;
-  sourceUrl?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  sourceLabel: string;
+  sourceUrl: string;
   detailUrl?: string;
 }
+
+/**
+ * @nullable
+ */
+export type HomepageCatchUpdateRemainderUse = typeof HomepageCatchUpdateRemainderUse[keyof typeof HomepageCatchUpdateRemainderUse] | null;
+
+
+export const HomepageCatchUpdateRemainderUse = {
+  rent: 'rent',
+  sell: 'sell',
+  rent_or_sell: 'rent_or_sell',
+} as const;
 
 /**
  * @nullable
@@ -495,6 +552,11 @@ export interface HomepageCatchUpdate {
      */
   title?: string;
   /**
+     * @minLength 3
+     * @maxLength 240
+     */
+  address?: string;
+  /**
      * @minLength 10
      * @maxLength 1200
      */
@@ -505,6 +567,10 @@ export interface HomepageCatchUpdate {
      */
   location?: string;
   /** @nullable */
+  observedAt?: string | null;
+  /** @nullable */
+  remainderUse?: HomepageCatchUpdateRemainderUse;
+  /** @nullable */
   searchRing?: HomepageCatchUpdateSearchRing;
   /** @nullable */
   ring3Region?: HomepageCatchUpdateRing3Region;
@@ -513,6 +579,11 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   propertyType?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  transformationPotential?: string | null;
   /**
      * @minimum 0
      * @nullable

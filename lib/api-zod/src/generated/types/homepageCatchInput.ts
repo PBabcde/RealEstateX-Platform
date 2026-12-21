@@ -9,6 +9,7 @@ import type { HomepageCatchInputAvailabilityTiming } from './homepageCatchInputA
 import type { HomepageCatchInputMonumentStatus } from './homepageCatchInputMonumentStatus';
 import type { HomepageCatchInputOfferingType } from './homepageCatchInputOfferingType';
 import type { HomepageCatchInputPermitStatus } from './homepageCatchInputPermitStatus';
+import type { HomepageCatchInputRemainderUse } from './homepageCatchInputRemainderUse';
 import type { HomepageCatchInputRing3Region } from './homepageCatchInputRing3Region';
 import type { HomepageCatchInputSearchRing } from './homepageCatchInputSearchRing';
 import type { HomepageCatchInputVacancyStatus } from './homepageCatchInputVacancyStatus';
@@ -20,6 +21,11 @@ export interface HomepageCatchInput {
      */
   title: string;
   /**
+     * @minLength 3
+     * @maxLength 240
+     */
+  address: string;
+  /**
      * @minLength 10
      * @maxLength 1200
      */
@@ -30,11 +36,17 @@ export interface HomepageCatchInput {
      */
   location: string;
   /** @nullable */
+  observedAt?: Date | null;
+  /** @nullable */
+  remainderUse?: HomepageCatchInputRemainderUse;
+  /** @nullable */
   searchRing?: HomepageCatchInputSearchRing;
   /** @nullable */
   ring3Region?: HomepageCatchInputRing3Region;
   /** @maxLength 100 */
   propertyType?: string;
+  /** @maxLength 500 */
+  transformationPotential?: string;
   /**
      * @minimum 0
      * @nullable
@@ -83,8 +95,11 @@ export interface HomepageCatchInput {
   monumentStatus?: HomepageCatchInputMonumentStatus;
   vacancyStatus?: HomepageCatchInputVacancyStatus;
   availabilityTiming?: HomepageCatchInputAvailabilityTiming;
-  /** @maxLength 120 */
-  sourceLabel?: string;
-  sourceUrl?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  sourceLabel: string;
+  sourceUrl: string;
   detailUrl?: string;
 }

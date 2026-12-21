@@ -9,6 +9,7 @@ import type { HomepageCatchUpdateAvailabilityTiming } from './homepageCatchUpdat
 import type { HomepageCatchUpdateMonumentStatus } from './homepageCatchUpdateMonumentStatus';
 import type { HomepageCatchUpdateOfferingType } from './homepageCatchUpdateOfferingType';
 import type { HomepageCatchUpdatePermitStatus } from './homepageCatchUpdatePermitStatus';
+import type { HomepageCatchUpdateRemainderUse } from './homepageCatchUpdateRemainderUse';
 import type { HomepageCatchUpdateRing3Region } from './homepageCatchUpdateRing3Region';
 import type { HomepageCatchUpdateSearchRing } from './homepageCatchUpdateSearchRing';
 import type { HomepageCatchUpdateVacancyStatus } from './homepageCatchUpdateVacancyStatus';
@@ -20,6 +21,11 @@ export interface HomepageCatchUpdate {
      */
   title?: string;
   /**
+     * @minLength 3
+     * @maxLength 240
+     */
+  address?: string;
+  /**
      * @minLength 10
      * @maxLength 1200
      */
@@ -30,6 +36,10 @@ export interface HomepageCatchUpdate {
      */
   location?: string;
   /** @nullable */
+  observedAt?: Date | null;
+  /** @nullable */
+  remainderUse?: HomepageCatchUpdateRemainderUse;
+  /** @nullable */
   searchRing?: HomepageCatchUpdateSearchRing;
   /** @nullable */
   ring3Region?: HomepageCatchUpdateRing3Region;
@@ -38,6 +48,11 @@ export interface HomepageCatchUpdate {
      * @nullable
      */
   propertyType?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  transformationPotential?: string | null;
   /**
      * @minimum 0
      * @nullable
