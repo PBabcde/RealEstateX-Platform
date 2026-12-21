@@ -12,6 +12,7 @@ test("PIN error messages identify each backend category and safe stage", () => {
     [429, { code: "pin_rate_limited", stage: "pin.rate_limit" }, "pin_rate_limited"],
     [400, { code: "pin_validation", stage: "pin.validation" }, "pin_validation"],
     [401, { code: "pin_invalid", stage: "pin.compare" }, "pin_invalid"],
+    [403, { code: "pin_origin_rejected", stage: "pin.cors" }, "pin_origin_rejected"],
     [500, { code: "pin_server_error", stage: "pin.session.sign" }, "pin_server_error"],
   ];
   for (const [status, payload, code] of cases) {
@@ -34,4 +35,6 @@ test("unknown stages and response content never appear in the user-facing messag
 test("network and unconfirmed session failures have distinct safe codes", () => {
   assert.match(adminPinNetworkErrorMessage(), /pin_network_error/u);
   assert.match(adminPinSessionUnconfirmedMessage(), /pin_session_unconfirmed/u);
+  assert.match(adminPinErrorMessage(404, {}), /pin_http_404/u);
+  assert.match(adminPinErrorMessage(502, {}), /pin_http_502/u);
 });

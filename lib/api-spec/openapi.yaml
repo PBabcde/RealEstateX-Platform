@@ -73,16 +73,40 @@ paths:
                 $ref: "#/components/schemas/AdminSessionStatus"
         "401":
           description: PIN did not match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPinLoginError"
         "403":
           description: Cross-site login denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPinLoginError"
         "429":
           description: Too many login attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPinLoginError"
         "400":
           description: PIN input is malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPinLoginError"
         "503":
           description: Admin PIN session configuration is missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPinLoginError"
         "500":
           description: PIN login failed unexpectedly; response includes safe code and stage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPinLoginError"
   /admin-access/session:
     get:
       operationId: getAdminSession
@@ -2520,6 +2544,23 @@ components:
           maxLength: 6
           pattern: "^[0-9]{4,6}$"
           writeOnly: true
+    AdminPinLoginError:
+      type: object
+      required: [error, code, stage]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          enum:
+            - pin_config_missing
+            - pin_rate_limited
+            - pin_validation
+            - pin_invalid
+            - pin_server_error
+            - pin_origin_rejected
+        stage:
+          type: string
     AdminSessionStatus:
       type: object
       required: [authenticated]

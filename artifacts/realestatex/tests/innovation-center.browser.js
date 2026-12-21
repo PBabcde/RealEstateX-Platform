@@ -16,7 +16,12 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 const waitFor = async (condition, message) => {
   const deadline = Date.now() + 20000;
   while (!condition()) {
-    if (Date.now() > deadline) throw new Error(message);
+    if (Date.now() > deadline) {
+      const leadError = document.querySelector('[data-testid="text-lead-error"]')?.textContent?.trim();
+      const leadButton = document.querySelector('[data-testid="button-lead-submit"]');
+      const diagnostics = `leadError=${leadError ?? "none"}; pending=${leadButton?.disabled ?? "no-button"}; fixtureSubmissions=${window.__innovationSubmissions?.length ?? 0}; browserErrors=${errors.join(" | ") || "none"}`;
+      throw new Error(`${message} (${diagnostics})`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 30));
   }
 };

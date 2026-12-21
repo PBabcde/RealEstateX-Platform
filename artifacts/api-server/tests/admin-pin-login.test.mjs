@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import express from "express";
+import { readFile } from "node:fs/promises";
 
 const originalPin = process.env.ADMIN_PIN;
 const originalSecret = process.env.SESSION_SECRET;
@@ -25,7 +26,6 @@ delete process.env.OPENAI_API_KEY;
 
 const { default: adminAccessRouter } = await import("../src/routes/admin-access.ts");
 const { default: controlRoomRouter } = await import("../src/routes/control-room.ts");
-const { default: apiApp } = await import("../src/app.ts");
 const {
   adminAccessIdentityMiddleware,
   adminAccessUserForRequest,
@@ -298,11 +298,11 @@ test("PIN and session configuration trim surrounding spaces and newlines", async
 
 test("malformed PINs do not count; only failed valid-format attempts are limited and success resets", async () => {
   const ip = "198.51.100.42";
-  const postPin = (pin) => fetch(`${baseUrl}/admin/pin-login`, {
+  const postPin = (pin, clientIp = ip) => fetch(`${baseUrl}/admin/pin-login`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Forwarded-For": ip,
+      "X-Forwarded-For": clientIp,
     },
     body: JSON.stringify({ pin }),
   });
@@ -325,10 +325,12 @@ test("malformed PINs do not count; only failed valid-format attempts are limited
   const limited = await postPin("4815");
   assert.equal(limited.status, 429);
   assert.equal((await limited.json()).code, "pin_rate_limited");
+  assert.equal((await postPin("4816", "198.51.100.44")).status, 201);
 });
 
 test("a database identity failure degrades to the PIN-session identity for session, user fields, and Golden guard", async () => {
   const warningFields = [];
+  let failAt = "select";
   const failingDatabase = {
     select() {
       return {
@@ -337,10 +339,13 @@ test("a database identity failure degrades to the PIN-session identity for sessi
             where() {
               return {
                 limit: async () => {
-                  const error = new Error("Database details must not be logged");
-                  error.name = "PostgresError";
-                  error.code = "42P01";
-                  throw error;
+                  if (failAt === "select") {
+                    const error = new Error("Database details must not be logged");
+                    error.name = "PostgresError";
+                    error.code = "42P01";
+                    throw error;
+                  }
+                  return [];
                 },
               };
             },
@@ -349,7 +354,18 @@ test("a database identity failure degrades to the PIN-session identity for sessi
       };
     },
     insert() {
-      throw new Error("Unexpected provisioning insert");
+      return {
+        values() {
+          return {
+            onConflictDoNothing: async () => {
+              const error = new Error("Database insert details must not be logged");
+              error.name = "PostgresError";
+              error.code = "42P01";
+              throw error;
+            },
+          };
+        },
+      };
     },
   };
   const degradedApp = express();
@@ -376,6 +392,9 @@ test("a database identity failure degrades to the PIN-session identity for sessi
   });
   try {
     const degradedBase = `http://127.0.0.1:${degradedServer.address().port}/api`;
+    const anonymousStatus = await fetch(`${degradedBase}/admin-access/session`);
+    assert.deepEqual(await anonymousStatus.json(), { authenticated: false });
+    assert.equal(warningFields.length, 0, "anonymous session checks do not query or log database failures");
     const login = await fetch(`${degradedBase}/admin/pin-login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -385,6 +404,13 @@ test("a database identity failure degrades to the PIN-session identity for sessi
     const cookie = login.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
 
+    const repeatedLogin = await fetch(`${degradedBase}/admin/pin-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ pin: "4816" }),
+    });
+    assert.equal(repeatedLogin.status, 201);
+
     const session = await fetch(`${degradedBase}/admin-access/session`, {
       headers: { Cookie: cookie },
     });
@@ -392,6 +418,7 @@ test("a database identity failure degrades to the PIN-session identity for sessi
       authenticated: true,
       identity: "pin-session-degraded-db",
     });
+    failAt = "insert";
     for (const path of ["/protected-user-fields", "/control-room/golden-members"]) {
       const response = await fetch(`${degradedBase}${path}`, {
         headers: { Cookie: cookie },
@@ -401,7 +428,7 @@ test("a database identity failure degrades to the PIN-session identity for sessi
         identity: "pin-session-degraded-db",
       });
     }
-    assert.ok(warningFields.length >= 3);
+    assert.ok(warningFields.length >= 4);
     for (const fields of warningFields) {
       const serialized = JSON.stringify(fields);
       assert.match(serialized, /auth\.pin_identity\.provision/u);
@@ -441,6 +468,8 @@ test("unexpected PIN session setup failures return pin_server_error with a safe 
   assert.doesNotMatch(JSON.stringify(loggedFields), /cookie transport failure|4816|session-secret/u);
 });
 
-test("the API app trusts exactly one Coolify/Traefik proxy hop", () => {
-  assert.equal(apiApp.get("trust proxy"), 1);
+test("the API config trusts exactly one Coolify/Traefik proxy hop", async () => {
+  assert.equal(app.get("trust proxy"), 1);
+  const apiSource = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.match(apiSource, /app\.set\("trust proxy", 1\)/u);
 });

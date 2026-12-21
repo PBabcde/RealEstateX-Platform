@@ -21,6 +21,7 @@ import type {
 
 import type {
   AddressEvidence,
+  AdminPinLoginError,
   AdminPinLoginInput,
   AdminSessionStatus,
   AnalysisLimitResponse,
@@ -290,7 +291,7 @@ return customFetch<AdminSessionStatus>(getCreateAdminPinSessionUrl(),
 
 export const getCreateAdminPinSessionMutationKey = () => ['createAdminPinSession'] as const;
 
-export const getCreateAdminPinSessionMutationOptions = <TError = ErrorType<void>,
+export const getCreateAdminPinSessionMutationOptions = <TError = ErrorType<AdminPinLoginError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminPinSession>>, TError,CreateAdminPinSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createAdminPinSession>>, TError,CreateAdminPinSessionMutationVariables, TContext> => {
 
@@ -319,13 +320,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateAdminPinSessionMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminPinSession>>>
     export type CreateAdminPinSessionMutationBody = BodyType<AdminPinLoginInput>
-    export type CreateAdminPinSessionMutationError = ErrorType<void>
+    export type CreateAdminPinSessionMutationError = ErrorType<AdminPinLoginError>
     export type CreateAdminPinSessionMutationVariables = {data: BodyType<AdminPinLoginInput>}
 
     /**
  * @summary Validate the installation admin PIN and set an eight-hour HttpOnly cookie
  */
-export const useCreateAdminPinSession = <TError = ErrorType<void>,
+export const useCreateAdminPinSession = <TError = ErrorType<AdminPinLoginError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminPinSession>>, TError,CreateAdminPinSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createAdminPinSession>>,

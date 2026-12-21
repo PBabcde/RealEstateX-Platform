@@ -98,7 +98,8 @@ app.use(express.urlencoded({ extended: true, limit: process.env.JSON_BODY_LIMIT 
 const allowGeneralApiRequest = createRateLimiter(300, 60_000);
 app.use("/api", (req, res, next) => {
   if (!allowGeneralApiRequest(req.ip || req.socket.remoteAddress || "unknown")) {
-    if (req.path.replace(/\/+$/u, "") === "/admin/pin-login") {
+    const path = req.path.replace(/\/+$/u, "");
+    if (path === "/admin/pin-login" || path === "/admin-access/session") {
       res.status(429).json({
         error: "Te veel pogingen. Probeer het later opnieuw.",
         code: "pin_rate_limited",
@@ -164,9 +165,11 @@ app.use(
     res: Response,
     _next: NextFunction,
   ): void => {
-    const pinLoginRequest =
-      req.method === "POST" &&
-      req.path.replace(/\/+$/u, "") === "/api/admin/pin-login";
+    const normalizedPath = req.path.replace(/\/+$/u, "");
+    const pinLoginRequest = req.method === "POST" && normalizedPath === "/api/admin/pin-login";
+    const pinSessionRequest =
+      (req.method === "POST" && normalizedPath === "/api/admin/pin-login") ||
+      (req.method === "GET" && normalizedPath === "/api/admin-access/session");
     if (
       error !== null &&
       typeof error === "object" &&
@@ -197,7 +200,7 @@ app.use(
       return;
     }
     if (error instanceof Error && error.message === "Origin not allowed") {
-      if (pinLoginRequest) {
+      if (pinSessionRequest) {
         res.status(403).json({
           error: "Aanvraag vanaf deze website geweigerd.",
           code: "pin_origin_rejected",
@@ -215,7 +218,7 @@ app.use(
       durationMs: typeof startedAt === "number" ? performance.now() - startedAt : 0,
       tenantPresent: Boolean(req.dbUser?.tenantId),
     }), "Unhandled API request failure");
-    if (pinLoginRequest) {
+    if (pinSessionRequest) {
       res.status(500).json({
         error: "PIN-toegang kon niet worden verwerkt.",
         code: "pin_server_error",

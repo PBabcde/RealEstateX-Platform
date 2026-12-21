@@ -46,3 +46,15 @@ export function useGetPublicContributionLinks() {
     staleTime: Infinity,
   });
 }
+
+export const getListHomepageCatchesQueryKey = () =>
+  ["/api/homepage/catches"] as const;
+
+export function useListHomepageCatches() {
+  return useQuery({
+    queryKey: getListHomepageCatchesQueryKey(),
+    queryFn: async () => [],
+    initialData: [] as Array<Record<string, unknown>>,
+    staleTime: Infinity,
+  });
+}

@@ -14,6 +14,24 @@ export interface AdminPinLoginInput {
   pin: string;
 }
 
+export type AdminPinLoginErrorCode = typeof AdminPinLoginErrorCode[keyof typeof AdminPinLoginErrorCode];
+
+
+export const AdminPinLoginErrorCode = {
+  pin_config_missing: 'pin_config_missing',
+  pin_rate_limited: 'pin_rate_limited',
+  pin_validation: 'pin_validation',
+  pin_invalid: 'pin_invalid',
+  pin_server_error: 'pin_server_error',
+  pin_origin_rejected: 'pin_origin_rejected',
+} as const;
+
+export interface AdminPinLoginError {
+  error: string;
+  code: AdminPinLoginErrorCode;
+  stage: string;
+}
+
 export type AdminSessionStatusIdentity = typeof AdminSessionStatusIdentity[keyof typeof AdminSessionStatusIdentity];
 
 
