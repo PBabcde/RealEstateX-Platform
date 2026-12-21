@@ -20,6 +20,7 @@ import { Form } from "@/components/ui/form";
 import { useForm } from "react-hook-form";
 import { Link } from "wouter";
 import { ArrowLeft, ArrowUpRight, Check, FileSearch, Plus, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
+import { isValidCatchSourceInput } from "@/lib/catch-creation";
 
 const inputClass = "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm";
 const panelClass = "rounded-2xl border border-border bg-card p-5 sm:p-7";
@@ -134,9 +135,8 @@ function CatchAdminSection() {
   async function submit(values: CatchFormValues) {
     setError(""); setNotice("");
     const data = payload(values);
-    if ((values.sourceLabel.trim() || values.sourceUrl.trim()) &&
-      (!values.sourceLabel.trim() || !/^https:\/\//i.test(values.sourceUrl.trim()))) {
-      setError("Vul voor een bron zowel de naam als een HTTPS-link in; laat beide leeg als de bron onbekend is."); return;
+    if (!isValidCatchSourceInput(values.sourceLabel, values.sourceUrl)) {
+      setError("Vul een bronnaam en een geldige HTTPS-bronlink in voordat je de Catch opslaat."); return;
     }
     if (Object.values(data).some((value) => typeof value === "number" && !Number.isFinite(value))) {
       setError("Controleer de numerieke velden; er staat een ongeldige waarde in."); return;
@@ -196,8 +196,8 @@ function CatchAdminSection() {
         <label className="text-xs font-semibold">Monument<select className={inputClass} {...form.register("monumentStatus")} data-testid="select-catch-monument"><option value="">Onbekend</option><option value="yes">Ja</option><option value="no">Nee</option></select></label>
         <label className="text-xs font-semibold">Leegstand<select className={inputClass} {...form.register("vacancyStatus")} data-testid="select-catch-vacancy"><option value="">Onbekend</option><option value="yes">Ja</option><option value="no">Nee</option></select></label>
         <label className="text-xs font-semibold">Beschikbaarheid<select className={inputClass} {...form.register("availabilityTiming")} data-testid="select-catch-timing"><option value="">Onbekend</option><option value="0-3 maanden">0–3 maanden</option><option value="3-6 maanden">3–6 maanden</option><option value="6-12 maanden">6–12 maanden</option><option value="flexibel">Flexibel</option></select></label>
-        <label className="text-xs font-semibold">Bronnaam<input maxLength={120} placeholder="Onbekend" className={inputClass} {...form.register("sourceLabel")} data-testid="input-catch-source-label" /></label>
-        <label className="text-xs font-semibold">Bron-URL<input type="url" className={inputClass} placeholder="https://" {...form.register("sourceUrl")} data-testid="input-catch-source-url" /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">HTTPS vereist wanneer je een bron invult; onbekend mag leeg blijven.</span></label>
+        <label className="text-xs font-semibold">Bronnaam *<input required minLength={1} maxLength={120} className={inputClass} {...form.register("sourceLabel")} data-testid="input-catch-source-label" /></label>
+        <label className="text-xs font-semibold">Bron-URL *<input required type="url" className={inputClass} placeholder="https://" {...form.register("sourceUrl")} data-testid="input-catch-source-url" /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">Een geldige HTTPS-link is verplicht; publicatie blijft een aparte actie.</span></label>
         <label className="text-xs font-semibold">Objectdetail-URL<input type="url" className={inputClass} placeholder="https://" {...form.register("detailUrl")} data-testid="input-catch-detail-url" /></label>
         <label className="text-xs font-semibold sm:col-span-2 lg:col-span-3">Transformatiepotentieel<textarea maxLength={500} rows={2} className={inputClass} {...form.register("transformationPotential")} data-testid="textarea-catch-transformation-potential" placeholder="Alleen concrete, handmatig onderbouwde observaties." /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">Niet ingevuld betekent onbekend; dit is geen vergunningsoordeel.</span></label>
         <label className="text-xs font-semibold sm:col-span-2 lg:col-span-3">Korte redennotitie *<textarea required minLength={10} maxLength={1200} rows={3} className={inputClass} {...form.register("summary")} data-testid="textarea-catch-summary" /></label>

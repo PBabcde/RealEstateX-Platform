@@ -22,7 +22,10 @@ export function CatchCreationPage() {
   const [unitCount, setUnitCount] = useState<2 | 3>(2);
   const [ownerUseUnits, setOwnerUseUnits] = useState("");
   const [purchasePrice, setPurchasePrice] = useState("");
+  const [acquisitionCosts, setAcquisitionCosts] = useState("");
   const [renovationPerUnit, setRenovationPerUnit] = useState("");
+  const [heatPumpInstalledCost, setHeatPumpInstalledCost] = useState("");
+  const [pvInstalledCost, setPvInstalledCost] = useState("");
   const [monthlyRentPerUnit, setMonthlyRentPerUnit] = useState("");
   const [salePricePerUnit, setSalePricePerUnit] = useState("");
   const initializedCatchId = useRef("");
@@ -36,18 +39,25 @@ export function CatchCreationPage() {
   const ownerUseValid = Number.isInteger(ownerUseValue) && ownerUseValue >= 0 && ownerUseValue <= unitCount;
   const scenario = useMemo(() => calculateCatchSplitScenario({
     purchasePrice: num(purchasePrice),
+    acquisitionCosts: num(acquisitionCosts),
     unitCount,
     renovationPerUnit: num(renovationPerUnit),
+    heatPumpInstalledCost: num(heatPumpInstalledCost),
+    pvInstalledCost: num(pvInstalledCost),
     ownerUseUnits: ownerUseValid ? ownerUseValue : Number.NaN,
     monthlyRentPerUnit: ownerUseValid ? num(monthlyRentPerUnit) : null,
     salePricePerUnit: ownerUseValid ? num(salePricePerUnit) : null,
-  }), [purchasePrice, unitCount, renovationPerUnit, ownerUseUnits, ownerUseValue, ownerUseValid, monthlyRentPerUnit, salePricePerUnit]);
+  }), [purchasePrice, acquisitionCosts, unitCount, renovationPerUnit, heatPumpInstalledCost, pvInstalledCost, ownerUseUnits, ownerUseValue, ownerUseValid, monthlyRentPerUnit, salePricePerUnit]);
 
   function selectCatch(id: string) {
     setCatchId(id);
     const item = catches.data?.find((candidate) => candidate.id === id);
     initializedCatchId.current = id;
     setPurchasePrice(item?.askingPrice == null ? "" : String(item.askingPrice));
+    setAcquisitionCosts("");
+    setRenovationPerUnit("");
+    setHeatPumpInstalledCost("");
+    setPvInstalledCost("");
     setMonthlyRentPerUnit("");
     setOwnerUseUnits("");
     setLocation(id ? `/control-room/catch-creatie?catchId=${encodeURIComponent(id)}` : "/control-room/catch-creatie");
@@ -92,15 +102,18 @@ export function CatchCreationPage() {
 
         <article className="rounded-2xl border border-[#dce1d9] bg-[#fffefa] p-5 sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="mono text-[9px] uppercase tracking-[.16em] text-[#788978]">Scenario-invoer</p><h2 className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34]">Splitsen, verhuren of verkopen</h2></div><div className="inline-flex rounded-xl border border-[#d9ded3] bg-[#f7f7f1] p-1" role="group" aria-label="Aantal eenheden">{([2, 3] as const).map((count) => <button type="button" key={count} onClick={() => { setUnitCount(count); if (Number(ownerUseUnits) > count) setOwnerUseUnits(String(count)); }} className={`rounded-lg px-4 py-2 text-xs font-bold ${unitCount === count ? "bg-[#315642] text-[#fffefa]" : "text-[#6d7b70]"}`} data-testid={`button-scenario-units-${count}`}>{count} eenheden</button>)}</div></div>
-          <p className="mt-2 text-xs leading-5 text-[#78847a]">Aankoopprijs wordt voorgesteld vanuit de Catch als die bekend is. Catch-maandhuur wordt niet automatisch als huur per eenheid geïnterpreteerd. Verbouwkosten, huur en verkoop zijn scenario-aannames. Huur en verkoop zijn alternatieven voor dezelfde resterende eenheden en worden niet bij elkaar opgeteld.</p>
+          <p className="mt-2 text-xs leading-5 text-[#78847a]">Aankoopprijs wordt voorgesteld vanuit de Catch als die bekend is. Aankoopkosten, verbouwkosten per eenheid (exclusief installaties), warmtepomp en PV worden apart ingevoerd en tellen elk eenmaal mee. Gebruik 5 kW als vaste warmtepomp-rekenbasis en controleer of die passend is. Catch-maandhuur wordt niet automatisch als huur per eenheid geïnterpreteerd. Huur en verkoop zijn alternatieven voor dezelfde resterende eenheden en worden niet bij elkaar opgeteld.</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             <MoneyField label="Aankoopprijs (€)" value={purchasePrice} onChange={setPurchasePrice} testId="input-scenario-purchase" />
+            <MoneyField label="Aankoopkosten (€)" value={acquisitionCosts} onChange={setAcquisitionCosts} testId="input-scenario-acquisition-costs" />
             <MoneyField label="Verbouwkosten per eenheid (€)" value={renovationPerUnit} onChange={setRenovationPerUnit} testId="input-scenario-renovation" />
+            <MoneyField label="Geïnstalleerde warmtepomp · 5 kW-basis (€)" value={heatPumpInstalledCost} onChange={setHeatPumpInstalledCost} testId="input-scenario-heat-pump" />
+            <MoneyField label="Geïnstalleerde glas-op-glas-PV (€)" value={pvInstalledCost} onChange={setPvInstalledCost} testId="input-scenario-pv" />
             <label className="text-xs font-semibold text-[#607267]">Eenheden voor eigen gebruik<select value={ownerUseUnits} onChange={(event) => setOwnerUseUnits(event.target.value)} className={fieldClass} data-testid="select-scenario-owner-units"><option value="">Onbekend / kiezen</option>{Array.from({ length: unitCount + 1 }, (_, count) => <option value={count} key={count}>{count}</option>)}</select></label>
             <MoneyField label="Maandhuur per resterende eenheid (€)" value={monthlyRentPerUnit} onChange={setMonthlyRentPerUnit} testId="input-scenario-rent" />
             <MoneyField label="Verkoopprijs per resterende eenheid (€)" value={salePricePerUnit} onChange={setSalePricePerUnit} testId="input-scenario-sale" />
           </div>
-          <div className="mt-5 flex gap-3 rounded-xl border border-[#e6dfca] bg-[#faf7ed] p-4 text-[11px] leading-5 text-[#75694e]"><CircleAlert size={16} className="mt-0.5 shrink-0" /><p><strong>Aannames, geen feiten.</strong> Huur en verkoop gebruiken alleen wat hierboven is ingevuld. Uitkomsten zijn bruto en houden geen rekening met financiering, belastingen, leegstand, transactiekosten of onderhoud.</p></div>
+          <div className="mt-5 flex gap-3 rounded-xl border border-[#e6dfca] bg-[#faf7ed] p-4 text-[11px] leading-5 text-[#75694e]"><CircleAlert size={16} className="mt-0.5 shrink-0" /><p><strong>Aannames, geen feiten.</strong> Ontbrekende aankoop-, installatie-, renovatie- of verdelingsinvoer houdt investering onbekend. Huur en verkoop gebruiken alleen wat hierboven is ingevuld. Uitkomsten zijn bruto en houden geen rekening met financiering, belastingen, leegstand, transactiekosten of onderhoud.</p></div>
         </article>
       </section>
 

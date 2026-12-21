@@ -11,9 +11,22 @@ import {
 const ADMIN_PIN_LOGIN_URL = "/api/admin/pin-login";
 const ADMIN_SESSION_URL = "/api/admin-access/session";
 
-function safeDestination(): "/sales" | "/control-room" | "/control-room/content-autopilot" {
+function safeDestination(): string {
   const next = new URLSearchParams(window.location.search).get("next");
   if (next === "/sales" || next === "/control-room/content-autopilot") return next;
+  if (next) {
+    try {
+      const candidate = new URL(next, window.location.origin);
+      if (candidate.origin === window.location.origin && candidate.pathname === "/control-room/catch-creatie") {
+        const catchId = candidate.searchParams.get("catchId");
+        return catchId
+          ? `/control-room/catch-creatie?catchId=${encodeURIComponent(catchId)}`
+          : "/control-room/catch-creatie";
+      }
+    } catch {
+      // Fall back to the Control Room for malformed destinations.
+    }
+  }
   return "/control-room";
 }
 

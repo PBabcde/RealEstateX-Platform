@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+const adminAccessSource = await readFile(new URL("../src/pages/admin-access.tsx", import.meta.url), "utf8");
 const goldenAdminSource = await readFile(new URL("../src/pages/golden-members-admin.tsx", import.meta.url), "utf8");
 
 test("all protected user pages keep the shared PIN session as an authentication alternative", () => {
@@ -27,6 +28,7 @@ test("all administrator pages, including Golden profile management, retain the s
     "/sales",
     "/control-room",
     "/control-room/homepage",
+    "/control-room/catch-creatie",
     "/control-room/content-autopilot",
     "/control-room/golden-members",
   ]) {
@@ -42,4 +44,11 @@ test("PIN-only Golden profile management is protected and remains browser-local"
   assert.match(goldenAdminSource, /disabled=\{!consent\}/);
   assert.doesNotMatch(goldenAdminSource, /\b(fetch|customFetch)\s*\(/);
   assert.match(goldenAdminSource, /geen serverlijst van Golden-leden/i);
+});
+
+test("one PIN login returns directly to the selected Catch scenario", () => {
+  assert.match(adminAccessSource, /candidate\.pathname === "\/control-room\/catch-creatie"/u);
+  assert.match(adminAccessSource, /searchParams\.get\("catchId"\)/u);
+  assert.match(adminAccessSource, /encodeURIComponent\(catchId\)/u);
+  assert.match(appSource, /window\.location\.pathname\}\$\{window\.location\.search\}/u);
 });

@@ -22,7 +22,9 @@ import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import {
   buildHomepageCatchDraft,
   buildHomepageCatchPublicationPatch,
+  canKeepHomepageCatchPublished,
   canPublishHomepageCatch,
+  isValidHomepageCatchSource,
   MAX_PUBLISHED_HOMEPAGE_CATCHES,
 } from "../lib/homepage-catch";
 
@@ -41,6 +43,7 @@ const catchResponseFields = {
   propertyType: homepageCatchTable.propertyType,
   transformationPotential: homepageCatchTable.transformationPotential,
   observedAt: homepageCatchTable.observedAt,
+  remainderUse: homepageCatchTable.remainderUse,
   askingPrice: homepageCatchTable.askingPrice,
   grossYieldPercent: homepageCatchTable.grossYieldPercent,
   energyLabel: homepageCatchTable.energyLabel,
@@ -172,10 +175,6 @@ function observedDateValue(value: Date | null | undefined): string | null | unde
   return value.toISOString().slice(0, 10);
 }
 
-function hasPublishedSource(sourceLabel: string | null | undefined, sourceUrl: string | null | undefined): boolean {
-  return Boolean(sourceLabel?.trim() && sourceUrl && safeUrl(sourceUrl));
-}
-
 router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
   try {
     const { db } = requireDb();
@@ -186,7 +185,7 @@ router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
       .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items.find((item) => hasPublishedSource(item.sourceLabel, item.sourceUrl)) ?? null);
+    res.json(items.find((item) => isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl)) ?? null);
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -202,7 +201,7 @@ router.get("/homepage/catches", async (req, res): Promise<void> => {
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
       .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items.filter((item) => hasPublishedSource(item.sourceLabel, item.sourceUrl)).slice(0, MAX_PUBLISHED_HOMEPAGE_CATCHES));
+    res.json(items.filter((item) => isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl)).slice(0, MAX_PUBLISHED_HOMEPAGE_CATCHES));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -218,7 +217,7 @@ router.get("/homepage/catches/archive", async (req, res): Promise<void> => {
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
       .limit(500);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items.filter((item) => hasPublishedSource(item.sourceLabel, item.sourceUrl)));
+    res.json(items.filter((item) => isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl)));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -314,7 +313,7 @@ router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> 
     invalid(res, "Bron- en detaillinks moeten geldige HTTPS-links zonder inloggegevens zijn.");
     return;
   }
-  if (!hasPublishedSource(parsed.data.sourceLabel, parsed.data.sourceUrl)) {
+  if (!isValidHomepageCatchSource(parsed.data.sourceLabel, parsed.data.sourceUrl)) {
     invalid(res, "Een Catch-concept vereist een bronnaam en geldige HTTPS-bronlink.");
     return;
   }
@@ -366,13 +365,6 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
     invalid(res, "Bron- en detaillinks moeten geldige HTTPS-links zonder inloggegevens zijn.");
     return;
   }
-  if (
-    parsed.data.isActive === true &&
-    !hasPublishedSource(parsed.data.sourceLabel, parsed.data.sourceUrl)
-  ) {
-    invalid(res, "Publiceren kan alleen met een bronnaam en geldige HTTPS-bronlink.");
-    return;
-  }
   if (!validRingAssignment(parsed.data)) {
     invalid(res, "Kies Ring 3 voordat je een regio van Ring 3 invult.");
     return;
@@ -384,14 +376,22 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
   try {
     const { db } = requireDb();
     const updated = await db.transaction(async (tx) => {
-      if (parsed.data.isActive) {
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
-        const [existing] = await tx
-          .select({ id: homepageCatchTable.id, isActive: homepageCatchTable.isActive })
-          .from(homepageCatchTable)
-          .where(eq(homepageCatchTable.id, req.params.id))
-          .limit(1);
-        if (!existing) return undefined;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))`);
+      const [existing] = await tx
+        .select({
+          id: homepageCatchTable.id,
+          isActive: homepageCatchTable.isActive,
+          sourceLabel: homepageCatchTable.sourceLabel,
+          sourceUrl: homepageCatchTable.sourceUrl,
+        })
+        .from(homepageCatchTable)
+        .where(eq(homepageCatchTable.id, req.params.id))
+        .limit(1);
+      if (!existing) return undefined;
+      if (!canKeepHomepageCatchPublished(existing, parsed.data)) {
+        return { sourceInvalid: true as const };
+      }
+      if (parsed.data.isActive === true) {
         const [active] = await tx
           .select({ activeCount: count() })
           .from(homepageCatchTable)
@@ -415,6 +415,13 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
     });
     if (!updated) {
       res.status(404).json({ error: "Catch of the Day niet gevonden." });
+      return;
+    }
+    if ("sourceInvalid" in updated) {
+      res.status(400).json({
+        error: "Publiceren kan alleen met een bronnaam en geldige HTTPS-bronlink.",
+        code: "CATCH_SOURCE_REQUIRED",
+      });
       return;
     }
     if ("limitReached" in updated) {

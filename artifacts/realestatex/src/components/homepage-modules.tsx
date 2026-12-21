@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type HomepageCatch,
@@ -21,7 +21,7 @@ import {
   scoreGoldenMatch,
   type GoldenCatchFilter,
 } from "@/lib/catch-golden";
-import { getDailyCatchSelection, groupCatchArchiveByDay } from "@/lib/catch-creation";
+import { getAmsterdamDayKey, getDailyCatchSelection, groupCatchArchiveByDay } from "@/lib/catch-creation";
 import { trackEvent } from "@/lib/measurement";
 
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -49,17 +49,20 @@ export function HomepageCatchOfTheDay() {
   const [region, setRegion] = useState<HomepageCatchRegionFilter>("all");
   const [ownerEnteredOnly, setOwnerEnteredOnly] = useState(false);
   const [matchFilter, setMatchFilter] = useState<GoldenCatchFilter>("all");
+  const [dailyKey, setDailyKey] = useState(() => getAmsterdamDayKey());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setDailyKey(getAmsterdamDayKey()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const published = useMemo<HomepageCatch[]>(
     () => (query.data ?? []).filter((item) => item.isActive),
     [query.data],
   );
   const dailySelection = useMemo(() => {
-    const day = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit",
-    }).format(new Date());
-    return getDailyCatchSelection(published, day);
-  }, [published]);
+    return getDailyCatchSelection(published, dailyKey);
+  }, [published, dailyKey]);
   const results = useMemo(() => {
     const filtered = filterHomepageCatches(dailySelection.map(({ candidate }) => candidate), {
       search,

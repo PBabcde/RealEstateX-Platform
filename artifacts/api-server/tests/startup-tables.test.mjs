@@ -121,9 +121,13 @@ test("startup creates the application tables using repeatable DDL in one transac
   );
   assert.equal(catchColumnStatements.length, 2);
   for (const column of [
+    "address",
     "search_ring",
     "ring3_region",
     "source_url",
+    "transformation_potential",
+    "observed_at",
+    "remainder_use",
     "offering_type",
     "floor_area_sqm",
     "unit_count",

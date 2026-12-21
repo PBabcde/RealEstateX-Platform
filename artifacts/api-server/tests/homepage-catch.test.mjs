@@ -3,7 +3,9 @@ import test from "node:test";
 import {
   buildHomepageCatchDraft,
   buildHomepageCatchPublicationPatch,
+  canKeepHomepageCatchPublished,
   canPublishHomepageCatch,
+  isValidHomepageCatchSource,
   MAX_PUBLISHED_HOMEPAGE_CATCHES,
 } from "../src/lib/homepage-catch.ts";
 
@@ -34,4 +36,22 @@ test("Catch publication allows at most three active candidates without replacing
   assert.equal(canPublishHomepageCatch(2, false), true);
   assert.equal(canPublishHomepageCatch(3, false), false);
   assert.equal(canPublishHomepageCatch(3, true), true);
+});
+
+test("published Catch sources require a non-empty label and a safe HTTPS URL", () => {
+  assert.equal(isValidHomepageCatchSource("Makelaarsbron", "https://example.invalid/object"), true);
+  assert.equal(isValidHomepageCatchSource(" ", "https://example.invalid/object"), false);
+  assert.equal(isValidHomepageCatchSource("Makelaarsbron", null), false);
+  assert.equal(isValidHomepageCatchSource("Makelaarsbron", "http://example.invalid/object"), false);
+  assert.equal(isValidHomepageCatchSource("Makelaarsbron", "not a URL"), false);
+  assert.equal(isValidHomepageCatchSource("Makelaarsbron", "https://user:pass@example.invalid/object"), false);
+});
+
+test("publication updates validate the effective stored citation, including partial updates", () => {
+  const validPublished = { isActive: true, sourceLabel: "Bron", sourceUrl: "https://example.invalid/object" };
+  assert.equal(canKeepHomepageCatchPublished(validPublished, { title: "Updated title" }), true);
+  assert.equal(canKeepHomepageCatchPublished(validPublished, { sourceUrl: null }), false);
+  assert.equal(canKeepHomepageCatchPublished(validPublished, { isActive: false, sourceUrl: null }), true);
+  assert.equal(canKeepHomepageCatchPublished({ ...validPublished, isActive: false }, { isActive: true }), true);
+  assert.equal(canKeepHomepageCatchPublished({ isActive: false, sourceLabel: "", sourceUrl: null }, { isActive: true }), false);
 });

@@ -8,7 +8,7 @@
 - [Release audit validation target](release-audit-validation.md) — run audit checks in a child process bound to the disposable restore database.
 - [Module and RAG tenant storage](module-rag-tenant-storage.md) — preserve ownerworld fallback files while isolating every non-default module and RAG index by tenant.
 - [Contabo VPS validation](contabo-vps-validation.md) — remote security and recovery readiness requires pinned SSH evidence; missing VPS configuration stays UNVERIFIED.
-- [tsx test module mode](tsx-test-module-mode.md) — root JavaScript integration tests need CommonJS-compatible setup and careful workspace alias resolution.
+- [tsx test module mode](tsx-test-module-mode.md) — root tests need loader-aware async and aliases; Node strip-types cannot resolve extensionless TS imports, so use tsx.
 - [Browser IndexedDB testing](browser-indexeddb-testing.md) — headless browser storage tests must wait via DevTools; dump-dom can finish before IndexedDB callbacks.
 - [IndexedDB error causes](indexeddb-error-causes.md) — classify an aborted transaction from its failed request error, not only the final transaction state.
 - [Post-merge setup timing](post-merge-setup-timing.md) — leave enough time for dependency installation and the configured database schema push to finish.

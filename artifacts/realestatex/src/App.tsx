@@ -185,7 +185,7 @@ function AdminProtectedPage({ children }: { children: ReactNode }) {
       <h1 className="display text-2xl font-bold">Beheerdersrechten vereist</h1>
       <p className="mt-3 text-sm leading-6 text-muted-foreground">Meld je aan met een Clerk-beheeraccount of gebruik de veilige admin-toegangssleutel.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-3">
-        <Link href={`/admin-access?next=${encodeURIComponent(window.location.pathname)}`} className="rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground">Admin-toegang</Link>
+        <Link href={`/admin-access?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`} className="rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground">Admin-toegang</Link>
         <Link href="/sign-in" className="rounded-xl border border-border px-4 py-3 text-xs font-bold">Aanmelden</Link>
       </div>
     </div>

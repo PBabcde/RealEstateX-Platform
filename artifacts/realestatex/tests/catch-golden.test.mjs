@@ -145,6 +145,29 @@ test("transformation and own-use scoring require explicit candidate evidence", (
   assert.equal(noOwnUse.criteria.find((item) => item.key === "own-use-area")?.status, "mismatch");
 });
 
+test("Golden scores explicit transformation and remainder-use facts while keeping missing facts unknown", () => {
+  const profile = createDefaultGoldenProfile();
+  const known = scoreGoldenMatch(profile, {
+    location: "Gorinchem",
+    askingPrice: 575000,
+    transformationPotential: "Groot pand; splitsing in twee studio's te onderzoeken",
+    remainderUse: "rent_or_sell",
+    ownerUseAreaSqm: 40,
+  });
+  assert.equal(known.criteria.find((item) => item.key === "strategy")?.status, "match");
+  assert.equal(known.criteria.find((item) => item.key === "remainder-use")?.status, "match");
+
+  const unknown = scoreGoldenMatch(profile, {
+    location: "Gorinchem",
+    askingPrice: 575000,
+    ownerUseAreaSqm: 40,
+  });
+  for (const key of ["strategy", "remainder-use"]) {
+    assert.equal(unknown.criteria.find((item) => item.key === key)?.status, "unknown");
+    assert.equal(unknown.criteria.find((item) => item.key === key)?.points, 0);
+  }
+});
+
 test("seller/agent contact and offers remain blocked until every decision gate is satisfied", () => {
   assert.match(GOLDEN_OFFER_GUARDRAIL, /cijfers/u);
   assert.equal(canContactOrOffer({ figuresVerified: true, permitChecked: true, eliApproved: false }), false);

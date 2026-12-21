@@ -14,3 +14,9 @@ Route-level API integration tests that import the full Express app can also fail
 **Why:** This loader failure prevented the Sales & CRM integration assertions from running even though the routes themselves were healthy.
 
 **How to apply:** When testing a route independently, mount the exported router in a minimal Express test app with only the required middleware instead of importing the full application entry point.
+
+Node's built-in `--experimental-strip-types` does not resolve extensionless relative TypeScript imports used by workspace modules.
+
+**Why:** A unit test importing a `.ts` helper failed module resolution even though the helper compiled in Vite and TypeScript.
+
+**How to apply:** Use the workspace `tsx` test runner for tests that import TypeScript modules with extensionless local imports; reserve Node's type stripping for self-contained tests or explicit `.ts` imports.

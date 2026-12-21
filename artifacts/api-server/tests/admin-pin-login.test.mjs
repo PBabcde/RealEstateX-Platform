@@ -188,6 +188,10 @@ test("admin PIN login validates the PIN and protects admin routes with an HTTP-o
     true,
   );
   assert.equal(
+    isIndependentAccessRequest({ method: "GET", path: "/api/homepage/catches/archive/" }),
+    true,
+  );
+  assert.equal(
     isIndependentAccessRequest({ method: "POST", path: "/api/assistant/retrieve/", headers: {} }),
     false,
   );

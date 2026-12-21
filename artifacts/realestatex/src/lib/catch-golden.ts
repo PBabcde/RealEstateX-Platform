@@ -35,7 +35,6 @@ export interface CatchCandidateFacts {
   floorAreaSqm?: number | null;
   unitCount?: number | null;
   ownerUseAreaSqm?: number | null;
-  remainderUse?: "rent_or_sell" | null;
   monthlyRent?: number | null;
   grossYieldPercent?: number | null;
   wwsPoints?: number | null;
