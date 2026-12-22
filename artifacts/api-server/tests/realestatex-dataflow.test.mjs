@@ -34,6 +34,9 @@ test("property list, details, updates, and dashboard use the PIN tenant scope", 
 test("Overview keeps data sources independent and does not use a placeholder name", () => {
   assert.doesNotMatch(pagesSource, /\bAlex\b/u);
   assert.match(pagesSource, /Goedemorgen\./u);
+  assert.match(pagesSource, /const summary = useGetDashboardSummary/u);
+  assert.match(pagesSource, /const properties = useListProperties/u);
+  assert.match(pagesSource, /const market = useGetMarketTrends/u);
   assert.match(pagesSource, /dashboard-summary-error/u);
   assert.match(pagesSource, /dashboard-properties-error/u);
   assert.match(pagesSource, /dashboard-market-source/u);

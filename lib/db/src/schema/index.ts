@@ -53,6 +53,7 @@ export const propertiesTable = pgTable(
   },
   (table) => ({
     addressIndex: index("properties_adres_idx").on(table.adres),
+    ownerIndex: index("properties_owner_id_idx").on(table.ownerId),
   }),
 );
 

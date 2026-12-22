@@ -148,6 +148,13 @@
       "when": 1797875148977,
       "tag": "0020_catch_remainder_use",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797965308747,
+      "tag": "0021_object_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

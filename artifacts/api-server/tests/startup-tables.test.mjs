@@ -32,6 +32,8 @@ test("startup creates the application tables using repeatable DDL in one transac
 
   const statements = pool.queries.filter((query) => query.startsWith("CREATE TABLE"));
   for (const table of [
+    "users",
+    "properties",
     "trust_metadata",
     "module_data",
     "leads",
@@ -189,6 +191,70 @@ test("startup creates the application tables using repeatable DDL in one transac
   assert.ok(pool.queries.some((query) => query.includes('"summary"')));
   assert.ok(pool.queries.some((query) => query.includes('ALTER TABLE IF EXISTS "traffic_events"') && query.includes('"platform"')));
   assert.ok(pool.queries.some((query) => query.includes('CREATE TABLE IF NOT EXISTS "traffic_events"')));
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes('ALTER TABLE "users"') &&
+      query.includes('ADD COLUMN IF NOT EXISTS "tenant_id"'),
+    ),
+    "missing additive users tenant column upgrade",
+  );
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes("users_tenant_id_tenants_id_fk") &&
+      query.includes("NOT VALID"),
+    ),
+    "missing non-destructive users-to-tenant compatibility constraint",
+  );
+  for (const column of [
+    "property_id",
+    "owner_id",
+    "naam",
+    "postcode",
+    "plaats",
+    "huurprijs",
+    "marktwaarde",
+    "adres",
+    "type",
+    "bouwjaar",
+    "woonoppervlak",
+    "perceel",
+    "energielabel",
+    "kenmerken",
+    "created_at",
+    "updated_at",
+  ]) {
+    assert.ok(
+      pool.queries.some((query) =>
+        query.includes('ALTER TABLE "properties"') &&
+        query.includes(`ADD COLUMN IF NOT EXISTS "${column}"`),
+      ),
+      `missing additive properties column upgrade for ${column}`,
+    );
+  }
+  for (const indexName of [
+    "properties_adres_idx",
+    "properties_owner_id_idx",
+    "users_tenant_id_idx",
+  ]) {
+    assert.ok(
+      pool.queries.some((query) =>
+        query.includes(`CREATE INDEX IF NOT EXISTS "${indexName}"`),
+      ),
+      `missing repeatable lookup index ${indexName}`,
+    );
+  }
+  assert.ok(
+    pool.queries.some((query) =>
+      query.includes("properties_property_id_unique_idx"),
+    ),
+    "missing unique property identifier constraint/index",
+  );
+  assert.ok(
+    pool.queries.every((query) =>
+      !/\b(?:DROP TABLE|DROP COLUMN|DELETE FROM|TRUNCATE)\b/iu.test(query),
+    ),
+    "property and user startup setup must preserve existing data",
+  );
   assert.equal(pool.released, true);
 });
 

@@ -10,6 +10,196 @@ const STARTUP_TABLE_STATEMENTS = [
   `INSERT INTO "tenants" ("id", "name", "is_personal")
    VALUES ('00000000-0000-0000-0000-000000000001', 'RealEstateX', true)
    ON CONFLICT ("id") DO NOTHING`,
+  // Coolify may start the API without running Drizzle migrations first. Keep
+  // the auth/tenant lookup compatible with the Drizzle schema at process start.
+  `CREATE TABLE IF NOT EXISTS "users" (
+    "id" varchar PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    "email" varchar,
+    "first_name" varchar,
+    "last_name" varchar,
+    "profile_image_url" varchar,
+    "role" varchar NOT NULL DEFAULT 'owner',
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001',
+    "created_at" timestamptz NOT NULL DEFAULT now(),
+    "updated_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "users_email_unique" UNIQUE ("email"),
+    CONSTRAINT "users_tenant_id_tenants_id_fk"
+      FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id")
+  )`,
+  `ALTER TABLE "users"
+   ADD COLUMN IF NOT EXISTS "id" varchar DEFAULT gen_random_uuid()::text,
+   ADD COLUMN IF NOT EXISTS "email" varchar,
+   ADD COLUMN IF NOT EXISTS "first_name" varchar,
+   ADD COLUMN IF NOT EXISTS "last_name" varchar,
+   ADD COLUMN IF NOT EXISTS "profile_image_url" varchar,
+   ADD COLUMN IF NOT EXISTS "role" varchar DEFAULT 'owner',
+   ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
+   ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
+   ADD COLUMN IF NOT EXISTS "updated_at" timestamptz DEFAULT now()`,
+  `UPDATE "users"
+   SET "id" = gen_random_uuid()::text
+   WHERE "id" IS NULL`,
+  `UPDATE "users"
+   SET "role" = 'owner'
+   WHERE "role" IS NULL`,
+  `UPDATE "users"
+   SET "tenant_id" = '00000000-0000-0000-0000-000000000001'
+   WHERE "tenant_id" IS NULL`,
+  `UPDATE "users"
+   SET "created_at" = now()
+   WHERE "created_at" IS NULL`,
+  `UPDATE "users"
+   SET "updated_at" = "created_at"
+   WHERE "updated_at" IS NULL`,
+  `ALTER TABLE "users"
+   ALTER COLUMN "id" SET DEFAULT gen_random_uuid()::text,
+   ALTER COLUMN "id" SET NOT NULL,
+   ALTER COLUMN "role" SET DEFAULT 'owner',
+   ALTER COLUMN "role" SET NOT NULL,
+   ALTER COLUMN "tenant_id" SET DEFAULT '00000000-0000-0000-0000-000000000001',
+   ALTER COLUMN "tenant_id" SET NOT NULL,
+   ALTER COLUMN "created_at" SET DEFAULT now(),
+   ALTER COLUMN "created_at" SET NOT NULL,
+   ALTER COLUMN "updated_at" SET DEFAULT now(),
+   ALTER COLUMN "updated_at" SET NOT NULL`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1
+       FROM pg_index i
+       JOIN pg_attribute a
+         ON a.attrelid = i.indrelid
+        AND a.attnum = i.indkey[0]
+       WHERE i.indrelid = 'users'::regclass
+         AND i.indisunique
+         AND i.indnkeyatts = 1
+         AND a.attname = 'id'
+     ) THEN
+       CREATE UNIQUE INDEX "users_id_unique_idx" ON "users" ("id");
+     END IF;
+   END
+   $$`,
+  `CREATE INDEX IF NOT EXISTS "users_tenant_id_idx"
+   ON "users" ("tenant_id")`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'users'::regclass
+         AND conname = 'users_tenant_id_tenants_id_fk'
+     ) THEN
+       ALTER TABLE "users"
+         ADD CONSTRAINT "users_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id")
+         NOT VALID;
+     END IF;
+   END
+   $$`,
+  // Property ownership intentionally has no users FK: legacy and PIN-only
+  // owner IDs are valid application identities without a users row.
+  `CREATE TABLE IF NOT EXISTS "properties" (
+    "property_id" text PRIMARY KEY,
+    "owner_id" text NOT NULL,
+    "naam" text,
+    "postcode" text,
+    "plaats" text,
+    "huurprijs" numeric(15, 2),
+    "marktwaarde" numeric(15, 2),
+    "adres" text NOT NULL,
+    "type" text NOT NULL,
+    "bouwjaar" integer NOT NULL,
+    "woonoppervlak" double precision NOT NULL,
+    "perceel" double precision,
+    "energielabel" text NOT NULL,
+    "kenmerken" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "created_at" timestamptz NOT NULL DEFAULT now(),
+    "updated_at" timestamptz NOT NULL DEFAULT now()
+  )`,
+  `ALTER TABLE "properties"
+   ADD COLUMN IF NOT EXISTS "property_id" text,
+   ADD COLUMN IF NOT EXISTS "owner_id" text,
+   ADD COLUMN IF NOT EXISTS "naam" text,
+   ADD COLUMN IF NOT EXISTS "postcode" text,
+   ADD COLUMN IF NOT EXISTS "plaats" text,
+   ADD COLUMN IF NOT EXISTS "huurprijs" numeric(15, 2),
+   ADD COLUMN IF NOT EXISTS "marktwaarde" numeric(15, 2),
+   ADD COLUMN IF NOT EXISTS "adres" text,
+   ADD COLUMN IF NOT EXISTS "type" text,
+   ADD COLUMN IF NOT EXISTS "bouwjaar" integer,
+   ADD COLUMN IF NOT EXISTS "woonoppervlak" double precision,
+   ADD COLUMN IF NOT EXISTS "perceel" double precision,
+   ADD COLUMN IF NOT EXISTS "energielabel" text,
+   ADD COLUMN IF NOT EXISTS "kenmerken" jsonb DEFAULT '{}'::jsonb,
+   ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
+   ADD COLUMN IF NOT EXISTS "updated_at" timestamptz DEFAULT now()`,
+  // Backfill only NULL fields on existing rows; these statements never insert
+  // property records. Zero is the numeric unknown marker for legacy rows.
+  `UPDATE "properties"
+   SET "property_id" = 'legacy-' || gen_random_uuid()::text
+   WHERE "property_id" IS NULL`,
+  `UPDATE "properties"
+   SET "owner_id" = 'legacy'
+   WHERE "owner_id" IS NULL`,
+  `UPDATE "properties"
+   SET "adres" = 'Onbekend'
+   WHERE "adres" IS NULL`,
+  `UPDATE "properties"
+   SET "type" = 'Onbekend'
+   WHERE "type" IS NULL`,
+  `UPDATE "properties"
+   SET "bouwjaar" = 0
+   WHERE "bouwjaar" IS NULL`,
+  `UPDATE "properties"
+   SET "woonoppervlak" = 0
+   WHERE "woonoppervlak" IS NULL`,
+  `UPDATE "properties"
+   SET "energielabel" = 'Onbekend'
+   WHERE "energielabel" IS NULL`,
+  `UPDATE "properties"
+   SET "kenmerken" = '{}'::jsonb
+   WHERE "kenmerken" IS NULL`,
+  `UPDATE "properties"
+   SET "created_at" = now()
+   WHERE "created_at" IS NULL`,
+  `UPDATE "properties"
+   SET "updated_at" = "created_at"
+   WHERE "updated_at" IS NULL`,
+  `ALTER TABLE "properties"
+   ALTER COLUMN "property_id" SET NOT NULL,
+   ALTER COLUMN "owner_id" SET NOT NULL,
+   ALTER COLUMN "adres" SET NOT NULL,
+   ALTER COLUMN "type" SET NOT NULL,
+   ALTER COLUMN "bouwjaar" SET NOT NULL,
+   ALTER COLUMN "woonoppervlak" SET NOT NULL,
+   ALTER COLUMN "energielabel" SET NOT NULL,
+   ALTER COLUMN "kenmerken" SET DEFAULT '{}'::jsonb,
+   ALTER COLUMN "kenmerken" SET NOT NULL,
+   ALTER COLUMN "created_at" SET DEFAULT now(),
+   ALTER COLUMN "created_at" SET NOT NULL,
+   ALTER COLUMN "updated_at" SET DEFAULT now(),
+   ALTER COLUMN "updated_at" SET NOT NULL`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1
+       FROM pg_index i
+       JOIN pg_attribute a
+         ON a.attrelid = i.indrelid
+        AND a.attnum = i.indkey[0]
+       WHERE i.indrelid = 'properties'::regclass
+         AND i.indisunique
+         AND i.indnkeyatts = 1
+         AND a.attname = 'property_id'
+     ) THEN
+       CREATE UNIQUE INDEX "properties_property_id_unique_idx"
+       ON "properties" ("property_id");
+     END IF;
+   END
+   $$`,
+  `CREATE INDEX IF NOT EXISTS "properties_adres_idx"
+   ON "properties" ("adres")`,
+  `CREATE INDEX IF NOT EXISTS "properties_owner_id_idx"
+   ON "properties" ("owner_id")`,
   `CREATE TABLE IF NOT EXISTS "trust_metadata" (
     "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001',
     "entity_type" text NOT NULL,

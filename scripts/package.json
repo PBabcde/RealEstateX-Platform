@@ -19,6 +19,7 @@
     "test:sales-campaign-drafts-auth": "tsx --test ../artifacts/api-server/tests/sales-campaign-drafts-auth.test.mjs",
     "test:homepage-api": "tsx --test ../artifacts/api-server/tests/homepage-api.test.mjs",
     "test:startup-tables": "tsx --test ../artifacts/api-server/tests/startup-tables.test.mjs",
+    "test:properties-startup-postgres": "tsx --test ../artifacts/api-server/tests/properties-startup-postgres.integration.test.mjs",
     "test:innovation-promotion": "tsx --test ../artifacts/api-server/tests/innovation-promotion.test.mjs",
     "test:keyword-engine": "tsx --test ../artifacts/api-server/tests/keyword-engine.test.mjs",
     "test:legacy-session-cleanup:postgres": "tsx ./src/legacy-session-cleanup-integration.ts",
