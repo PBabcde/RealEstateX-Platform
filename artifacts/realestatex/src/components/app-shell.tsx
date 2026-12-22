@@ -8,9 +8,11 @@ import { useToast } from '@/hooks/use-toast';
 import { ModelCoach } from '@/components/model-coach';
 
 const navItems = [
+  { href: '/', label: 'Catch of the Day', note: 'Echte gepubliceerde kandidaten', icon: Search },
+  { href: '/golden-profiel', label: 'Golden vergelijken', note: 'Profiel en matchuitleg', icon: Sparkles },
+  { href: '/calculators', label: 'Rekentools', note: 'Controleerbare scenario’s', icon: Calculator },
   { href: '/dashboard', label: 'Overzicht', note: 'Portfolio cockpit', icon: LayoutDashboard },
   { href: '/properties', label: 'Objecten', note: 'Je vastgoed', icon: ChevronRight },
-  { href: '/calculators', label: 'Rekentools', note: 'Scenario’s', icon: Calculator },
   { href: '/cirkel-1', label: 'Cirkel 1', note: 'Bruto BAR & regiotoets', icon: CircleDot },
   { href: '/market', label: 'Markt', note: 'Richting & tempo', icon: BarChart3 },
   { href: '/suite', label: 'Suite', note: '20 verbonden modules', icon: Boxes },
@@ -96,7 +98,7 @@ export function AppShell({ children, onAddProperty, publicMode = false }: { chil
           <button className="rounded-lg p-2 text-sidebar-foreground/70 hover:bg-sidebar-accent lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Sluit navigatie" data-testid="button-close-menu"><X size={18} /></button>
         </div>
 
-        <div className="mt-14 px-2">
+        <div className="mt-8 px-2">
           <p className="mono mb-3 text-[10px] uppercase tracking-[0.18em] text-sidebar-foreground/40">Werkruimte</p>
           <nav className="space-y-1">
             {visibleNavItems.map((item) => {
@@ -113,16 +115,20 @@ export function AppShell({ children, onAddProperty, publicMode = false }: { chil
                 </Link>
               );
             })}
+            <button type="button" onClick={() => window.dispatchEvent(new Event('realestatex:open-coach'))} className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-white" data-testid="link-nav-coach">
+              <Sparkles size={18} className="text-sidebar-foreground/50 group-hover:text-sidebar-primary" />
+              <span className="flex-1"><span className="block text-sm font-semibold">X Innovation Coach</span><span className="block text-[10px] text-sidebar-foreground/40">Open de Coach</span></span>
+            </button>
           </nav>
         </div>
 
         <div className="mt-auto rounded-2xl border border-sidebar-border bg-sidebar-accent/60 p-4">
           <div className="mb-3 flex items-center justify-between">
-            <span className="mono text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/45">Dataverbinding</span>
-            <span className="h-2 w-2 rounded-full bg-[#64d7bd] shadow-[0_0_0_4px_rgba(100,215,189,.12)]" />
+            <span className="mono text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/45">Bronstatus</span>
+            <span className="h-2 w-2 rounded-full bg-[#e8b45d]" />
           </div>
-          <p className="text-sm font-semibold text-white">Alles gesynchroniseerd</p>
-          <p className="mt-1 text-xs leading-5 text-sidebar-foreground/55">Je dashboard gebruikt de laatste markt- en objectdata.</p>
+          <p className="text-sm font-semibold text-white">Per onderdeel gecontroleerd</p>
+          <p className="mt-1 text-xs leading-5 text-sidebar-foreground/55">Een bronfout verbergt de overige gegevens niet.</p>
         </div>
         <div className="mt-5 flex items-center gap-3 px-2">
           <div className="grid h-8 w-8 place-items-center rounded-full bg-[#37506b] text-xs font-bold text-white">

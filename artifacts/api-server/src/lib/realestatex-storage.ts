@@ -9,9 +9,11 @@ import {
   energyxSyncsTable,
   moduleDataTable,
   propertiesTable,
+  usersTable,
 } from "@workspace/db/schema";
 import { appendAuditEvent, registerTrustMetadata } from "./enterprise-core";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { propertyOwnerIdsForTenant } from "./realestatex-owner-scope";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 export type PropertyRecord = {
   propertyId: string;
@@ -228,6 +230,41 @@ export async function loadProperties(
     : properties;
 }
 
+/**
+ * PIN access is a tenant-level owner session, not a Clerk user ID.
+ * Properties have no tenant_id column, so resolve their owner IDs through
+ * users. The synthetic admin-access owner is included only in the default
+ * tenant where the PIN session is defined.
+ */
+export async function loadPropertiesForTenant(
+  tenantId: string,
+): Promise<Record<string, PropertyRecord>> {
+  if (postgresEnabled) {
+    const database = requirePostgres();
+    const owners = await database
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.tenantId, tenantId));
+    const ownerIds = propertyOwnerIdsForTenant(
+      owners.map((owner) => owner.id),
+      tenantId,
+      DEFAULT_TENANT_ID,
+    );
+    if (ownerIds.length === 0) return {};
+    const rows = await database
+      .select()
+      .from(propertiesTable)
+      .where(inArray(propertiesTable.ownerId, ownerIds));
+    return Object.fromEntries(rows.map((row) => [row.propertyId, propertyFromRow(row)]));
+  }
+
+  // Local JSON storage is a single-tenant development fallback; PostgreSQL is
+  // the production source of truth and always uses the tenant owner mapping.
+  return tenantId === DEFAULT_TENANT_ID
+    ? readJson("properties.json", initialProperties)
+    : {};
+}
+
 export async function getProperty(
   propertyId: string,
   ownerId?: string,
@@ -248,6 +285,13 @@ export async function getProperty(
     return row ? propertyFromRow(row) : undefined;
   }
   return (await loadProperties(ownerId))[propertyId];
+}
+
+export async function getPropertyForTenant(
+  propertyId: string,
+  tenantId: string,
+): Promise<PropertyRecord | undefined> {
+  return (await loadPropertiesForTenant(tenantId))[propertyId];
 }
 
 export async function createProperty(

@@ -329,13 +329,16 @@ export async function getControlRoomSnapshot(tenantId: string) {
       safely<number | null>("account_count", null, async () => {
             const rows = await database
               .select({ count: sql<number>`count(*)::int` })
-              .from(usersTable);
+              .from(usersTable)
+              .where(eq(usersTable.tenantId, tenantId));
             return countValue(rows);
           }, tenantId),
       safely<number | null>("property_count", null, async () => {
             const rows = await database
-              .select({ count: sql<number>`count(*)::int` })
-              .from(propertiesTable);
+              .select({ count: sql<number>`count(distinct ${propertiesTable.propertyId})::int` })
+              .from(propertiesTable)
+              .innerJoin(usersTable, eq(propertiesTable.ownerId, usersTable.id))
+              .where(eq(usersTable.tenantId, tenantId));
             return countValue(rows);
           }, tenantId),
       safely<number | null>("leads", null, async () => {
@@ -380,6 +383,7 @@ export async function getControlRoomSnapshot(tenantId: string) {
                 createdAt: usersTable.createdAt,
               })
               .from(usersTable)
+              .where(eq(usersTable.tenantId, tenantId))
               .orderBy(desc(usersTable.createdAt))
               .limit(8);
             return rows.map((row) => ({

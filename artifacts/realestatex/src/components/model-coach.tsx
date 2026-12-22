@@ -40,6 +40,15 @@ export function ModelCoach() {
     trackEvent("coach_opened");
   }
 
+  useEffect(() => {
+    const openFromNavigation = () => {
+      setOpen(true);
+      trackEvent("coach_opened");
+    };
+    window.addEventListener("realestatex:open-coach", openFromNavigation);
+    return () => window.removeEventListener("realestatex:open-coach", openFromNavigation);
+  }, []);
+
   function closeCoach() {
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());

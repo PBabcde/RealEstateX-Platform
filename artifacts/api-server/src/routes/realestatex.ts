@@ -20,7 +20,7 @@ import {
   UpdatePropertyResponse,
 } from "@workspace/api-zod";
 import { and, desc, eq, gt } from "drizzle-orm";
-import { energyxRenovationScenariosTable, requireDb } from "@workspace/db";
+import { DEFAULT_TENANT_ID, energyxRenovationScenariosTable, requireDb } from "@workspace/db";
 import {
   buildDashboardSummary,
 } from "../lib/realestatex-modules";
@@ -28,8 +28,10 @@ import {
   createProperty,
   deleteProperty,
   getProperty,
+  getPropertyForTenant,
   initialiseRealEstateStorage,
   loadProperties,
+  loadPropertiesForTenant,
   readModuleData,
   updateProperty,
   type PropertyRecord,
@@ -41,6 +43,8 @@ import {
   isAdministrator,
   requireAuthentication,
 } from "../middlewares/authorization";
+import { isAdminAccessSession } from "../lib/admin-access";
+import { classifySafeError, safeErrorDiagnosticFields } from "../lib/safe-error-diagnostics";
 import { attachEnterpriseContext } from "../lib/enterprise-core-access";
 import { calculateEnergyBrain, EnergyBrainInputError } from "../lib/energy-brain";
 import { generateRealEstateReport } from "../lib/real-estate-report";
@@ -48,6 +52,62 @@ import { renderRealEstateReportPdf } from "../lib/real-estate-report-pdf";
 
 const router: IRouter = Router();
 const ENERGYX_SCENARIO_RETENTION_DAYS = 365;
+
+function isPinOwnerRequest(req: Parameters<typeof requireAuthentication>[0]): boolean {
+  return isAdminAccessSession(req) && req.dbUser?.tenantId === DEFAULT_TENANT_ID;
+}
+
+async function propertiesForRequest(
+  req: Parameters<typeof requireAuthentication>[0],
+): Promise<Record<string, PropertyRecord>> {
+  if (isPinOwnerRequest(req)) {
+    return loadPropertiesForTenant(req.dbUser!.tenantId);
+  }
+  return loadProperties(isAdministrator(req) ? undefined : req.dbUser!.id);
+}
+
+async function propertyForRequest(
+  req: Parameters<typeof requireAuthentication>[0],
+  propertyId: string,
+): Promise<PropertyRecord | undefined> {
+  if (isPinOwnerRequest(req)) {
+    return getPropertyForTenant(propertyId, req.dbUser!.tenantId);
+  }
+  return getProperty(propertyId);
+}
+
+function canAccessRequestedProperty(
+  req: Parameters<typeof requireAuthentication>[0],
+  property: PropertyRecord,
+): boolean {
+  return isPinOwnerRequest(req) || canAccessOwner(req, property.ownerId);
+}
+
+function canManageRequestedProperty(
+  req: Parameters<typeof requireAuthentication>[0],
+  property: PropertyRecord,
+): boolean {
+  return isPinOwnerRequest(req) || canManageOwner(req, property.ownerId);
+}
+
+function propertyDataUnavailable(
+  req: Parameters<typeof requireAuthentication>[0],
+  res: Parameters<typeof requireAuthentication>[1],
+  stage: string,
+  error: unknown,
+): void {
+  const fields = safeErrorDiagnosticFields(error, {
+    stage,
+    durationMs: performance.now() - (res.locals.requestStartedAt ?? performance.now()),
+    tenantPresent: Boolean(req.enterpriseContext?.tenantId),
+  });
+  req.log?.warn(fields, "RealEstateX data source unavailable");
+  res.status(503).json({
+    error: "Vastgoeddata is tijdelijk niet beschikbaar.",
+    code: "REAL_ESTATE_DATA_UNAVAILABLE",
+    diagnostic: { stage, category: classifySafeError(error) },
+  });
+}
 
 function normalizedPropertyInput(body: unknown): unknown {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
@@ -67,12 +127,12 @@ async function reportForRequest(
     res.status(400).json({ error: params.error.message });
     return undefined;
   }
-  const property = await getProperty(params.data.propertyId);
+  const property = await propertyForRequest(req, params.data.propertyId);
   if (!property) {
     res.status(404).json({ error: "Property not found" });
     return undefined;
   }
-  if (!canAccessOwner(req, property.ownerId)) {
+  if (!canAccessRequestedProperty(req, property)) {
     forbidden(res);
     return undefined;
   }
@@ -101,11 +161,24 @@ function scenarioResponse(row: typeof energyxRenovationScenariosTable.$inferSele
 router.use(requireAuthentication);
 router.use(attachEnterpriseContext);
 router.use(async (_req, _res, next): Promise<void> => {
+  const startedAt = performance.now();
   try {
     await initialiseRealEstateStorage();
     next();
   } catch (error) {
-    next(error);
+    const req = _req;
+    const res = _res;
+    const fields = safeErrorDiagnosticFields(error, {
+      stage: "realestate.storage.initialization",
+      durationMs: performance.now() - startedAt,
+      tenantPresent: Boolean(req.dbUser?.tenantId),
+    });
+    req.log?.warn(fields, "RealEstateX storage initialization unavailable");
+    res.status(503).json({
+      error: "Vastgoeddata is tijdelijk niet beschikbaar.",
+      code: "REAL_ESTATE_DATA_UNAVAILABLE",
+      diagnostic: { stage: "realestate.storage.initialization", category: fields.category },
+    });
   }
 });
 
@@ -170,11 +243,12 @@ router.post("/energyx/renovation-scenarios", async (req, res): Promise<void> => 
 });
 
 router.get("/properties", async (req, res): Promise<void> => {
-  res.json(
-    ListPropertiesResponse.parse(
-      Object.values(await loadProperties(isAdministrator(req) ? undefined : req.dbUser!.id)),
-    ),
-  );
+  try {
+    const properties = await propertiesForRequest(req);
+    res.json(ListPropertiesResponse.parse(Object.values(properties)));
+  } catch (error) {
+    propertyDataUnavailable(req, res, "realestate.properties.list", error);
+  }
 });
 
 router.post("/properties", async (req, res): Promise<void> => {
@@ -201,12 +275,12 @@ router.get("/properties/:propertyId", async (req, res): Promise<void> => {
     return;
   }
 
-  const property = await getProperty(params.data.propertyId);
+  const property = await propertyForRequest(req, params.data.propertyId);
   if (!property) {
     res.status(404).json({ error: "Property not found" });
     return;
   }
-  if (!canAccessOwner(req, property.ownerId)) {
+  if (!canAccessRequestedProperty(req, property)) {
     forbidden(res);
     return;
   }
@@ -219,12 +293,12 @@ router.get("/properties/:propertyId/energy-brain", async (req, res): Promise<voi
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const property = await getProperty(params.data.propertyId);
+  const property = await propertyForRequest(req, params.data.propertyId);
   if (!property) {
     res.status(404).json({ error: "Property not found" });
     return;
   }
-  if (!canAccessOwner(req, property.ownerId)) {
+  if (!canAccessRequestedProperty(req, property)) {
     forbidden(res);
     return;
   }
@@ -265,12 +339,12 @@ router.put("/properties/:propertyId", async (req, res): Promise<void> => {
     res.status(400).json({ error: !params.success ? params.error.message : !body.success ? body.error.message : "Invalid input" });
     return;
   }
-  const property = await getProperty(params.data.propertyId);
+  const property = await propertyForRequest(req, params.data.propertyId);
   if (!property) {
     res.status(404).json({ error: "Property not found" });
     return;
   }
-  if (!canManageOwner(req, property.ownerId)) {
+  if (!canManageRequestedProperty(req, property)) {
     forbidden(res);
     return;
   }
@@ -287,7 +361,7 @@ router.put("/properties/:propertyId", async (req, res): Promise<void> => {
       kenmerken: body.data.kenmerken ?? {},
     },
     req.dbUser!.id,
-    isAdministrator(req) ? undefined : req.dbUser!.id,
+    isAdministrator(req) ? undefined : isPinOwnerRequest(req) ? property.ownerId : req.dbUser!.id,
     req.enterpriseContext!.tenantId,
   );
   if (!updated) {
@@ -313,12 +387,12 @@ router.patch("/properties/:propertyId", async (req, res): Promise<void> => {
     return;
   }
 
-  const property = await getProperty(params.data.propertyId);
+  const property = await propertyForRequest(req, params.data.propertyId);
   if (!property) {
     res.status(404).json({ error: "Property not found" });
     return;
   }
-  if (!canManageOwner(req, property.ownerId)) {
+  if (!canManageRequestedProperty(req, property)) {
     forbidden(res);
     return;
   }
@@ -326,7 +400,7 @@ router.patch("/properties/:propertyId", async (req, res): Promise<void> => {
     params.data.propertyId,
     body.data,
     req.dbUser!.id,
-    isAdministrator(req) ? undefined : req.dbUser!.id,
+    isAdministrator(req) ? undefined : isPinOwnerRequest(req) ? property.ownerId : req.dbUser!.id,
     req.enterpriseContext!.tenantId,
   );
   if (!updated) {
@@ -342,12 +416,12 @@ router.delete("/properties/:propertyId", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const property = await getProperty(params.data.propertyId);
+  const property = await propertyForRequest(req, params.data.propertyId);
   if (!property) {
     res.status(404).json({ error: "Property not found" });
     return;
   }
-  if (!canManageOwner(req, property.ownerId)) {
+  if (!canManageRequestedProperty(req, property)) {
     forbidden(res);
     return;
   }
@@ -355,7 +429,7 @@ router.delete("/properties/:propertyId", async (req, res): Promise<void> => {
     !(await deleteProperty(
       params.data.propertyId,
       req.dbUser!.id,
-      isAdministrator(req) ? undefined : req.dbUser!.id,
+      isAdministrator(req) ? undefined : isPinOwnerRequest(req) ? property.ownerId : req.dbUser!.id,
       req.enterpriseContext!.tenantId,
     ))
   ) {
@@ -384,10 +458,12 @@ router.get("/market/trends", async (req, res): Promise<void> => {
 });
 
 router.get("/dashboard/summary", async (req, res): Promise<void> => {
-  const summary = buildDashboardSummary(
-    Object.values(await loadProperties(isAdministrator(req) ? undefined : req.dbUser!.id)),
-  );
-  res.json(GetDashboardSummaryResponse.parse(summary));
+  try {
+    const summary = buildDashboardSummary(Object.values(await propertiesForRequest(req)));
+    res.json(GetDashboardSummaryResponse.parse(summary));
+  } catch (error) {
+    propertyDataUnavailable(req, res, "realestate.dashboard.summary", error);
+  }
 });
 
 export default router;

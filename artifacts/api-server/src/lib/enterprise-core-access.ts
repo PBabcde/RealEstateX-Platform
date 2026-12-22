@@ -42,6 +42,8 @@ export async function attachEnterpriseContext(
     res.status(401).json({
       error: "Unauthorized",
       message: "Geen geldige authenticatie gevonden.",
+      code: "AUTH_IDENTITY_REQUIRED",
+      diagnostic: { stage: "auth.identity", category: "authentication" },
     });
     return;
   }

@@ -48,3 +48,25 @@ test("homepage retains the established tools, reports, coach, EnergyX, internati
   assert.match(landing, /Portugal/u);
   assert.match(landing, /Panama/u);
 });
+
+test("homepage primary tiles stay before the hero and all existing named circles remain visible", () => {
+  const quickActions = landing.indexOf('data-testid="section-homepage-quick-actions"');
+  const hero = landing.indexOf('data-testid="button-hero-catch"');
+  assert.ok(quickActions >= 0 && hero > quickActions);
+  for (const region of ["Gorinchem e.o.", "Het Gooi", "Vlaanderen", "Portugal", "Panama"]) {
+    assert.ok(landing.includes(region), `homepage retains ${region}`);
+  }
+  for (const scenario of [
+    'data-testid="link-scenario-splitting"',
+    'data-testid="link-scenario-wws"',
+    'data-testid="link-scenario-equity"',
+  ]) assert.ok(landing.includes(scenario), `homepage retains ${scenario}`);
+});
+
+test("homepage catch carousel uses published items and preserves reduced-motion controls", () => {
+  assert.match(homepageModules, /item\.isActive && hasCompleteCatchSource/u);
+  assert.match(homepageModules, /prefers-reduced-motion: reduce/u);
+  assert.match(homepageModules, /onFocusCapture/u);
+  assert.match(homepageModules, /sourceLabel/u);
+  assert.match(homepageModules, /published-catch-carousel-date/u);
+});

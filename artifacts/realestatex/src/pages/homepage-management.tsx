@@ -21,6 +21,7 @@ import { useForm } from "react-hook-form";
 import { Link } from "wouter";
 import { ArrowLeft, ArrowUpRight, Check, FileSearch, Plus, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
 import { isValidCatchSourceInput } from "@/lib/catch-creation";
+import { CatchScanQueue } from "@/components/catch-scan-queue";
 
 const inputClass = "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm";
 const panelClass = "rounded-2xl border border-border bg-card p-5 sm:p-7";
@@ -256,7 +257,8 @@ export function HomepageManagement() {
   return <AppShell><main className="mx-auto min-h-[100dvh] max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-9" data-testid="page-homepage-management">
     <header><p className="mono text-[10px] uppercase tracking-[.17em] text-[#758679]">Control room · Catch</p><h1 className="display mt-2 text-3xl font-bold tracking-[-.05em]">Homepage beheren</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Beheer handmatig ingevoerde kandidaten en brononderzoek. Deze werkruimte blijft achter de bestaande admin/PIN-beveiliging.</p></header>
     <CatchAdminSection />
-    <RagSourceScan />
+     <CatchScanQueue />
+     <RagSourceScan />
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-[10px] text-muted-foreground"><span>Publicatie is altijd een expliciete eigenaar-/beheerderactie.</span><Link href="/" className="font-semibold underline underline-offset-4" data-testid="link-management-public-home">Bekijk publieke homepage</Link></footer>
   </main></AppShell>;
 }

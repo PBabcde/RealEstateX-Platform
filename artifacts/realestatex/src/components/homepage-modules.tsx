@@ -22,6 +22,7 @@ import {
   type GoldenCatchFilter,
 } from "@/lib/catch-golden";
 import { getAmsterdamDayKey, getDailyCatchSelection, groupCatchArchiveByDay } from "@/lib/catch-creation";
+import { getPublishedCatchCarouselItem } from "@/lib/catch-carousel";
 import { trackEvent } from "@/lib/measurement";
 
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -50,14 +51,27 @@ export function HomepageCatchOfTheDay() {
   const [ownerEnteredOnly, setOwnerEnteredOnly] = useState(false);
   const [matchFilter, setMatchFilter] = useState<GoldenCatchFilter>("all");
   const [dailyKey, setDailyKey] = useState(() => getAmsterdamDayKey());
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(true);
 
   useEffect(() => {
     const timer = window.setInterval(() => setDailyKey(getAmsterdamDayKey()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(preference.matches);
+    update();
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
+
   const published = useMemo<HomepageCatch[]>(
-    () => (query.data ?? []).filter((item) => item.isActive),
+    () => (query.data ?? []).filter((item) =>
+      item.isActive && hasCompleteCatchSource(item.sourceLabel, item.sourceUrl),
+    ),
     [query.data],
   );
   const dailySelection = useMemo(() => {
@@ -79,6 +93,16 @@ export function HomepageCatchOfTheDay() {
   }, [dailySelection, search, ring, region, ownerEnteredOnly, matchFilter]);
   const archiveGroups = useMemo(() => groupCatchArchiveByDay(archive.data ?? []), [archive.data]);
 
+  useEffect(() => {
+    if (reducedMotion || carouselPaused || dailySelection.length < 2) return;
+    const timer = window.setInterval(() => {
+      setCarouselIndex((current) => (current + 1) % dailySelection.length);
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [dailySelection.length, carouselPaused, reducedMotion]);
+
+  useEffect(() => setCarouselIndex(0), [dailyKey, dailySelection.length]);
+
   return (
     <section className="overflow-hidden rounded-[1.75rem] border border-[#ded9ca] bg-[#f7f4eb] shadow-[0_16px_45px_rgba(43,58,47,.07)]" aria-labelledby="catch-of-day-title" data-testid="section-catch-of-the-day">
       <div className="grid gap-6 border-b border-[#e4dfd2] px-5 py-6 sm:px-8 sm:py-8 lg:grid-cols-[1fr_auto] lg:items-end">
@@ -93,6 +117,13 @@ export function HomepageCatchOfTheDay() {
       </div>
 
       <div className="px-5 py-5 sm:px-8">
+        {query.isSuccess && dailySelection.length > 0 && <PublishedCatchCarousel
+          items={dailySelection.map(({ candidate }) => candidate)}
+          index={carouselIndex}
+          onIndexChange={setCarouselIndex}
+          paused={carouselPaused}
+          setPaused={setCarouselPaused}
+        />}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <label className="text-[11px] font-bold text-[#65756a]">Zoek in kandidaten
             <span className="relative block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#809087]" /><input value={search} onChange={(event) => setSearch(event.target.value)} className={`${filterClass} pl-9`} placeholder="Titel, plaats, omschrijving…" data-testid="public-catch-filter-text" /></span>
@@ -130,6 +161,62 @@ export function HomepageCatchOfTheDay() {
       <CatchArchive groups={archiveGroups} isLoading={archive.isLoading} isError={archive.isError} onRetry={() => void archive.refetch()} />
     </section>
   );
+}
+
+function PublishedCatchCarousel({
+  items,
+  index,
+  onIndexChange,
+  paused,
+  setPaused,
+}: {
+  items: HomepageCatch[];
+  index: number;
+  onIndexChange: (index: number) => void;
+  paused: boolean;
+  setPaused: (paused: boolean) => void;
+}) {
+  const item = getPublishedCatchCarouselItem(items, index);
+  if (!item) return null;
+  const sourceIsValid = hasCompleteCatchSource(item.sourceLabel, item.sourceUrl);
+  const publishedDate = item.publishedAt && !Number.isNaN(Date.parse(item.publishedAt))
+    ? dateFormatter.format(new Date(item.publishedAt))
+    : "Onbekend";
+  const next = (direction: number) =>
+    onIndexChange((index + direction + items.length) % items.length);
+
+  return <section
+    className="mb-5 overflow-hidden rounded-2xl border border-[#c9d9d0] bg-[#f2f7f3]"
+    aria-label="Gepubliceerde Catch-carrousel"
+    data-testid="published-catch-carousel"
+    onMouseEnter={() => setPaused(true)}
+    onMouseLeave={() => setPaused(false)}
+    onFocusCapture={() => setPaused(true)}
+    onBlurCapture={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+    }}
+  >
+    <div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
+      <div className="min-w-0">
+        <p className="mono text-[9px] font-semibold uppercase tracking-[.16em] text-[#55745e]">Echte gepubliceerde Catch · {index + 1} van {items.length}</p>
+        <h3 className="display mt-2 truncate text-xl font-bold text-[#263b34]" data-testid="published-catch-carousel-title">{item.title || "Titel onbekend"}</h3>
+        <p className="mt-1 text-xs text-[#68766b]">{item.address || "Adres onbekend"} · {item.location || "Plaats onbekend"}</p>
+        <dl className="mt-3 grid gap-2 text-[10px] sm:grid-cols-3">
+          <div><dt className="text-[#7a887d]">Ring / land</dt><dd className="font-semibold text-[#40584a]" data-testid="published-catch-carousel-region">{ringLabel(item)}</dd></div>
+          <div><dt className="text-[#7a887d]">Vraagprijs</dt><dd className="font-semibold text-[#40584a]" data-testid="published-catch-carousel-price">{item.askingPrice == null ? "Onbekend" : euro.format(item.askingPrice)}</dd></div>
+          <div><dt className="text-[#7a887d]">Gepubliceerd</dt><dd className="font-semibold text-[#40584a]" data-testid="published-catch-carousel-date">{publishedDate}</dd></div>
+        </dl>
+        <p className="mt-3 text-[10px] text-[#68766b]">Bron: {sourceIsValid
+          ? <a href={item.sourceUrl!} target="_blank" rel="noreferrer" className="font-semibold underline" data-testid="published-catch-carousel-source">{item.sourceLabel} ↗</a>
+          : "Geen geldige bronverwijzing beschikbaar"}</p>
+      </div>
+      <div className="flex items-center gap-2 sm:justify-end">
+        <button type="button" disabled={items.length < 2} onClick={() => next(-1)} aria-label="Vorige gepubliceerde Catch" className="grid h-10 w-10 place-items-center rounded-lg border border-[#c9d9d0] bg-white text-[#315c4c] disabled:opacity-40" data-testid="button-catch-carousel-previous">‹</button>
+        <button type="button" disabled={items.length < 2} onClick={() => next(1)} aria-label="Volgende gepubliceerde Catch" className="grid h-10 w-10 place-items-center rounded-lg border border-[#c9d9d0] bg-white text-[#315c4c] disabled:opacity-40" data-testid="button-catch-carousel-next">›</button>
+        <span className="sr-only" aria-live="polite">{paused ? "Carrousel gepauzeerd" : "Carrousel wisselt automatisch als beweging is toegestaan"}</span>
+      </div>
+    </div>
+  </section>;
 }
 
 function CatchArchive({

@@ -213,11 +213,22 @@ app.use(
     }
     recordControlRoomError();
     const startedAt = res.locals.requestStartedAt;
-    req.log?.error(safeErrorDiagnosticFields(error, {
-      stage: "http.unhandled",
+    const isRealEstateDataPath =
+      req.path === "/api/properties" ||
+      req.path.startsWith("/api/properties/") ||
+      req.path === "/api/dashboard/summary" ||
+      req.path === "/api/market/trends";
+    const diagnosticStage = isRealEstateDataPath
+      ? req.dbUser?.tenantId
+        ? "realestate.data"
+        : "auth.identity_or_tenant"
+      : "http.unhandled";
+    const diagnostic = safeErrorDiagnosticFields(error, {
+      stage: diagnosticStage,
       durationMs: typeof startedAt === "number" ? performance.now() - startedAt : 0,
       tenantPresent: Boolean(req.dbUser?.tenantId),
-    }), "Unhandled API request failure");
+    });
+    req.log?.error(diagnostic, "Unhandled API request failure");
     if (pinSessionRequest) {
       res.status(500).json({
         error: "PIN-toegang kon niet worden verwerkt.",
@@ -229,6 +240,8 @@ app.use(
     res.status(500).json({
       error: "De aanvraag kon niet worden verwerkt. Probeer het later opnieuw.",
       code: "INTERNAL_ERROR",
+      stage: diagnosticStage,
+      diagnostic: { category: diagnostic.category },
     });
   },
 );
