@@ -170,8 +170,8 @@ test("startup initializes and preserves the property and owner schema in disposa
       `SELECT id, tenant_id, role FROM users WHERE id = 'legacy-schema-owner'`,
     );
     assert.equal(legacyOwner.rowCount, 1);
-    assert.equal(legacyOwner.rows[0].tenant_id, DEFAULT_TENANT_ID);
-    assert.equal(legacyOwner.rows[0].role, "owner");
+    assert.equal(legacyOwner.rows[0].tenant_id, null);
+    assert.equal(legacyOwner.rows[0].role, "member");
 
     const propertyIndexes = await pool.query(
       `SELECT indexname FROM pg_indexes

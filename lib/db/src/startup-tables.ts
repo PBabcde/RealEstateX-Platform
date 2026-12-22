@@ -32,19 +32,18 @@ const STARTUP_TABLE_STATEMENTS = [
    ADD COLUMN IF NOT EXISTS "first_name" varchar,
    ADD COLUMN IF NOT EXISTS "last_name" varchar,
    ADD COLUMN IF NOT EXISTS "profile_image_url" varchar,
-   ADD COLUMN IF NOT EXISTS "role" varchar DEFAULT 'owner',
-   ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
+   ADD COLUMN IF NOT EXISTS "role" varchar,
+   ADD COLUMN IF NOT EXISTS "tenant_id" uuid,
    ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
    ADD COLUMN IF NOT EXISTS "updated_at" timestamptz DEFAULT now()`,
   `UPDATE "users"
    SET "id" = gen_random_uuid()::text
    WHERE "id" IS NULL`,
   `UPDATE "users"
-   SET "role" = 'owner'
+   SET "role" = 'member'
    WHERE "role" IS NULL`,
-  `UPDATE "users"
-   SET "tenant_id" = '00000000-0000-0000-0000-000000000001'
-   WHERE "tenant_id" IS NULL`,
+  // A missing tenant cannot be safely inferred. Leave legacy users unscoped so
+  // tenant queries do not expose their records to the default tenant.
   `UPDATE "users"
    SET "created_at" = now()
    WHERE "created_at" IS NULL`,
@@ -57,11 +56,17 @@ const STARTUP_TABLE_STATEMENTS = [
    ALTER COLUMN "role" SET DEFAULT 'owner',
    ALTER COLUMN "role" SET NOT NULL,
    ALTER COLUMN "tenant_id" SET DEFAULT '00000000-0000-0000-0000-000000000001',
-   ALTER COLUMN "tenant_id" SET NOT NULL,
    ALTER COLUMN "created_at" SET DEFAULT now(),
    ALTER COLUMN "created_at" SET NOT NULL,
    ALTER COLUMN "updated_at" SET DEFAULT now(),
    ALTER COLUMN "updated_at" SET NOT NULL`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM "users" WHERE "tenant_id" IS NULL) THEN
+       ALTER TABLE "users" ALTER COLUMN "tenant_id" SET NOT NULL;
+     END IF;
+   END
+   $$`,
   `DO $$
    BEGIN
      IF NOT EXISTS (
