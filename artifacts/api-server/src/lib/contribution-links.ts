@@ -1,5 +1,13 @@
 export const CONTRIBUTION_AMOUNTS_EUR = [5, 10, 25, 50] as const;
 
+const BUILT_IN_LINKS: Record<(typeof CONTRIBUTION_AMOUNTS_EUR)[number], string> = {
+  5: "https://tikkie.me/pay/jqp8v4gorgb1kbbqa4b7",
+  10: "https://tikkie.me/pay/avetleagujnb8lgsteis",
+  25: "https://tikkie.me/pay/qd2ugsnnl56ebpvlldfu",
+  50: "https://tikkie.me/pay/fhbd0j2qjdfiafvpbnf8",
+};
+const BUILT_IN_EXPIRY = "2027-01-06";
+
 export type ContributionLink = {
   amountEur: (typeof CONTRIBUTION_AMOUNTS_EUR)[number];
   href: string;
@@ -28,13 +36,22 @@ export function getContributionLinks(
   env: NodeJS.ProcessEnv = process.env,
   now = Date.now(),
 ): ContributionLink[] {
-  const expiresAt = expiryTime(env.TIKKIE_LINKS_EXPIRES_AT);
+  const builtInExpiresAt = expiryTime(BUILT_IN_EXPIRY);
+  const configuredExpiresAt = expiryTime(env.TIKKIE_LINKS_EXPIRES_AT);
+  const configuredLinksAreNewer =
+    typeof configuredExpiresAt === "number" &&
+    typeof builtInExpiresAt === "number" &&
+    configuredExpiresAt > builtInExpiresAt;
+  const expiresAt = configuredLinksAreNewer ? configuredExpiresAt : builtInExpiresAt;
+
   if (expiresAt === "invalid" || (typeof expiresAt === "number" && now > expiresAt)) {
     return [];
   }
 
   return CONTRIBUTION_AMOUNTS_EUR.flatMap((amountEur) => {
-    const raw = env[`TIKKIE_LINK_${amountEur}`]?.trim();
+    const raw = configuredLinksAreNewer
+      ? env[`TIKKIE_LINK_${amountEur}`]?.trim()
+      : BUILT_IN_LINKS[amountEur];
     if (!raw) return [];
     try {
       const url = new URL(raw);
