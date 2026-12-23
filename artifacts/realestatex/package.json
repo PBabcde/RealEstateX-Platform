@@ -13,6 +13,7 @@
     "test:catch-creation": "tsx --test ./tests/catch-creation.test.mjs",
     "test:catch-carousel": "node --experimental-strip-types --test ./tests/catch-carousel.test.mjs",
     "test:catch-scan-queue": "node --experimental-strip-types --test ./tests/catch-scan-queue.test.mjs",
+    "test:catch-scanner-source-selection-ui-browser": "node ./tests/catch-scanner-source-selection.browser.test.mjs",
     "test:homepage-prominence": "node --test ./tests/homepage-prominence.test.mjs",
     "test:control-room-count": "node --experimental-strip-types --test ./tests/control-room-count.test.mjs",
     "test:admin-pin-routes": "node --test ./tests/admin-pin-routes.test.mjs && node --experimental-strip-types --test ./tests/admin-pin-errors.test.mjs",

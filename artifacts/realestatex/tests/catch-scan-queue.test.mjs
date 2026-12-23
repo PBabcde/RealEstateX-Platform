@@ -10,6 +10,11 @@ import {
   parseCatchScanQueue,
 } from "../src/lib/catch-scan-queue.ts";
 import { getPublishedCatchCarouselItem, getPublishedCatchCarouselItems } from "../src/lib/catch-carousel.ts";
+import {
+  getCatchScannerSourceOptions,
+  getCatchScannerSourceSelection,
+  getCatchScannerSourceTargets,
+} from "../src/lib/catch-scanner-source-selection.ts";
 
 const component = readFileSync(new URL("../src/components/catch-scan-queue.tsx", import.meta.url), "utf8");
 const landing = readFileSync(new URL("../src/pages/landing.tsx", import.meta.url), "utf8");
@@ -94,4 +99,33 @@ test("PIN scanner workspace makes no scraping, feed, or automatic publication cl
   assert.doesNotMatch(scannerWorkspace, /\bfetch\s*\(/u);
   assert.match(component, /niet gepubliceerd/u);
   assert.match(landing, /section-homepage-quick-actions/u);
+});
+
+test("every registered source is selectable, while permission still gates saving", () => {
+  const source = {
+    id: "funda-source",
+    name: "Funda",
+    url: "https://www.funda.nl/",
+    sourceType: "manual",
+    permissionStatus: "needs_permission",
+    targetIds: ["ring1"],
+    connectionStatus: "not_linked",
+  };
+  const availableTargets = [
+    { id: "ring1", label: "Ring 1 · Gorinchem e.o." },
+    { id: "ring2", label: "Ring 2 · Het Gooi" },
+  ];
+  const options = getCatchScannerSourceOptions([source]);
+  assert.equal(options.length, 1);
+  assert.match(options[0].permissionLabel, /toestemming nodig/u);
+  assert.match(options[0].connectionLabel, /niet gekoppeld/u);
+  assert.deepEqual(getCatchScannerSourceTargets(source, availableTargets), [availableTargets[0]]);
+  assert.deepEqual(getCatchScannerSourceSelection(source.id, [source], availableTargets), {
+    sourceId: source.id,
+    targetId: "ring1",
+  });
+  assert.match(scannerWorkspace, /sourceOptions\.map\(/u);
+  assert.doesNotMatch(scannerWorkspace, /sources\.filter\(\(source\) => source\.permissionStatus === "owner_confirmed"\)\.map/u);
+  assert.match(scannerWorkspace, /sourceForCandidate\?\.permissionStatus !== "owner_confirmed"/u);
+  assert.match(scannerWorkspace, /setCandidateSourceId\(created\.id\)/u);
 });
