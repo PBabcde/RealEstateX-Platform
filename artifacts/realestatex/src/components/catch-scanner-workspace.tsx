@@ -18,6 +18,11 @@ import {
   useUpdateCatchScannerSource,
 } from "@workspace/api-client-react";
 import { ArrowUpRight, Check, CircleAlert, CircleHelp, Link2, Plus, Radar, ShieldCheck } from "lucide-react";
+import {
+  getCatchScannerSourceOptions,
+  getCatchScannerSourceSelection,
+  getCatchScannerSourceTargets,
+} from "../lib/catch-scanner-source-selection";
 
 const panel = "rounded-2xl border border-border bg-card p-5 sm:p-7";
 const field = "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm";
@@ -150,7 +155,8 @@ export function CatchScannerWorkspace() {
   }, [dashboard.data?.dailyCandidates, dashboard.data?.archiveCandidates]);
   const enabledIds = useMemo(() => dashboard.data?.settings.enabledTargetIds ?? [], [dashboard.data?.settings.enabledTargetIds]);
   const sourceForCandidate = sources.find((source) => source.id === candidateSourceId);
-  const sourceEligibleTargets = sourceForCandidate?.targetIds.filter((id) => activeTargets.some((target) => target.id === id)) ?? [];
+  const sourceEligibleTargets = getCatchScannerSourceTargets(sourceForCandidate, activeTargets);
+  const sourceOptions = getCatchScannerSourceOptions(sources);
 
   function toggleTarget(id: CatchScannerTargetId) {
     const next = enabledIds.includes(id) ? enabledIds.filter((item) => item !== id) : [...enabledIds, id];
@@ -160,11 +166,11 @@ export function CatchScannerWorkspace() {
     setSourceTargets((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   }
   function selectCandidateSource(id: string) {
-    const source = sources.find((item) => item.id === id);
-    setCandidateSourceId(id);
+    const selection = getCatchScannerSourceSelection(id, sources, activeTargets);
+    const source = sources.find((item) => item.id === selection.sourceId);
+    setCandidateSourceId(selection.sourceId);
     setCandidateUrl("");
-    const eligible = source?.targetIds.find((targetId) => activeTargets.some((target) => target.id === targetId));
-    if (eligible) setCandidateTarget(eligible);
+    if (selection.targetId) setCandidateTarget(selection.targetId);
     setEvidence({});
   }
   async function submitSource(event: FormEvent<HTMLFormElement>) {
@@ -173,7 +179,11 @@ export function CatchScannerWorkspace() {
     if (!isHttps(sourceUrl)) { setSourceError("Voer een geldige HTTPS-URL in."); return; }
     if (!sourceTargets.length) { setSourceError("Kies minimaal één actief doelgebied."); return; }
     try {
-      await createSource.mutateAsync({ data: { name: sourceName.trim(), url: sourceUrl.trim(), sourceType, permissionStatus: sourcePermission, targetIds: sourceTargets } });
+      const created = await createSource.mutateAsync({ data: { name: sourceName.trim(), url: sourceUrl.trim(), sourceType, permissionStatus: sourcePermission, targetIds: sourceTargets } });
+      setCandidateSourceId(created.id);
+      const firstEligibleTarget = created.targetIds.find((targetId) => activeTargets.some((target) => target.id === targetId));
+      if (firstEligibleTarget) setCandidateTarget(firstEligibleTarget);
+      setCandidateUrl("");
       setSourceName(""); setSourceUrl(""); setSourceTargets([]);
     } catch { setSourceError("Bron kon niet worden opgeslagen. Controleer de gegevens en probeer opnieuw."); }
   }
@@ -307,7 +317,7 @@ export function CatchScannerWorkspace() {
          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Er wordt geen aanbod automatisch opgehaald en geen kenmerk automatisch gedetecteerd. Alleen jouw ingevoerde bron/citaat wordt bewaard; de indicatieve score volgt de zichtbare criteria.</p>
         <form onSubmit={(event) => void submitCandidate(event)} className="mt-4 grid gap-3 sm:grid-cols-2" data-testid="form-create-scanner-candidate">
           <label className="text-[11px] font-semibold">Actief doelgebied<select value={candidateTarget} onChange={(event) => setCandidateTarget(event.target.value as CatchScannerTargetId)} className={field} disabled={!sourceForCandidate || sourceEligibleTargets.length === 0} data-testid="select-candidate-target">{activeTargets.filter((target) => sourceEligibleTargets.includes(target.id)).map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}{sourceEligibleTargets.length === 0 && <option value={candidateTarget}>{sourceForCandidate ? "Geen actief doel aan deze bron gekoppeld" : "Kies eerst een bron"}</option>}</select></label>
-          <label className="text-[11px] font-semibold">Geregistreerde bron<select required value={candidateSourceId} onChange={(event) => selectCandidateSource(event.target.value)} className={field} data-testid="select-candidate-source"><option value="">Kies bron</option>{sources.filter((source) => source.permissionStatus === "owner_confirmed").map((source) => <option key={source.id} value={source.id}>{source.name ?? "Naam onbekend"} · toestemming bevestigd</option>)}</select></label>
+          <label className="text-[11px] font-semibold">Geregistreerde bron<select required value={candidateSourceId} onChange={(event) => selectCandidateSource(event.target.value)} className={field} data-testid="select-candidate-source"><option value="">Kies bron</option>{sourceOptions.map(({ source, permissionLabel, connectionLabel }) => <option key={source.id} value={source.id}>{source.name ?? "Naam onbekend"} · {permissionLabel} · {connectionLabel}</option>)}</select><span className="mt-1 block font-normal text-muted-foreground">Bronnen blijven kiesbaar, ook als toestemming nog nodig is. Een concept opslaan kan pas na bevestiging van toestemming.</span></label>
           <label className="text-[11px] font-semibold sm:col-span-2">HTTPS-URL van het object<input required type="url" value={candidateUrl} onChange={(event) => setCandidateUrl(event.target.value)} className={field} placeholder="https://bron.example/object/123" data-testid="input-candidate-source-url" /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">De URL moet dezelfde host gebruiken als de geregistreerde bron.</span></label>
           <label className="text-[11px] font-semibold sm:col-span-2">Titel<input required minLength={3} maxLength={180} value={candidateTitle} onChange={(event) => setCandidateTitle(event.target.value)} className={field} data-testid="input-candidate-title" /></label>
           <label className="text-[11px] font-semibold">Adres <span className="font-normal text-muted-foreground">· onbekend mag leeg</span><input maxLength={240} value={candidateAddress} onChange={(event) => setCandidateAddress(event.target.value)} className={field} data-testid="input-candidate-address" /></label>
@@ -319,9 +329,9 @@ export function CatchScannerWorkspace() {
             <div className="mt-3"><EvidenceForm key={candidateUrl} sourceUrl={candidateUrl} onChange={setEvidence} /></div>
           </details>
           {candidateError && <p className="sm:col-span-2 text-xs text-destructive" role="alert">{candidateError}</p>}
-          <button disabled={createCandidate.isPending || !sources.some((source) => source.permissionStatus === "owner_confirmed")} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60 sm:col-span-2" data-testid="button-save-scanner-candidate"><Plus size={14} />{createCandidate.isPending ? "Concept opslaan…" : "Alleen privéconcept opslaan"}</button>
+          <button disabled={createCandidate.isPending || sourceForCandidate?.permissionStatus !== "owner_confirmed" || sourceEligibleTargets.length === 0} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60 sm:col-span-2" data-testid="button-save-scanner-candidate"><Plus size={14} />{createCandidate.isPending ? "Concept opslaan…" : "Alleen privéconcept opslaan"}</button>
         </form>
-        {!sources.some((source) => source.permissionStatus === "owner_confirmed") && <p className="mt-3 flex items-center gap-2 text-[10px] text-muted-foreground"><CircleHelp size={13} />Registreer een bron en bevestig eerst dat gebruik volgens de voorwaarden of licentie is toegestaan.</p>}
+        {sourceForCandidate?.permissionStatus !== "owner_confirmed" && <p className="mt-3 flex items-center gap-2 text-[10px] text-muted-foreground" data-testid="source-permission-required"><CircleHelp size={13} />{sourceForCandidate ? "Bevestig eerst dat deze bron volgens de voorwaarden of licentie gebruikt mag worden." : "Kies een geregistreerde bron en bevestig dat het gebruik volgens de voorwaarden of licentie is toegestaan."}</p>}
       </div>
     </div>
   </section>;

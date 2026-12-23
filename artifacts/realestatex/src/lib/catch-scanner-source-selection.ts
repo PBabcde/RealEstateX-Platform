@@ -1,0 +1,41 @@
+import type { CatchScannerSource, CatchScannerTargetId } from "@workspace/api-client-react";
+
+export type CatchScannerTargetOption = {
+  id: CatchScannerTargetId;
+  label: string;
+};
+
+export function getCatchScannerSourceOptions(sources: CatchScannerSource[]) {
+  return sources.map((source) => ({
+    source,
+    permissionLabel: source.permissionStatus === "owner_confirmed"
+      ? "toestemming bevestigd"
+      : source.permissionStatus === "revoked"
+        ? "toestemming ingetrokken"
+        : "toestemming nodig",
+    connectionLabel: source.connectionStatus === "not_linked"
+      ? "niet gekoppeld"
+      : source.connectionStatus,
+  }));
+}
+
+export function getCatchScannerSourceTargets(
+  source: CatchScannerSource | undefined,
+  availableTargets: CatchScannerTargetOption[],
+): CatchScannerTargetOption[] {
+  if (!source) return [];
+  return availableTargets.filter((target) => source.targetIds.includes(target.id));
+}
+
+export function getCatchScannerSourceSelection(
+  sourceId: string,
+  sources: CatchScannerSource[],
+  availableTargets: CatchScannerTargetOption[],
+): { sourceId: string; targetId: CatchScannerTargetId | null } {
+  const source = sources.find((item) => item.id === sourceId);
+  const eligibleTargets = getCatchScannerSourceTargets(source, availableTargets);
+  return {
+    sourceId: source?.id ?? "",
+    targetId: eligibleTargets[0]?.id ?? null,
+  };
+}
