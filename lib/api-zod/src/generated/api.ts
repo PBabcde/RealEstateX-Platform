@@ -181,6 +181,13 @@ export const SubmitInnovationIntakeResponse = zod.object({
 /**
  * @summary Read the currently active homepage property
  */
+export const getHomepageCatchOfTheDayResponseOneFeatureEvidenceValueMax = 300;
+
+export const getHomepageCatchOfTheDayResponseOneFeatureEvidenceCitationExcerptMin = 20;
+export const getHomepageCatchOfTheDayResponseOneFeatureEvidenceCitationExcerptMax = 1000;
+
+
+
 export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
   "id": zod.string().uuid(),
   "title": zod.string(),
@@ -188,7 +195,12 @@ export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
   "summary": zod.string(),
   "location": zod.string(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(getHomepageCatchOfTheDayResponseOneFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(getHomepageCatchOfTheDayResponseOneFeatureEvidenceCitationExcerptMin).max(getHomepageCatchOfTheDayResponseOneFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "transformationPotential": zod.string().nullish(),
@@ -221,6 +233,13 @@ export const GetHomepageCatchOfTheDayResponse = zod.union([zod.object({
 /**
  * @summary Read up to three explicitly published homepage properties
  */
+export const listHomepageCatchesResponseFeatureEvidenceValueMax = 300;
+
+export const listHomepageCatchesResponseFeatureEvidenceCitationExcerptMin = 20;
+export const listHomepageCatchesResponseFeatureEvidenceCitationExcerptMax = 1000;
+
+
+
 export const ListHomepageCatchesResponseItem = zod.object({
   "id": zod.string().uuid(),
   "title": zod.string(),
@@ -228,7 +247,12 @@ export const ListHomepageCatchesResponseItem = zod.object({
   "summary": zod.string(),
   "location": zod.string(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(listHomepageCatchesResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(listHomepageCatchesResponseFeatureEvidenceCitationExcerptMin).max(listHomepageCatchesResponseFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "transformationPotential": zod.string().nullish(),
@@ -262,6 +286,13 @@ export const ListHomepageCatchesResponse = zod.array(ListHomepageCatchesResponse
 /**
  * @summary Read previously published Catch candidates
  */
+export const listHomepageCatchArchiveResponseFeatureEvidenceValueMax = 300;
+
+export const listHomepageCatchArchiveResponseFeatureEvidenceCitationExcerptMin = 20;
+export const listHomepageCatchArchiveResponseFeatureEvidenceCitationExcerptMax = 1000;
+
+
+
 export const ListHomepageCatchArchiveResponseItem = zod.object({
   "id": zod.string().uuid(),
   "title": zod.string(),
@@ -269,7 +300,12 @@ export const ListHomepageCatchArchiveResponseItem = zod.object({
   "summary": zod.string(),
   "location": zod.string(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(listHomepageCatchArchiveResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(listHomepageCatchArchiveResponseFeatureEvidenceCitationExcerptMin).max(listHomepageCatchArchiveResponseFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "transformationPotential": zod.string().nullish(),
@@ -373,6 +409,13 @@ export const GetPublicManualInvoiceDetailsResponse = zod.object({
 /**
  * @summary List featured properties available to administrators
  */
+export const listAdminHomepageCatchItemsResponseFeatureEvidenceValueMax = 300;
+
+export const listAdminHomepageCatchItemsResponseFeatureEvidenceCitationExcerptMin = 20;
+export const listAdminHomepageCatchItemsResponseFeatureEvidenceCitationExcerptMax = 1000;
+
+
+
 export const ListAdminHomepageCatchItemsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "title": zod.string(),
@@ -380,7 +423,12 @@ export const ListAdminHomepageCatchItemsResponseItem = zod.object({
   "summary": zod.string(),
   "location": zod.string(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(listAdminHomepageCatchItemsResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(listAdminHomepageCatchItemsResponseFeatureEvidenceCitationExcerptMin).max(listAdminHomepageCatchItemsResponseFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "transformationPotential": zod.string().nullish(),
@@ -426,6 +474,11 @@ export const createHomepageCatchOfTheDayBodySummaryMax = 1200;
 export const createHomepageCatchOfTheDayBodyLocationMin = 2;
 export const createHomepageCatchOfTheDayBodyLocationMax = 160;
 
+export const createHomepageCatchOfTheDayBodyFeatureEvidenceValueMax = 300;
+
+export const createHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMin = 20;
+export const createHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMax = 1000;
+
 export const createHomepageCatchOfTheDayBodyPropertyTypeMax = 100;
 
 export const createHomepageCatchOfTheDayBodyTransformationPotentialMax = 500;
@@ -461,7 +514,12 @@ export const CreateHomepageCatchOfTheDayBody = zod.object({
   "observedAt": zod.coerce.date().nullish(),
   "remainderUse": zod.union([zod.literal('rent'),zod.literal('sell'),zod.literal('rent_or_sell'),zod.literal(null)]).nullish(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullish(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullish(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullish(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(createHomepageCatchOfTheDayBodyFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(createHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMin).max(createHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "propertyType": zod.string().max(createHomepageCatchOfTheDayBodyPropertyTypeMax).optional(),
   "transformationPotential": zod.string().max(createHomepageCatchOfTheDayBodyTransformationPotentialMax).optional(),
   "askingPrice": zod.number().min(createHomepageCatchOfTheDayBodyAskingPriceMin).nullish(),
@@ -483,6 +541,13 @@ export const CreateHomepageCatchOfTheDayBody = zod.object({
   "detailUrl": zod.string().url().optional()
 })
 
+export const createHomepageCatchOfTheDayResponseFeatureEvidenceValueMax = 300;
+
+export const createHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMin = 20;
+export const createHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMax = 1000;
+
+
+
 export const CreateHomepageCatchOfTheDayResponse = zod.object({
   "id": zod.string().uuid(),
   "title": zod.string(),
@@ -490,7 +555,12 @@ export const CreateHomepageCatchOfTheDayResponse = zod.object({
   "summary": zod.string(),
   "location": zod.string(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(createHomepageCatchOfTheDayResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(createHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMin).max(createHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "transformationPotential": zod.string().nullish(),
@@ -539,6 +609,11 @@ export const updateHomepageCatchOfTheDayBodySummaryMax = 1200;
 export const updateHomepageCatchOfTheDayBodyLocationMin = 2;
 export const updateHomepageCatchOfTheDayBodyLocationMax = 160;
 
+export const updateHomepageCatchOfTheDayBodyFeatureEvidenceValueMax = 300;
+
+export const updateHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMin = 20;
+export const updateHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMax = 1000;
+
 export const updateHomepageCatchOfTheDayBodyPropertyTypeMax = 100;
 
 export const updateHomepageCatchOfTheDayBodyTransformationPotentialMax = 500;
@@ -574,7 +649,12 @@ export const UpdateHomepageCatchOfTheDayBody = zod.object({
   "observedAt": zod.coerce.date().nullish(),
   "remainderUse": zod.union([zod.literal('rent'),zod.literal('sell'),zod.literal('rent_or_sell'),zod.literal(null)]).nullish(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullish(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullish(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullish(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(updateHomepageCatchOfTheDayBodyFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(updateHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMin).max(updateHomepageCatchOfTheDayBodyFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "propertyType": zod.string().max(updateHomepageCatchOfTheDayBodyPropertyTypeMax).nullish(),
   "transformationPotential": zod.string().max(updateHomepageCatchOfTheDayBodyTransformationPotentialMax).nullish(),
   "askingPrice": zod.number().min(updateHomepageCatchOfTheDayBodyAskingPriceMin).nullish(),
@@ -597,6 +677,13 @@ export const UpdateHomepageCatchOfTheDayBody = zod.object({
   "isActive": zod.boolean().optional()
 })
 
+export const updateHomepageCatchOfTheDayResponseFeatureEvidenceValueMax = 300;
+
+export const updateHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMin = 20;
+export const updateHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMax = 1000;
+
+
+
 export const UpdateHomepageCatchOfTheDayResponse = zod.object({
   "id": zod.string().uuid(),
   "title": zod.string(),
@@ -604,7 +691,12 @@ export const UpdateHomepageCatchOfTheDayResponse = zod.object({
   "summary": zod.string(),
   "location": zod.string(),
   "searchRing": zod.union([zod.literal('ring1'),zod.literal('ring2'),zod.literal('ring3'),zod.literal(null)]).nullable(),
-  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "ring3Region": zod.union([zod.literal('vlaanderen'),zod.literal('spain'),zod.literal('portugal'),zod.literal('panama'),zod.literal(null)]).nullable(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(updateHomepageCatchOfTheDayResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(updateHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMin).max(updateHomepageCatchOfTheDayResponseFeatureEvidenceCitationExcerptMax)
+})).optional(),
   "ownerEntered": zod.boolean(),
   "propertyType": zod.string().nullish(),
   "transformationPotential": zod.string().nullish(),
@@ -653,12 +745,22 @@ export const getAdminCatchScannerResponseTargetsItemSourceCountMin = 0;
 
 export const getAdminCatchScannerResponseTargetsItemResultCountMin = 0;
 
+export const getAdminCatchScannerResponseDailyCandidatesItemFeatureEvidenceValueMax = 300;
+
+export const getAdminCatchScannerResponseDailyCandidatesItemFeatureEvidenceCitationExcerptMin = 20;
+export const getAdminCatchScannerResponseDailyCandidatesItemFeatureEvidenceCitationExcerptMax = 1000;
+
 export const getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMin = 0;
 export const getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMax = 100;
 
 export const getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemPointsMin = 0;
 
 export const getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemWeightMin = 0;
+
+export const getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceValueMax = 300;
+
+export const getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceCitationExcerptMin = 20;
+export const getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceCitationExcerptMax = 1000;
 
 export const getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMin = 0;
 export const getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMax = 100;
@@ -679,7 +781,7 @@ export const GetAdminCatchScannerResponse = zod.object({
   "targets": zod.array(zod.object({
   "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
   "label": zod.string(),
-  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'empty', 'failed']),
+  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'in_development', 'empty', 'failed']),
   "sourceCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemSourceCountMin),
   "resultCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemResultCountMin),
   "explanation": zod.string(),
@@ -713,6 +815,11 @@ export const GetAdminCatchScannerResponse = zod.object({
   "location": zod.string().nullable(),
   "askingPrice": zod.number().nullable(),
   "citationExcerpt": zod.string(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(getAdminCatchScannerResponseDailyCandidatesItemFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(getAdminCatchScannerResponseDailyCandidatesItemFeatureEvidenceCitationExcerptMin).max(getAdminCatchScannerResponseDailyCandidatesItemFeatureEvidenceCitationExcerptMax)
+})),
   "matchScore": zod.number().int().min(getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMin).max(getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),
@@ -738,6 +845,11 @@ export const GetAdminCatchScannerResponse = zod.object({
   "location": zod.string().nullable(),
   "askingPrice": zod.number().nullable(),
   "citationExcerpt": zod.string(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceCitationExcerptMin).max(getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceCitationExcerptMax)
+})),
   "matchScore": zod.number().int().min(getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMin).max(getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),
@@ -854,7 +966,7 @@ export const runCatchScannerResponseResultCountMin = 0;
 export const RunCatchScannerResponseItem = zod.object({
   "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
   "label": zod.string(),
-  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'empty', 'failed']),
+  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'in_development', 'empty', 'failed']),
   "sourceCount": zod.number().int().min(runCatchScannerResponseSourceCountMin),
   "resultCount": zod.number().int().min(runCatchScannerResponseResultCountMin),
   "explanation": zod.string(),
@@ -879,6 +991,11 @@ export const createCatchScannerCandidateBodyLocationMax = 160;
 
 export const createCatchScannerCandidateBodyAskingPriceMin = 0;
 
+export const createCatchScannerCandidateBodyFeatureEvidenceValueMax = 300;
+
+export const createCatchScannerCandidateBodyFeatureEvidenceCitationExcerptMin = 20;
+export const createCatchScannerCandidateBodyFeatureEvidenceCitationExcerptMax = 1000;
+
 
 
 export const CreateCatchScannerCandidateBody = zod.object({
@@ -889,8 +1006,18 @@ export const CreateCatchScannerCandidateBody = zod.object({
   "citationExcerpt": zod.string().min(createCatchScannerCandidateBodyCitationExcerptMin).max(createCatchScannerCandidateBodyCitationExcerptMax),
   "address": zod.string().max(createCatchScannerCandidateBodyAddressMax).nullish(),
   "location": zod.string().max(createCatchScannerCandidateBodyLocationMax).nullish(),
-  "askingPrice": zod.number().min(createCatchScannerCandidateBodyAskingPriceMin).nullish()
+  "askingPrice": zod.number().min(createCatchScannerCandidateBodyAskingPriceMin).nullish(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(createCatchScannerCandidateBodyFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(createCatchScannerCandidateBodyFeatureEvidenceCitationExcerptMin).max(createCatchScannerCandidateBodyFeatureEvidenceCitationExcerptMax)
+})).optional()
 })
+
+export const createCatchScannerCandidateResponseFeatureEvidenceValueMax = 300;
+
+export const createCatchScannerCandidateResponseFeatureEvidenceCitationExcerptMin = 20;
+export const createCatchScannerCandidateResponseFeatureEvidenceCitationExcerptMax = 1000;
 
 export const createCatchScannerCandidateResponseMatchScoreMin = 0;
 export const createCatchScannerCandidateResponseMatchScoreMax = 100;
@@ -913,6 +1040,11 @@ export const CreateCatchScannerCandidateResponse = zod.object({
   "location": zod.string().nullable(),
   "askingPrice": zod.number().nullable(),
   "citationExcerpt": zod.string(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(createCatchScannerCandidateResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(createCatchScannerCandidateResponseFeatureEvidenceCitationExcerptMin).max(createCatchScannerCandidateResponseFeatureEvidenceCitationExcerptMax)
+})),
   "matchScore": zod.number().int().min(createCatchScannerCandidateResponseMatchScoreMin).max(createCatchScannerCandidateResponseMatchScoreMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),
@@ -935,6 +1067,11 @@ export const CreateCatchDraftFromScannerCandidateParams = zod.object({
   "id": zod.coerce.string().uuid()
 })
 
+export const createCatchDraftFromScannerCandidateResponseFeatureEvidenceValueMax = 300;
+
+export const createCatchDraftFromScannerCandidateResponseFeatureEvidenceCitationExcerptMin = 20;
+export const createCatchDraftFromScannerCandidateResponseFeatureEvidenceCitationExcerptMax = 1000;
+
 export const createCatchDraftFromScannerCandidateResponseMatchScoreMin = 0;
 export const createCatchDraftFromScannerCandidateResponseMatchScoreMax = 100;
 
@@ -956,6 +1093,11 @@ export const CreateCatchDraftFromScannerCandidateResponse = zod.object({
   "location": zod.string().nullable(),
   "askingPrice": zod.number().nullable(),
   "citationExcerpt": zod.string(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(createCatchDraftFromScannerCandidateResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(createCatchDraftFromScannerCandidateResponseFeatureEvidenceCitationExcerptMin).max(createCatchDraftFromScannerCandidateResponseFeatureEvidenceCitationExcerptMax)
+})),
   "matchScore": zod.number().int().min(createCatchDraftFromScannerCandidateResponseMatchScoreMin).max(createCatchDraftFromScannerCandidateResponseMatchScoreMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),

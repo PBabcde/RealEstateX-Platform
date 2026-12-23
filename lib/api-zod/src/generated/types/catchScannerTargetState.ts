@@ -13,6 +13,7 @@ export const CatchScannerTargetState = {
   not_linked: 'not_linked',
   permission_needed: 'permission_needed',
   connector_unavailable: 'connector_unavailable',
+  in_development: 'in_development',
   empty: 'empty',
   failed: 'failed',
 } as const;

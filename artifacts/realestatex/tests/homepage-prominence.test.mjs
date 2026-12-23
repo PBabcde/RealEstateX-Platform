@@ -10,6 +10,10 @@ const homepageModules = readFileSync(
   new URL("../src/components/homepage-modules.tsx", import.meta.url),
   "utf8",
 );
+const carousel = readFileSync(
+  new URL("../src/lib/catch-carousel.ts", import.meta.url),
+  "utf8",
+);
 
 test("Catch and Golden are prominent on the public homepage", () => {
   assert.match(landing, /data-testid="button-hero-catch"/u);
@@ -64,7 +68,8 @@ test("homepage primary tiles stay before the hero and all existing named circles
 });
 
 test("homepage catch carousel uses published items and preserves reduced-motion controls", () => {
-  assert.match(homepageModules, /item\.isActive && hasCompleteCatchSource/u);
+  assert.match(homepageModules, /getPublishedCatchCarouselItems\(query\.data \?\? \[\]\)/u);
+  assert.match(carousel, /!item\.isActive \|\| !item\.sourceLabel\?\.trim\(\) \|\| !item\.sourceUrl\?\.trim\(\)/u);
   assert.match(homepageModules, /prefers-reduced-motion: reduce/u);
   assert.match(homepageModules, /onFocusCapture/u);
   assert.match(homepageModules, /sourceLabel/u);

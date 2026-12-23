@@ -21,7 +21,7 @@ import { useForm } from "react-hook-form";
 import { Link } from "wouter";
 import { ArrowLeft, ArrowUpRight, Check, FileSearch, Plus, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
 import { isValidCatchSourceInput } from "@/lib/catch-creation";
-import { CatchScanQueue } from "@/components/catch-scan-queue";
+import { CatchScannerWorkspace } from "@/components/catch-scanner-workspace";
 
 const inputClass = "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm";
 const panelClass = "rounded-2xl border border-border bg-card p-5 sm:p-7";
@@ -179,7 +179,7 @@ function CatchAdminSection() {
         <label className="text-xs font-semibold">Adres *<input required minLength={3} maxLength={240} className={inputClass} {...form.register("address")} data-testid="input-catch-address" /></label>
         <label className="text-xs font-semibold">Locatie *<input required minLength={2} maxLength={160} className={inputClass} {...form.register("location")} data-testid="input-catch-location" /></label>
         <label className="text-xs font-semibold">Zoekring<select className={inputClass} {...form.register("searchRing")} data-testid="select-catch-ring"><option value="">Onbekend / niet ingedeeld</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option></select></label>
-        <label className="text-xs font-semibold">Regio Ring 3<select disabled={watch.searchRing !== "ring3"} className={`${inputClass} disabled:opacity-50`} {...form.register("ring3Region")} data-testid="select-catch-ring3-region"><option value="">Onbekend</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
+        <label className="text-xs font-semibold">Regio Ring 3<select disabled={watch.searchRing !== "ring3"} className={`${inputClass} disabled:opacity-50`} {...form.register("ring3Region")} data-testid="select-catch-ring3-region"><option value="">Onbekend</option><option value="vlaanderen">Vlaanderen</option><option value="spain">Spanje</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
         <label className="text-xs font-semibold">Type vastgoed<input maxLength={100} className={inputClass} {...form.register("propertyType")} data-testid="input-catch-property-type" /></label>
         <label className="text-xs font-semibold">Waargenomen op<input type="date" className={inputClass} {...form.register("observedAt")} data-testid="input-catch-observed-at" /><span className="mt-1 block text-[10px] font-normal text-muted-foreground">Leeg betekent: datum onbekend.</span></label>
         <label className="text-xs font-semibold">Vraagprijs (€)<input type="number" min="0" step="0.01" className={inputClass} {...form.register("askingPrice")} data-testid="input-catch-asking-price" /></label>
@@ -256,9 +256,15 @@ function RagSourceScan() {
 export function HomepageManagement() {
   return <AppShell><main className="mx-auto min-h-[100dvh] max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-9" data-testid="page-homepage-management">
     <header><p className="mono text-[10px] uppercase tracking-[.17em] text-[#758679]">Control room · Catch</p><h1 className="display mt-2 text-3xl font-bold tracking-[-.05em]">Homepage beheren</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Beheer handmatig ingevoerde kandidaten en brononderzoek. Deze werkruimte blijft achter de bestaande admin/PIN-beveiliging.</p></header>
-    <CatchAdminSection />
-     <CatchScanQueue />
-     <RagSourceScan />
+     <CatchScannerWorkspace />
+    <details className={panelClass}>
+      <summary className="cursor-pointer text-sm font-bold" data-testid="summary-advanced-catch-management">Volledig Catch-beheer en publicatie</summary>
+      <div className="mt-4"><CatchAdminSection /></div>
+    </details>
+    <details className={panelClass}>
+      <summary className="cursor-pointer text-sm font-bold" data-testid="summary-document-source-search">Bestaande documenten doorzoeken</summary>
+      <div className="mt-4"><RagSourceScan /></div>
+    </details>
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-[10px] text-muted-foreground"><span>Publicatie is altijd een expliciete eigenaar-/beheerderactie.</span><Link href="/" className="font-semibold underline underline-offset-4" data-testid="link-management-public-home">Bekijk publieke homepage</Link></footer>
   </main></AppShell>;
 }

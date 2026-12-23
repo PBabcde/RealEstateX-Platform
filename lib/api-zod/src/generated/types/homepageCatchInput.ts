@@ -5,6 +5,7 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { CatchFeatureEvidenceMap } from './catchFeatureEvidenceMap';
 import type { HomepageCatchInputAvailabilityTiming } from './homepageCatchInputAvailabilityTiming';
 import type { HomepageCatchInputMonumentStatus } from './homepageCatchInputMonumentStatus';
 import type { HomepageCatchInputOfferingType } from './homepageCatchInputOfferingType';
@@ -43,6 +44,7 @@ export interface HomepageCatchInput {
   searchRing?: HomepageCatchInputSearchRing;
   /** @nullable */
   ring3Region?: HomepageCatchInputRing3Region;
+  featureEvidence?: CatchFeatureEvidenceMap;
   /** @maxLength 100 */
   propertyType?: string;
   /** @maxLength 500 */

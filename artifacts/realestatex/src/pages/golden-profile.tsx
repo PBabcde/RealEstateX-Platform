@@ -223,23 +223,30 @@ export function GoldenProfilePage() {
             {!candidateQuery.isLoading && !candidateQuery.isError && (candidateQuery.data?.length ?? 0) > 0 && <div className="mt-4 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold text-[#617568]">Zoek in gepubliceerde kansen<input value={catchSearch} onChange={(event) => setCatchSearch(event.target.value)} className={fieldClass} placeholder="Titel, locatie, omschrijving…" data-testid="input-golden-catch-search" /></label>
-                <label className="text-xs font-semibold text-[#617568]">Algemene matchfilter<select value={catchFilter} onChange={(event) => setCatchFilter(event.target.value as GoldenCatchFilter)} className={fieldClass} data-testid="select-golden-catch-filter"><option value="all">Alle kansen</option><option value="matches">Zonder bekende afwijking</option><option value="review">Afwijking of onbekend</option></select></label>
-                <label className="text-xs font-semibold text-[#617568]">Zoekring<select value={ringFilter} onChange={(event) => { setRingFilter(event.target.value as HomepageCatchRingFilter); if (event.target.value !== "ring3") setRing3RegionFilter("all"); }} className={fieldClass} data-testid="select-golden-ring-filter"><option value="all">Alle zoekringen</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option></select></label>
-                <label className="text-xs font-semibold text-[#617568]">Regio Ring 3<select value={ring3RegionFilter} onChange={(event) => setRing3RegionFilter(event.target.value as HomepageCatchRegionFilter)} disabled={ringFilter !== "ring3"} className={`${fieldClass} disabled:opacity-50`} data-testid="select-golden-ring3-region"><option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
-                <label className="flex items-center gap-2 rounded-xl border border-[#dce4dc] bg-[#f8faf7] p-3 text-xs font-semibold text-[#617568]"><input type="checkbox" checked={ownerEnteredOnly} onChange={(event) => setOwnerEnteredOnly(event.target.checked)} className="h-4 w-4 accent-[#34765d]" data-testid="checkbox-golden-owner-entered" />Alleen eigenaar-invoer</label>
+                <label className="text-xs font-semibold text-[#617568]">Match<select value={catchFilter} onChange={(event) => setCatchFilter(event.target.value as GoldenCatchFilter)} className={fieldClass} data-testid="select-golden-catch-filter"><option value="all">Alle kansen</option><option value="matches">Zonder bekende afwijking</option><option value="review">Afwijking of onbekend</option></select></label>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <label className="text-xs font-semibold text-[#617568]">Minimale matchscore (0–100)<input type="number" min="0" max="100" value={matchFilters.minimumScore ?? ""} onChange={(event) => setMatchFilters({ ...matchFilters, minimumScore: event.target.value.trim() ? Number(event.target.value) : null })} className={fieldClass} data-testid="input-golden-minimum-score" /></label>
-                <CriterionFilter label="Locatie" value={matchFilters.location} onChange={(location) => setMatchFilters({ ...matchFilters, location })} testId="golden-filter-location" className={fieldClass} />
-                <CriterionFilter label="Budget" value={matchFilters.budget} onChange={(budget) => setMatchFilters({ ...matchFilters, budget })} testId="golden-filter-budget" className={fieldClass} />
-                <CriterionFilter label="Transformatie / splitsing" value={matchFilters.strategy} onChange={(strategy) => setMatchFilters({ ...matchFilters, strategy })} testId="golden-filter-strategy" className={fieldClass} />
-                <CriterionFilter label="Ruimte eigen gebruik" value={matchFilters.ownUseArea} onChange={(ownUseArea) => setMatchFilters({ ...matchFilters, ownUseArea })} testId="golden-filter-own-use-area" className={fieldClass} />
-                <CriterionFilter label="Aanbodtype huur/koop" value={matchFilters.offeringType} onChange={(offeringType) => setMatchFilters({ ...matchFilters, offeringType })} testId="golden-filter-offering-type" className={fieldClass} />
-              </div>
-              <label className="flex items-start gap-2 rounded-xl border border-[#dce4dc] bg-[#f8faf7] p-3 text-xs leading-5 text-[#617568]">
-                <input type="checkbox" checked={matchFilters.includeUnknown} onChange={(event) => setMatchFilters({ ...matchFilters, includeUnknown: event.target.checked })} className="mt-1 accent-[#34765d]" data-testid="checkbox-golden-include-unknown" />
-                Neem ook onbekende/review-items op wanneer een gekozen positieve filter niet met beschikbare gegevens te controleren is. Ze tellen niet als matchpunten.
-              </label>
+              <details className="rounded-xl border border-[#dce4dc] bg-[#f8faf7] p-3" data-testid="details-golden-advanced-filters">
+                <summary className="cursor-pointer text-xs font-bold text-[#617568]">Meer zoekfilters</summary>
+                <div className="mt-3 space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs font-semibold text-[#617568]">Zoekring<select value={ringFilter} onChange={(event) => { setRingFilter(event.target.value as HomepageCatchRingFilter); if (event.target.value !== "ring3") setRing3RegionFilter("all"); }} className={fieldClass} data-testid="select-golden-ring-filter"><option value="all">Alle zoekringen</option><option value="ring1">Ring 1 · Gorinchem e.o.</option><option value="ring2">Ring 2 · Het Gooi</option><option value="ring3">Ring 3 · internationaal</option></select></label>
+                    <label className="text-xs font-semibold text-[#617568]">Regio Ring 3<select value={ring3RegionFilter} onChange={(event) => setRing3RegionFilter(event.target.value as HomepageCatchRegionFilter)} disabled={ringFilter !== "ring3"} className={`${fieldClass} disabled:opacity-50`} data-testid="select-golden-ring3-region"><option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="spain">Spanje</option><option value="portugal">Portugal</option><option value="panama">Panama</option></select></label>
+                    <label className="flex items-center gap-2 rounded-xl border border-[#dce4dc] bg-white p-3 text-xs font-semibold text-[#617568]"><input type="checkbox" checked={ownerEnteredOnly} onChange={(event) => setOwnerEnteredOnly(event.target.checked)} className="h-4 w-4 accent-[#34765d]" data-testid="checkbox-golden-owner-entered" />Alleen eigenaar-invoer</label>
+                    <label className="text-xs font-semibold text-[#617568]">Minimale matchscore (0–100)<input type="number" min="0" max="100" value={matchFilters.minimumScore ?? ""} onChange={(event) => setMatchFilters({ ...matchFilters, minimumScore: event.target.value.trim() ? Number(event.target.value) : null })} className={fieldClass} data-testid="input-golden-minimum-score" /></label>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <CriterionFilter label="Locatie" value={matchFilters.location} onChange={(location) => setMatchFilters({ ...matchFilters, location })} testId="golden-filter-location" className={fieldClass} />
+                    <CriterionFilter label="Budget" value={matchFilters.budget} onChange={(budget) => setMatchFilters({ ...matchFilters, budget })} testId="golden-filter-budget" className={fieldClass} />
+                    <CriterionFilter label="Transformatie / splitsing" value={matchFilters.strategy} onChange={(strategy) => setMatchFilters({ ...matchFilters, strategy })} testId="golden-filter-strategy" className={fieldClass} />
+                    <CriterionFilter label="Ruimte eigen gebruik" value={matchFilters.ownUseArea} onChange={(ownUseArea) => setMatchFilters({ ...matchFilters, ownUseArea })} testId="golden-filter-own-use-area" className={fieldClass} />
+                    <CriterionFilter label="Aanbodtype huur/koop" value={matchFilters.offeringType} onChange={(offeringType) => setMatchFilters({ ...matchFilters, offeringType })} testId="golden-filter-offering-type" className={fieldClass} />
+                  </div>
+                  <label className="flex items-start gap-2 rounded-xl border border-[#dce4dc] bg-white p-3 text-xs leading-5 text-[#617568]">
+                    <input type="checkbox" checked={matchFilters.includeUnknown} onChange={(event) => setMatchFilters({ ...matchFilters, includeUnknown: event.target.checked })} className="mt-1 accent-[#34765d]" data-testid="checkbox-golden-include-unknown" />
+                    Neem onbekende items op als review; ze tellen niet als matchpunten.
+                  </label>
+                </div>
+              </details>
             </div>}
             {candidateQuery.isLoading || !hydrated ? <div className="mt-5 space-y-3" role="status" aria-label="Matches laden"><div className="skeleton h-36 rounded-xl" /><div className="skeleton h-36 rounded-xl" /></div>
               : candidateQuery.isError ? <div className="mt-4 rounded-xl border border-[#dfc8bd] bg-[#faf2ed] p-4 text-sm text-[#805b4a]" role="alert"><p>Gepubliceerde kansen konden niet worden geladen.</p><button onClick={() => candidateQuery.refetch()} className="mt-2 font-bold underline" data-testid="button-retry-candidate">Opnieuw proberen</button></div>
@@ -295,14 +302,26 @@ export function GoldenProfilePage() {
 
 function GoldenCatchCard({ entry }: { entry: RankedGoldenCatch<HomepageCatch> }) {
   const { candidate, match } = entry;
+  const citedFeatures = Object.entries(candidate.featureEvidence ?? {}).filter(([, evidence]) =>
+    evidence.value.trim() && evidence.citationExcerpt.trim() && evidence.sourceUrl.startsWith("https://"),
+  );
   return <article className="rounded-xl border border-[#d5e1d8] bg-[#fbfcfa] p-4" data-testid={`card-golden-match-${candidate.id}`}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h3 className="display text-lg font-bold text-[#24384a]">{candidate.title || "Titel onbekend"}</h3><p className="mt-1 text-xs font-semibold text-[#667c6d]">{candidate.location || "Locatie onbekend"} · {candidate.propertyType ?? "Type onbekend"} · {candidate.searchRing ? `${ringLabels[candidate.searchRing]}${candidate.searchRing === "ring3" && candidate.ring3Region ? ` · ${candidate.ring3Region}` : ""}` : "Zoekring onbekend"} · {candidate.publishedAt ? new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" }).format(new Date(candidate.publishedAt)) : "publicatiedatum onbekend"}</p></div>
       <div className="rounded-lg border border-[#d3dfd5] bg-white px-3 py-1.5 text-right"><span className="mono text-xl font-bold text-[#34765d]">{match.score ?? "—"}</span><span className="text-[10px] text-[#718276]"> / 100</span><p className="text-[9px] text-[#718276]">{match.earnedPoints}/{match.possiblePoints} punten</p></div>
     </div>
     <p className="mt-3 text-sm leading-6 text-[#53695a]">{candidate.summary || "Omschrijving onbekend."}</p>
+    {citedFeatures.length > 0 && <details className="mt-3 rounded-lg border border-[#d6e1d9] bg-[#f8faf7] p-3" data-testid={`details-golden-feature-evidence-${candidate.id}`}>
+      <summary className="cursor-pointer text-xs font-bold">Broncitaten bij kenmerken · {citedFeatures.length}</summary>
+      <div className="mt-2 space-y-2">{citedFeatures.map(([key, evidence]) => <div key={key} className="border-t border-[#e5ebe6] pt-2" data-testid={`golden-feature-evidence-${candidate.id}-${key}`}>
+        <p className="text-[10px] font-bold">{key.replaceAll("_", " ")} · {evidence.value}</p>
+        <blockquote className="mt-1 border-l-2 border-[#a8b8a5] pl-2 text-[10px] leading-4 text-[#708078]">{evidence.citationExcerpt}</blockquote>
+        <a href={evidence.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex text-[10px] font-semibold underline">Bron openen</a>
+      </div>)}</div>
+    </details>}
     <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-semibold text-[#667c6d]">
       {candidate.ownerEntered && <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">Eigenaar ingevoerd</span>}
+      {citedFeatures.map(([key, evidence]) => <span key={key} className="rounded-full bg-[#edf3ee] px-2.5 py-1" data-testid={`badge-golden-feature-${candidate.id}-${key}`}>{key.replaceAll("_", " ")}: {evidence.value}</span>)}
       {candidate.sourceLabel?.trim() && candidate.sourceUrl?.trim() ? <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-[#edf3ee] px-2.5 py-1 underline underline-offset-2" data-testid={`link-golden-source-${candidate.id}`}>Bron: {candidate.sourceLabel} · niet gecontroleerd <ArrowUpRight size={11} /></a> : <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">Geen bronverwijzing opgegeven</span>}
       <span className="rounded-full bg-[#edf3ee] px-2.5 py-1">{candidate.permitStatus == null ? "Vergunning onbekend / niet gecontroleerd" : `Vergunningstatus ${candidate.permitStatus} · ingevoerd`}</span>
     </div>

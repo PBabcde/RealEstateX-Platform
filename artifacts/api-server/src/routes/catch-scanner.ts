@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import {
   DEFAULT_TENANT_ID,
   catchScanCandidatesTable,
@@ -21,23 +21,25 @@ import { adminAccessIdentity, isAdminAccessSession } from "../lib/admin-access";
 import { safeErrorDiagnosticFields } from "../lib/safe-error-diagnostics";
 import {
   CATCH_SCANNER_TARGETS,
+  DEFAULT_CATCH_SCANNER_DAILY_TARGET_COUNT,
   DEFAULT_CATCH_SCANNER_TARGET_IDS,
   buildUnpublishedCatchDraft,
   canManageCatchScanner,
   getAmsterdamDayKey,
   getCatchScannerTargetState,
+  getCatchScannerTargetStatusAfterRun,
   getDailyCatchScannerTargets,
   isCatchScannerPermission,
   isCatchScannerSourceType,
   isCatchScannerTargetId,
   parseCleanHttpsUrl,
   scoreCatchScannerCandidate,
+  validateCatchFeatureEvidence,
   validateScannerCandidate,
 } from "../lib/catch-scanner";
 
 const router: IRouter = Router();
 const SETTINGS_ID = "default";
-const DAILY_TARGET_COUNT = 2;
 
 function pinActor(req: Request, res: Response): string | null {
   if (!canManageCatchScanner(isAdminAccessSession(req))) {
@@ -106,6 +108,9 @@ function candidateResponse(candidate: typeof catchScanCandidatesTable.$inferSele
     location: candidate.location ?? null,
     askingPrice: candidate.askingPrice ?? null,
     citationExcerpt: candidate.citationExcerpt,
+    featureEvidence: candidate.featureEvidence && typeof candidate.featureEvidence === "object"
+      ? candidate.featureEvidence
+      : {},
     matchScore: candidate.matchScore ?? null,
     scoreExplanation: Array.isArray(candidate.scoreExplanation) ? candidate.scoreExplanation : [],
     status: candidate.status === "catch_draft" ? "catch_draft" as const : "concept" as const,
@@ -150,31 +155,28 @@ async function loadDashboard(req: Request, res: Response): Promise<void> {
     const settings = settingsRows[0];
     const enabledTargetIds = (settings?.enabledTargetIds ?? DEFAULT_CATCH_SCANNER_TARGET_IDS)
       .filter(isCatchScannerTargetId);
-    const dailyTargetCount = settings?.dailyTargetCount ?? DAILY_TARGET_COUNT;
+    const dailyTargetCount = settings?.dailyTargetCount ?? DEFAULT_CATCH_SCANNER_DAILY_TARGET_COUNT;
     const latestRunByTarget = new Map<string, typeof runs[number]>();
     for (const run of runs) {
       if (!latestRunByTarget.has(run.targetId)) latestRunByTarget.set(run.targetId, run);
     }
     const targetStatuses = CATCH_SCANNER_TARGETS.map((target) => {
       const matchingSources = sources.filter((source) => (source.targetIds ?? []).includes(target.id));
-      const derived = getCatchScannerTargetState(target.id, matchingSources.map((source) => ({
+      const sourceStateInputs = matchingSources.map((source) => ({
         permissionStatus: isCatchScannerPermission(source.permissionStatus)
           ? source.permissionStatus
           : "needs_permission",
         targetIds: source.targetIds ?? [],
-      })));
+      }));
       const latestRun = latestRunByTarget.get(target.id);
-      const state = latestRun?.status === "failed" ? "failed" :
-        latestRun?.status === "empty" ? "empty" : derived.state;
-      const explanation = latestRun?.status === "empty"
-        ? "De gekoppelde bron gaf geen resultaten terug."
-        : latestRun?.explanation ?? derived.explanation;
+      const resolved = getCatchScannerTargetStatusAfterRun(target.id, sourceStateInputs, latestRun ?? null);
+      const { state, explanation } = resolved;
       return {
         id: target.id,
         label: target.label,
         state,
         sourceCount: matchingSources.length,
-        resultCount: latestRun?.resultCount ?? 0,
+        resultCount: resolved.resultCount,
         explanation,
         lastRunAt: latestRun?.completedAt?.toISOString() ?? latestRun?.startedAt.toISOString() ?? null,
         lastErrorCategory: state === "connector_unavailable"
@@ -238,7 +240,7 @@ router.put("/admin/catch-scanner/settings", async (req, res): Promise<void> => {
         updatedAt: new Date(),
       },
     }).returning();
-    res.json({ enabledTargetIds: (saved?.enabledTargetIds ?? []).filter(isCatchScannerTargetId), dailyTargetCount: saved?.dailyTargetCount ?? DAILY_TARGET_COUNT });
+    res.json({ enabledTargetIds: (saved?.enabledTargetIds ?? []).filter(isCatchScannerTargetId), dailyTargetCount: saved?.dailyTargetCount ?? DEFAULT_CATCH_SCANNER_DAILY_TARGET_COUNT });
   } catch (error) {
     scannerUnavailable(req, res, error, "catch-scanner.settings-save");
   }
@@ -345,7 +347,7 @@ router.post("/admin/catch-scanner/runs", async (req, res): Promise<void> => {
     const targetIds = getDailyCatchScannerTargets(
       dayKey,
       enabledTargetIds,
-      settingsRows[0]?.dailyTargetCount ?? DAILY_TARGET_COUNT,
+      settingsRows[0]?.dailyTargetCount ?? DEFAULT_CATCH_SCANNER_DAILY_TARGET_COUNT,
     );
     const sourceRows = await db.select().from(catchScanSourcesTable)
       .where(eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID));
@@ -477,6 +479,7 @@ router.post("/admin/catch-scanner/candidates", async (req, res): Promise<void> =
       location: parsed.data.location?.trim() || null,
       askingPrice: parsed.data.askingPrice ?? null,
       citationExcerpt: parsed.data.citationExcerpt.trim(),
+      featureEvidence: parsed.data.featureEvidence ?? {},
       matchScore: score.matchScore,
       scoreExplanation: score.scoreExplanation,
       status: "concept",
@@ -523,6 +526,9 @@ router.post("/admin/catch-scanner/candidates/:id/catch-draft", async (req, res):
           location: candidate.location,
           askingPrice: candidate.askingPrice,
           citationExcerpt: candidate.citationExcerpt,
+          featureEvidence: candidate.featureEvidence && typeof candidate.featureEvidence === "object"
+            ? candidate.featureEvidence
+            : {},
           sourceName: candidate.sourceName,
           sourceUrl: candidate.sourceUrl,
         },
@@ -536,6 +542,7 @@ router.post("/admin/catch-scanner/candidates/:id/catch-draft", async (req, res):
         searchRing: draft.searchRing,
         ring3Region: draft.ring3Region,
         askingPrice: draft.askingPrice,
+        featureEvidence: draft.featureEvidence,
         sourceLabel: draft.sourceLabel,
         sourceUrl: draft.sourceUrl,
         detailUrl: draft.detailUrl,

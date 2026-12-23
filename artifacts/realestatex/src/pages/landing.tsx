@@ -117,9 +117,10 @@ export function Landing() {
           <ul className="mt-4 space-y-3 text-xs text-[#566a5b]">
             <li className="flex justify-between gap-4 border-b border-[#d3dbcf] pb-2"><span>01 · Gorinchem e.o.</span><span className="mono text-[9px]">RING 1</span></li>
             <li className="flex justify-between gap-4 border-b border-[#d3dbcf] pb-2"><span>02 · Het Gooi</span><span className="mono text-[9px]">RING 2</span></li>
-            <li className="flex justify-between gap-4"><span>03a · Vlaanderen</span><span className="mono text-[9px]">RING 3</span></li>
-            <li className="flex justify-between gap-4 border-b border-[#d3dbcf] pb-2"><span>03b · Portugal</span><span className="mono text-[9px]">RING 3</span></li>
-            <li className="flex justify-between gap-4"><span>03c · Panama</span><span className="mono text-[9px]">RING 3</span></li>
+            <li className="flex justify-between gap-4 border-b border-[#d3dbcf] pb-2"><span>03a · Vlaanderen</span><span className="mono text-[9px]">ACTIEF</span></li>
+            <li className="flex justify-between gap-4 border-b border-[#d3dbcf] pb-2"><span>03b · Spanje</span><span className="mono text-[9px]">ACTIEF</span></li>
+            <li className="flex justify-between gap-4 border-b border-[#d3dbcf] pb-2"><span>03c · Portugal</span><span className="mono text-[9px]">IN ONTWIKKELING</span></li>
+            <li className="flex justify-between gap-4"><span>03d · Panama</span><span className="mono text-[9px]">IN ONTWIKKELING</span></li>
           </ul>
           <p className="mt-4 text-[10px] leading-4 text-[#718072]">Een kandidaat verschijnt alleen in een ring wanneer die ring bij invoer is vastgelegd.</p>
         </article>

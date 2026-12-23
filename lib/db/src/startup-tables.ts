@@ -504,7 +504,30 @@ const STARTUP_TABLE_STATEMENTS = [
    ADD COLUMN IF NOT EXISTS "vacancy_status" varchar(8),
    ADD COLUMN IF NOT EXISTS "availability_timing" varchar(40),
    ADD COLUMN IF NOT EXISTS "source_label" varchar(120),
-   ADD COLUMN IF NOT EXISTS "published_at" timestamptz`,
+   ADD COLUMN IF NOT EXISTS "published_at" timestamptz,
+   ADD COLUMN IF NOT EXISTS "feature_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'homepage_catch_of_the_day'::regclass
+         AND conname = 'homepage_catch_ring3_region_check'
+         AND position('spain' IN pg_get_constraintdef(oid)) = 0
+     ) THEN
+       ALTER TABLE "homepage_catch_of_the_day"
+         DROP CONSTRAINT "homepage_catch_ring3_region_check";
+     END IF;
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'homepage_catch_of_the_day'::regclass
+         AND conname = 'homepage_catch_ring3_region_check'
+     ) THEN
+       ALTER TABLE "homepage_catch_of_the_day"
+         ADD CONSTRAINT "homepage_catch_ring3_region_check"
+         CHECK ("ring3_region" IS NULL OR "ring3_region" IN ('vlaanderen', 'spain', 'portugal', 'panama')) NOT VALID;
+     END IF;
+   END
+   $$`,
   `UPDATE "homepage_catch_of_the_day"
    SET "published_at" = "updated_at"
    WHERE "is_active" = true AND "published_at" IS NULL`,
@@ -722,17 +745,38 @@ const STARTUP_TABLE_STATEMENTS = [
     "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
       REFERENCES "tenants" ("id") ON DELETE CASCADE,
     "enabled_target_ids" text[] NOT NULL DEFAULT ARRAY[]::text[],
-    "daily_target_count" integer NOT NULL DEFAULT 2,
+    "daily_target_count" integer NOT NULL DEFAULT 1,
     "updated_at" timestamptz NOT NULL DEFAULT now(),
     "updated_by" text,
     CONSTRAINT "catch_scan_settings_count_check" CHECK ("daily_target_count" BETWEEN 1 AND 7)
   )`,
   `ALTER TABLE "catch_scan_settings"
+    ADD COLUMN IF NOT EXISTS "id" varchar(40) DEFAULT 'default',
     ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
     ADD COLUMN IF NOT EXISTS "enabled_target_ids" text[] DEFAULT ARRAY[]::text[],
-    ADD COLUMN IF NOT EXISTS "daily_target_count" integer DEFAULT 2,
+    ADD COLUMN IF NOT EXISTS "daily_target_count" integer DEFAULT 1,
     ADD COLUMN IF NOT EXISTS "updated_at" timestamptz DEFAULT now(),
     ADD COLUMN IF NOT EXISTS "updated_by" text`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_index
+       WHERE indrelid = 'catch_scan_settings'::regclass
+         AND indisunique
+         AND position('(id)' IN pg_get_indexdef(indexrelid)) > 0
+     ) THEN
+       CREATE UNIQUE INDEX "catch_scan_settings_id_compat_idx" ON "catch_scan_settings" ("id");
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_settings_tenant_id_tenants_id_fk' AND conrelid = 'catch_scan_settings'::regclass) THEN
+       ALTER TABLE "catch_scan_settings" ADD CONSTRAINT "catch_scan_settings_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_settings_count_check' AND conrelid = 'catch_scan_settings'::regclass) THEN
+       ALTER TABLE "catch_scan_settings" ADD CONSTRAINT "catch_scan_settings_count_check"
+         CHECK ("daily_target_count" BETWEEN 1 AND 7) NOT VALID;
+     END IF;
+   END
+   $$`,
   `CREATE TABLE IF NOT EXISTS "catch_scan_sources" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
@@ -755,6 +799,7 @@ const STARTUP_TABLE_STATEMENTS = [
       CHECK ("permission_status" IN ('needs_permission', 'owner_confirmed', 'revoked'))
   )`,
   `ALTER TABLE "catch_scan_sources"
+    ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid(),
     ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
     ADD COLUMN IF NOT EXISTS "name" varchar(160),
     ADD COLUMN IF NOT EXISTS "url" text,
@@ -771,11 +816,23 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "updated_by" text`,
   `DO $$
    BEGIN
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_type_check') THEN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_index
+       WHERE indrelid = 'catch_scan_sources'::regclass
+         AND indisunique
+         AND position('(id)' IN pg_get_indexdef(indexrelid)) > 0
+     ) THEN
+       CREATE UNIQUE INDEX "catch_scan_sources_id_compat_idx" ON "catch_scan_sources" ("id");
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_tenant_id_tenants_id_fk' AND conrelid = 'catch_scan_sources'::regclass) THEN
+       ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_type_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_type_check"
          CHECK ("source_type" IN ('rss', 'api', 'open_data', 'manual')) NOT VALID;
      END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_permission_check') THEN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_permission_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_permission_check"
          CHECK ("permission_status" IN ('needs_permission', 'owner_confirmed', 'revoked')) NOT VALID;
      END IF;
@@ -801,6 +858,7 @@ const STARTUP_TABLE_STATEMENTS = [
     CONSTRAINT "catch_scan_runs_status_check" CHECK ("status" IN ('empty', 'skipped', 'failed'))
   )`,
   `ALTER TABLE "catch_scan_runs"
+    ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid(),
     ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
     ADD COLUMN IF NOT EXISTS "target_id" varchar(48),
     ADD COLUMN IF NOT EXISTS "day_key" date,
@@ -813,7 +871,19 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "created_by" text`,
   `DO $$
    BEGIN
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_runs_status_check') THEN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_index
+       WHERE indrelid = 'catch_scan_runs'::regclass
+         AND indisunique
+         AND position('(id)' IN pg_get_indexdef(indexrelid)) > 0
+     ) THEN
+       CREATE UNIQUE INDEX "catch_scan_runs_id_compat_idx" ON "catch_scan_runs" ("id");
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_runs_tenant_id_tenants_id_fk' AND conrelid = 'catch_scan_runs'::regclass) THEN
+       ALTER TABLE "catch_scan_runs" ADD CONSTRAINT "catch_scan_runs_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_runs_status_check' AND conrelid = 'catch_scan_runs'::regclass) THEN
        ALTER TABLE "catch_scan_runs" ADD CONSTRAINT "catch_scan_runs_status_check"
          CHECK ("status" IN ('empty', 'skipped', 'failed')) NOT VALID;
      END IF;
@@ -841,6 +911,7 @@ const STARTUP_TABLE_STATEMENTS = [
       CHECK ("status" IN ('permission_needed', 'connector_unavailable', 'failed', 'empty'))
   )`,
   `ALTER TABLE "catch_scan_source_runs"
+    ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid(),
     ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
     ADD COLUMN IF NOT EXISTS "run_id" uuid,
     ADD COLUMN IF NOT EXISTS "source_id" uuid,
@@ -854,15 +925,27 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now()`,
   `DO $$
    BEGIN
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_status_check') THEN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_index
+       WHERE indrelid = 'catch_scan_source_runs'::regclass
+         AND indisunique
+         AND position('(id)' IN pg_get_indexdef(indexrelid)) > 0
+     ) THEN
+       CREATE UNIQUE INDEX "catch_scan_source_runs_id_compat_idx" ON "catch_scan_source_runs" ("id");
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_tenant_id_tenants_id_fk' AND conrelid = 'catch_scan_source_runs'::regclass) THEN
+       ALTER TABLE "catch_scan_source_runs" ADD CONSTRAINT "catch_scan_source_runs_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_status_check' AND conrelid = 'catch_scan_source_runs'::regclass) THEN
        ALTER TABLE "catch_scan_source_runs" ADD CONSTRAINT "catch_scan_source_runs_status_check"
          CHECK ("status" IN ('permission_needed', 'connector_unavailable', 'failed', 'empty')) NOT VALID;
      END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_run_id_catch_scan_runs_id_fk') THEN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_run_id_catch_scan_runs_id_fk' AND conrelid = 'catch_scan_source_runs'::regclass) THEN
        ALTER TABLE "catch_scan_source_runs" ADD CONSTRAINT "catch_scan_source_runs_run_id_catch_scan_runs_id_fk"
          FOREIGN KEY ("run_id") REFERENCES "catch_scan_runs" ("id") ON DELETE CASCADE NOT VALID;
      END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_source_id_catch_scan_sources_id_fk') THEN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_source_id_catch_scan_sources_id_fk' AND conrelid = 'catch_scan_source_runs'::regclass) THEN
        ALTER TABLE "catch_scan_source_runs" ADD CONSTRAINT "catch_scan_source_runs_source_id_catch_scan_sources_id_fk"
          FOREIGN KEY ("source_id") REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL NOT VALID;
      END IF;
@@ -899,6 +982,7 @@ const STARTUP_TABLE_STATEMENTS = [
     CONSTRAINT "catch_scan_candidates_score_check" CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100)
   )`,
   `ALTER TABLE "catch_scan_candidates"
+    ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid(),
     ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
     ADD COLUMN IF NOT EXISTS "source_id" uuid,
     ADD COLUMN IF NOT EXISTS "run_id" uuid,
@@ -914,6 +998,7 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "location" varchar(160),
     ADD COLUMN IF NOT EXISTS "asking_price" numeric(15, 2),
     ADD COLUMN IF NOT EXISTS "citation_excerpt" text,
+    ADD COLUMN IF NOT EXISTS "feature_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     ADD COLUMN IF NOT EXISTS "match_score" integer,
     ADD COLUMN IF NOT EXISTS "score_explanation" jsonb DEFAULT '[]'::jsonb,
     ADD COLUMN IF NOT EXISTS "status" varchar(24) DEFAULT 'concept',
@@ -921,23 +1006,35 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "created_by" text`,
   `DO $$
    BEGIN
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_status_check') THEN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_index
+       WHERE indrelid = 'catch_scan_candidates'::regclass
+         AND indisunique
+         AND position('(id)' IN pg_get_indexdef(indexrelid)) > 0
+     ) THEN
+       CREATE UNIQUE INDEX "catch_scan_candidates_id_compat_idx" ON "catch_scan_candidates" ("id");
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_tenant_id_tenants_id_fk' AND conrelid = 'catch_scan_candidates'::regclass) THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_tenant_id_tenants_id_fk"
+         FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_status_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_status_check"
          CHECK ("status" IN ('concept', 'catch_draft')) NOT VALID;
      END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_score_check') THEN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_score_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_score_check"
          CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100) NOT VALID;
      END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_source_id_catch_scan_sources_id_fk') THEN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_source_id_catch_scan_sources_id_fk' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_source_id_catch_scan_sources_id_fk"
          FOREIGN KEY ("source_id") REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL NOT VALID;
      END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_run_id_catch_scan_runs_id_fk') THEN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_run_id_catch_scan_runs_id_fk' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_run_id_catch_scan_runs_id_fk"
          FOREIGN KEY ("run_id") REFERENCES "catch_scan_runs" ("id") ON DELETE SET NULL NOT VALID;
      END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_catch_id_homepage_catch_of_the_day_id_fk') THEN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_catch_id_homepage_catch_of_the_day_id_fk' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_catch_id_homepage_catch_of_the_day_id_fk"
          FOREIGN KEY ("catch_id") REFERENCES "homepage_catch_of_the_day" ("id") ON DELETE SET NULL NOT VALID;
      END IF;

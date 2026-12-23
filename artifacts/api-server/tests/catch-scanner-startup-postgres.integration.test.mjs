@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+
+const disposableDatabaseUrl = process.env.CATCH_SCANNER_STARTUP_TEST_DATABASE_URL;
+
+test("Catch scanner startup upgrades empty and partial schemas without losing rows", {
+  skip: !disposableDatabaseUrl,
+}, async () => {
+  const parsedUrl = new URL(disposableDatabaseUrl);
+  assert.ok(
+    ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname),
+    "Catch scanner startup integration tests require loopback-only disposable PostgreSQL",
+  );
+
+  process.env.DATABASE_URL = disposableDatabaseUrl;
+  let pool;
+  let legacyPool;
+  let legacySchemaName;
+  try {
+    const { initializeStartupTables, pool: databasePool } = await import("@workspace/db");
+    pool = databasePool;
+    assert.ok(pool);
+
+    const before = await pool.query(`
+      SELECT to_regclass('public.catch_scan_sources') AS sources,
+             to_regclass('public.catch_scan_candidates') AS candidates,
+             to_regclass('public.homepage_catch_of_the_day') AS homepage_catch
+    `);
+    assert.deepEqual(before.rows[0], { sources: null, candidates: null, homepage_catch: null });
+    await initializeStartupTables(pool);
+    await initializeStartupTables(pool);
+    const afterEmptyStartup = await pool.query(`
+      SELECT
+        (SELECT count(*)::int FROM catch_scan_sources) AS sources,
+        (SELECT count(*)::int FROM catch_scan_candidates) AS candidates,
+        (SELECT count(*)::int FROM homepage_catch_of_the_day) AS catches
+    `);
+    assert.deepEqual(afterEmptyStartup.rows[0], { sources: 0, candidates: 0, catches: 0 });
+
+    const sourceId = randomUUID();
+    const candidateId = randomUUID();
+    const sourceUrl = `https://source-${randomUUID()}.invalid/listing/1`;
+    const evidence = {
+      ring_region: {
+        value: "Gorinchem",
+        sourceUrl,
+        citationExcerpt: "De openbare objectomschrijving vermeldt Gorinchem als plaats.",
+      },
+    };
+    await pool.query(`
+      INSERT INTO catch_scan_sources
+        (id, name, url, source_type, permission_status, target_ids)
+      VALUES ($1, $2, $3, 'manual', 'owner_confirmed', ARRAY['ring1'])
+    `, [sourceId, "Disposable test source", "https://source.invalid/listings"]);
+    await pool.query(`
+      INSERT INTO catch_scan_candidates
+        (id, source_id, target_id, day_key, source_name, source_url, source_url_key,
+         title, location, citation_excerpt, feature_evidence, status)
+      VALUES ($1, $2, 'ring1', '2026-12-23', 'Disposable test source', $3, $3,
+              'Disposable candidate', 'Gorinchem', 'De openbare objectomschrijving vermeldt Gorinchem als plaats.',
+              $4::jsonb, 'concept')
+    `, [candidateId, sourceId, sourceUrl, JSON.stringify(evidence)]);
+    await pool.query(`
+      INSERT INTO homepage_catch_of_the_day
+        (title, address, summary, location, search_ring, ring3_region, feature_evidence,
+         source_label, source_url, is_active)
+      VALUES ('Disposable unpublished Catch', '', 'Alleen een databasefixture.', 'Gorinchem',
+              'ring1', NULL, $1::jsonb, 'Disposable test source', $2, false)
+    `, [JSON.stringify(evidence), sourceUrl]);
+
+    await initializeStartupTables(pool);
+    const preservedCandidate = await pool.query(`
+      SELECT id, source_id, feature_evidence, status
+      FROM catch_scan_candidates WHERE id = $1
+    `, [candidateId]);
+    assert.equal(preservedCandidate.rowCount, 1);
+    assert.deepEqual(preservedCandidate.rows[0].feature_evidence, evidence);
+    assert.equal(preservedCandidate.rows[0].status, "concept");
+    const preservedCatch = await pool.query(`
+      SELECT feature_evidence, is_active
+      FROM homepage_catch_of_the_day
+      WHERE title = 'Disposable unpublished Catch'
+    `);
+    assert.equal(preservedCatch.rowCount, 1);
+    assert.deepEqual(preservedCatch.rows[0].feature_evidence, evidence);
+    assert.equal(preservedCatch.rows[0].is_active, false);
+
+    legacySchemaName = `scanner_legacy_${randomUUID().replaceAll("-", "")}`;
+    await pool.query(`CREATE SCHEMA "${legacySchemaName}"`);
+    const PoolConstructor = pool.constructor;
+    legacyPool = new PoolConstructor({
+      connectionString: disposableDatabaseUrl,
+      options: `-c search_path=${legacySchemaName}`,
+    });
+    const legacySourceId = randomUUID();
+    await legacyPool.query(`
+      CREATE TABLE catch_scan_sources (
+        id uuid PRIMARY KEY,
+        name varchar(160) NOT NULL,
+        url text NOT NULL
+      )
+    `);
+    await legacyPool.query(`
+      INSERT INTO catch_scan_sources (id, name, url)
+      VALUES ($1, 'Legacy source row', 'https://legacy.invalid/catalog')
+    `, [legacySourceId]);
+    await initializeStartupTables(legacyPool);
+    await initializeStartupTables(legacyPool);
+    const legacySource = await legacyPool.query(`
+      SELECT id, name, url, source_type, permission_status, target_ids,
+             last_run_status, tenant_id
+      FROM catch_scan_sources WHERE id = $1
+    `, [legacySourceId]);
+    assert.equal(legacySource.rowCount, 1);
+    assert.equal(legacySource.rows[0].id, legacySourceId);
+    assert.equal(legacySource.rows[0].name, "Legacy source row");
+    assert.equal(legacySource.rows[0].url, "https://legacy.invalid/catalog");
+    assert.equal(legacySource.rows[0].source_type, "manual");
+    assert.equal(legacySource.rows[0].permission_status, "needs_permission");
+    assert.deepEqual(legacySource.rows[0].target_ids, []);
+    assert.equal(legacySource.rows[0].last_run_status, null);
+    const legacyIndex = await legacyPool.query(`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'catch_scan_sources'
+    `);
+    assert.ok(legacyIndex.rows.some((row) => row.indexname === "catch_scan_sources_tenant_url_key"));
+  } finally {
+    if (legacyPool) await legacyPool.end();
+    if (legacySchemaName && pool) {
+      await pool.query(`DROP SCHEMA IF EXISTS "${legacySchemaName}" CASCADE`);
+    }
+    if (pool) await pool.end();
+  }
+});

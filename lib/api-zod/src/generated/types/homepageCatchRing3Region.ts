@@ -14,6 +14,7 @@ export type HomepageCatchRing3Region = typeof HomepageCatchRing3Region[keyof typ
 
 export const HomepageCatchRing3Region = {
   vlaanderen: 'vlaanderen',
+  spain: 'spain',
   portugal: 'portugal',
   panama: 'panama',
 } as const;

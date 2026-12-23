@@ -9,12 +9,13 @@ import {
   isPermittedScanSource,
   parseCatchScanQueue,
 } from "../src/lib/catch-scan-queue.ts";
-import { getPublishedCatchCarouselItem } from "../src/lib/catch-carousel.ts";
+import { getPublishedCatchCarouselItem, getPublishedCatchCarouselItems } from "../src/lib/catch-carousel.ts";
 
 const component = readFileSync(new URL("../src/components/catch-scan-queue.tsx", import.meta.url), "utf8");
 const landing = readFileSync(new URL("../src/pages/landing.tsx", import.meta.url), "utf8");
 const homepage = readFileSync(new URL("../src/components/homepage-modules.tsx", import.meta.url), "utf8");
 const management = readFileSync(new URL("../src/pages/homepage-management.tsx", import.meta.url), "utf8");
+const scannerWorkspace = readFileSync(new URL("../src/components/catch-scanner-workspace.tsx", import.meta.url), "utf8");
 
 test("scan queue starts in Gorinchem and preserves the requested region order", () => {
   assert.deepEqual(CATCH_SCAN_REGIONS.map(({ id }) => id), [
@@ -66,22 +67,31 @@ test("local queue recovery ignores malformed storage without inventing entries",
 });
 
 test("carousel cycles only over the supplied published list and has an honest empty state", () => {
-  const published = [{ id: "published-a" }, { id: "published-b" }];
+  const published = getPublishedCatchCarouselItems([
+    { id: "published-a", isActive: true, sourceLabel: "Source", sourceUrl: "https://source.example/a" },
+    { id: "published-b", isActive: true, sourceLabel: "Source", sourceUrl: "https://source.example/b" },
+    { id: "draft", isActive: false, sourceLabel: "Source", sourceUrl: "https://source.example/draft" },
+    { id: "no-source", isActive: true, sourceLabel: null, sourceUrl: null },
+  ]);
+  assert.deepEqual(published.map(({ id }) => id), ["published-a", "published-b"]);
   assert.equal(getPublishedCatchCarouselItem(published, 0)?.id, "published-a");
   assert.equal(getPublishedCatchCarouselItem(published, -1)?.id, "published-b");
   assert.equal(getPublishedCatchCarouselItem([], 0), null);
-  assert.match(homepage, /item\.isActive && hasCompleteCatchSource/u);
+  assert.match(homepage, /getPublishedCatchCarouselItems\(query\.data \?\? \[\]\)/u);
   assert.match(homepage, /prefers-reduced-motion: reduce/u);
   assert.match(homepage, /onMouseEnter=\{\(\) => setPaused\(true\)\}/u);
+  assert.match(homepage, /onFocusCapture=\{\(\) => setPaused\(true\)\}/u);
   assert.match(homepage, /published-catch-carousel-source/u);
   assert.match(homepage, /empty-public-catches/u);
 });
 
-test("scanner page makes no scraping, feed, or automatic publication claim", () => {
-  assert.match(management, /<CatchScanQueue \/>/u);
-  assert.match(component, /bezoekt geen websites/u);
-  assert.match(component, /scrapt geen aanbod/u);
+test("PIN scanner workspace makes no scraping, feed, or automatic publication claim", () => {
+  assert.match(management, /<CatchScannerWorkspace \/>/u);
+  assert.match(scannerWorkspace, /voert geen webophaling uit/u);
+  assert.match(scannerWorkspace, /not_linked: "Niet gekoppeld"/u);
+  assert.match(scannerWorkspace, /omzetten maakt uitsluitend een ongepubliceerd Catch-concept/u);
+  assert.match(scannerWorkspace, /useCreateCatchScannerCandidate/u);
+  assert.doesNotMatch(scannerWorkspace, /\bfetch\s*\(/u);
   assert.match(component, /niet gepubliceerd/u);
-  assert.match(component, /localStorage\.setItem/u);
   assert.match(landing, /section-homepage-quick-actions/u);
 });

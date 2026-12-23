@@ -25,7 +25,7 @@ export const catchScanSettingsTable = pgTable(
       .default(DEFAULT_TENANT_ID)
       .references(() => tenantsTable.id, { onDelete: "cascade" }),
     enabledTargetIds: text("enabled_target_ids").array().notNull().default(sql`ARRAY[]::text[]`),
-    dailyTargetCount: integer("daily_target_count").notNull().default(2),
+    dailyTargetCount: integer("daily_target_count").notNull().default(1),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     updatedBy: text("updated_by"),
   },
@@ -140,6 +140,7 @@ export const catchScanCandidatesTable = pgTable(
     location: varchar("location", { length: 160 }),
     askingPrice: numeric("asking_price", { precision: 15, scale: 2, mode: "number" }),
     citationExcerpt: text("citation_excerpt").notNull(),
+    featureEvidence: jsonb("feature_evidence").$type<Record<string, { value: string; sourceUrl: string; citationExcerpt: string }>>().notNull().default(sql`'{}'::jsonb`),
     matchScore: integer("match_score"),
     scoreExplanation: jsonb("score_explanation").notNull().default(sql`'[]'::jsonb`),
     status: varchar("status", { length: 24 }).notNull().default("concept"),

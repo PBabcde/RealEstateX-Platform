@@ -155,6 +155,13 @@
       "when": 1797965308747,
       "tag": "0021_object_lookup_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798026032005,
+      "tag": "0022_catch_scanner_features",
+      "breakpoints": true
     }
   ]
 }

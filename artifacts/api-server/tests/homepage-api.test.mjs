@@ -25,6 +25,16 @@ await new Promise((resolve, reject) => {
 });
 const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
 
+function hasLoopbackDatabaseUrl() {
+  const value = process.env.DATABASE_URL;
+  if (!value) return false;
+  try {
+    return ["127.0.0.1", "localhost", "::1"].includes(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
 after(async () => {
   await new Promise((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
@@ -137,11 +147,24 @@ test("manual invoice IBAN validation checks the normalized checksum", () => {
 });
 
 test("PIN admin can archive idempotently and safely restore newsfeed items", async (t) => {
-  if (!pool) {
-    t.skip("DATABASE_URL not configured");
+  if (!pool || !hasLoopbackDatabaseUrl()) {
+    t.skip("requires a loopback-only disposable DATABASE_URL");
     return;
   }
   await initializeStartupTables(pool);
+  const approvedNewsSourceUrl = `https://news-${randomUUID()}.invalid/`;
+  const approvedNewsSourceId = randomUUID();
+  const createdCatchIds = [];
+  t.after(async () => {
+    if (createdCatchIds.length) {
+      await pool.query("DELETE FROM homepage_catch_of_the_day WHERE id = ANY($1::uuid[])", [createdCatchIds]).catch(() => undefined);
+    }
+    await pool.query("DELETE FROM catch_scan_sources WHERE id = $1", [approvedNewsSourceId]).catch(() => undefined);
+  });
+  await pool.query(`
+    INSERT INTO catch_scan_sources (id, name, url, source_type, permission_status, target_ids)
+    VALUES ($1, 'Disposable homepage test source', $2, 'manual', 'owner_confirmed', ARRAY['ring1'])
+  `, [approvedNewsSourceId, approvedNewsSourceUrl]);
 
   const login = await fetch(`${baseUrl}/admin/pin-login`, {
     method: "POST",
@@ -154,6 +177,46 @@ test("PIN admin can archive idempotently and safely restore newsfeed items", asy
 
   const createdIds = [];
   try {
+    const unregisteredNews = await fetch(`${baseUrl}/admin/homepage/newsfeed`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        title: `Niet-geregistreerde bron ${Date.now()}`,
+        summary: "Korte samenvatting met niet-geregistreerde bron.",
+        content: "Dit bericht mag niet publiek worden zonder toegestane bron.",
+        sourceLabel: "Niet-geregistreerd",
+        sourceUrl: `https://unregistered-${randomUUID()}.invalid/item`,
+        isPublished: true,
+      }),
+    });
+    assert.equal(unregisteredNews.status, 400);
+
+    const catchDraft = await fetch(`${baseUrl}/admin/homepage/catch-of-the-day`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        title: `Brongecontroleerde testcatch ${Date.now()}`,
+        address: "Disposable test address",
+        summary: "Alleen een geïsoleerde testfixture.",
+        location: "Gorinchem",
+        searchRing: "ring1",
+        sourceLabel: "Disposable homepage test source",
+        sourceUrl: approvedNewsSourceUrl,
+      }),
+    });
+    assert.equal(catchDraft.status, 201);
+    const draft = await catchDraft.json();
+    createdCatchIds.push(draft.id);
+    assert.equal(draft.isActive, false);
+    const publishedCatch = await fetch(`${baseUrl}/admin/homepage/catch-of-the-day/${draft.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ isActive: true }),
+    });
+    assert.equal(publishedCatch.status, 200);
+    const publicCatchList = await (await fetch(`${baseUrl}/homepage/catches`)).json();
+    assert.ok(publicCatchList.some((item) => item.id === draft.id));
+
     const createPublished = await fetch(`${baseUrl}/admin/homepage/newsfeed`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
@@ -161,6 +224,8 @@ test("PIN admin can archive idempotently and safely restore newsfeed items", asy
         title: `Archieftest ${Date.now()}`,
         summary: "Korte samenvatting voor de nieuwsarchiveringstest.",
         content: "Volledige inhoud voor het testen van archiveren en herstellen.",
+        sourceLabel: "Disposable homepage test source",
+        sourceUrl: approvedNewsSourceUrl,
         isPublished: true,
       }),
     });

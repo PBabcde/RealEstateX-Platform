@@ -22,11 +22,26 @@ export type CatchScannerTargetState =
 export const DEFAULT_CATCH_SCANNER_TARGET_IDS = CATCH_SCANNER_TARGETS
   .filter((target) => !("inDevelopment" in target) || !target.inDevelopment)
   .map((target) => target.id);
+export const DEFAULT_CATCH_SCANNER_DAILY_TARGET_COUNT = 1;
 
 const RING_TARGETS = CATCH_SCANNER_TARGETS.filter(
   (target) => target.id !== "own" && (!("inDevelopment" in target) || !target.inDevelopment),
 );
 const GOLDEN_BUDGET = 600_000;
+
+function getTransformationEvidenceStatus(value: string | undefined): "match" | "mismatch" | "unknown" {
+  const text = value?.trim();
+  if (!text || !isKnownEvidenceText(text)) return "unknown";
+  const normalized = text.normalize("NFKD").toLocaleLowerCase("nl-NL");
+  if (/\b(geen|niet|nee|onmogelijk|uitgesloten|ongeschikt)\b/u.test(normalized)) return "mismatch";
+  if (/\b(transformatie|transformeren|splitsing|splitsbaar|splitsen|studio(?:'s)?|appartementen|meerdere eenheden|potentieel|mogelijk)\b/u.test(normalized)) return "match";
+  return "unknown";
+}
+
+function isKnownEvidenceText(value: string | undefined): boolean {
+  if (!value?.trim()) return false;
+  return !/^(onbekend|unknown|n\/?a|niet bekend)$/iu.test(value.trim());
+}
 
 export const CATCH_FEATURES = [
   { key: "waterfront", label: "Aan zee, water of gracht" },
@@ -34,6 +49,7 @@ export const CATCH_FEATURES = [
   { key: "a1_location", label: "A1-locatie" },
   { key: "view", label: "Uitzicht" },
   { key: "transformation", label: "Transformatie of splitsing" },
+  { key: "asking_price", label: "Vraagprijs" },
   { key: "energy_label", label: "Energielabel" },
   { key: "build_year", label: "Bouwjaar" },
   { key: "vacancy", label: "Leegstand" },
@@ -51,6 +67,34 @@ export type CatchFeatureEvidenceMap = Partial<Record<CatchFeatureKey, CatchFeatu
 
 export function isCatchFeatureKey(value: unknown): value is CatchFeatureKey {
   return typeof value === "string" && CATCH_FEATURES.some((feature) => feature.key === value);
+}
+
+export function validateCatchFeatureEvidence(
+  value: unknown,
+  parentSourceUrl: string | null | undefined,
+): value is CatchFeatureEvidenceMap {
+  if (value === undefined || value === null) return true;
+  if (typeof value !== "object" || Array.isArray(value)) return false;
+  const parent = parseCleanHttpsUrl(parentSourceUrl);
+  if (!parent) return Object.keys(value).length === 0;
+  for (const [key, rawEvidence] of Object.entries(value)) {
+    if (!isCatchFeatureKey(key) || !rawEvidence || typeof rawEvidence !== "object" || Array.isArray(rawEvidence)) {
+      return false;
+    }
+    const evidence = rawEvidence as Partial<CatchFeatureEvidence>;
+    const source = parseCleanHttpsUrl(evidence.sourceUrl);
+    if (
+      !source ||
+      source.hostname.toLowerCase() !== parent.hostname.toLowerCase() ||
+      typeof evidence.value !== "string" ||
+      evidence.value.trim().length < 1 ||
+      evidence.value.length > 300 ||
+      typeof evidence.citationExcerpt !== "string" ||
+      evidence.citationExcerpt.trim().length < 20 ||
+      evidence.citationExcerpt.length > 1000
+    ) return false;
+  }
+  return true;
 }
 
 export function isCatchTargetInDevelopment(targetId: CatchScannerTargetId): boolean {
@@ -148,6 +192,32 @@ export function getCatchScannerTargetState(
   };
 }
 
+export function getCatchScannerTargetStatusAfterRun(
+  targetId: CatchScannerTargetId,
+  sources: readonly ScannerSourceStateInput[],
+  latestRun: { status: string; explanation: string; resultCount: number } | null,
+): {
+  state: CatchScannerTargetState;
+  explanation: string;
+  resultCount: number;
+} {
+  const derived = getCatchScannerTargetState(targetId, sources);
+  if (latestRun?.status === "failed") {
+    return { state: "failed", explanation: latestRun.explanation, resultCount: 0 };
+  }
+  if (latestRun?.status === "empty") {
+    return {
+      state: "empty",
+      explanation: "De gekoppelde bron gaf geen resultaten terug.",
+      resultCount: 0,
+    };
+  }
+  return {
+    ...derived,
+    resultCount: latestRun?.resultCount ?? 0,
+  };
+}
+
 export function parseCleanHttpsUrl(value: unknown): URL | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
@@ -218,23 +288,30 @@ export function scoreCatchScannerCandidate(
   input: Pick<ScannerCandidateInput, "location" | "askingPrice" | "featureEvidence">,
 ): { matchScore: number | null; scoreExplanation: ScannerScoreCriterion[] } {
   const location = input.location?.trim();
-  const locationMatches = location
-    ? /\b(gorinchem|alphen(?: aan den rijn)?)\b/iu.test(location)
+  const citedLocation = isKnownEvidenceText(input.featureEvidence?.ring_region?.value)
+    ? input.featureEvidence!.ring_region!.value.trim()
+    : "";
+  const locationMatches = citedLocation
+    ? /\b(gorinchem|alphen(?: aan den rijn)?)\b/iu.test(citedLocation)
     : false;
-  const budgetKnown = typeof input.askingPrice === "number" && Number.isFinite(input.askingPrice);
-  const transformationMentioned = Boolean(input.featureEvidence?.transformation?.value.trim());
+  const budgetKnown = typeof input.askingPrice === "number" &&
+    Number.isFinite(input.askingPrice) &&
+    isKnownEvidenceText(input.featureEvidence?.asking_price?.value);
+  const transformationStatus = getTransformationEvidenceStatus(input.featureEvidence?.transformation?.value);
   const criteria: ScannerScoreCriterion[] = [
     {
       key: "location",
       label: "Gorinchem of Alphen aan den Rijn",
-      status: location ? (locationMatches ? "match" : "mismatch") : "unknown",
+      status: citedLocation ? (locationMatches ? "match" : "mismatch") : "unknown",
       points: locationMatches ? 30 : 0,
       weight: 30,
-      explanation: location
+      explanation: citedLocation
         ? locationMatches
           ? "De opgegeven plaats komt overeen met het Golden-profiel."
           : "De opgegeven plaats is bekend maar valt buiten de genoemde Golden-plaatsen."
-        : "Plaats is onbekend; dit criterium krijgt geen punten.",
+        : location
+          ? "Plaats is ingevoerd, maar heeft geen kenmerkcitaat; dit criterium blijft onbekend."
+          : "Plaats is onbekend; dit criterium krijgt geen punten.",
     },
     {
       key: "budget",
@@ -246,17 +323,19 @@ export function scoreCatchScannerCandidate(
         ? input.askingPrice! <= GOLDEN_BUDGET
           ? "De bekende vraagprijs valt binnen het richtbudget."
           : "De bekende vraagprijs ligt boven het richtbudget."
-        : "Vraagprijs is onbekend; dit criterium krijgt geen punten.",
+        : "Vraagprijs zonder kenmerkcitaat blijft onbekend en krijgt geen punten.",
     },
     {
       key: "transformation",
       label: "Transformatie of splitsing",
-      status: transformationMentioned ? "match" : "unknown",
-      points: transformationMentioned ? 25 : 0,
+      status: transformationStatus,
+      points: transformationStatus === "match" ? 25 : 0,
       weight: 25,
-      explanation: transformationMentioned
+      explanation: transformationStatus === "match"
         ? "De bronvermelding noemt een mogelijke transformatie; dit is nog niet gecontroleerd."
-        : "De bron geeft hierover geen controleerbare aanwijzing; onbekend krijgt geen punten.",
+        : transformationStatus === "mismatch"
+          ? "De bronvermelding geeft aan dat transformatie/splitsing niet mogelijk is."
+          : "De bron geeft hierover geen controleerbare aanwijzing; onbekend krijgt geen punten.",
     },
     {
       key: "owner_use",
@@ -264,7 +343,9 @@ export function scoreCatchScannerCandidate(
       status: "unknown",
       points: 0,
       weight: 15,
-      explanation: "Eigen gebruik is niet vastgesteld en krijgt geen punten.",
+      explanation: input.featureEvidence?.owner_use_and_remainder?.value.trim()
+        ? "Broncitaat vastgelegd; het profiel heeft geen exacte verdeling ingesteld, dus er worden geen punten toegekend."
+        : "Eigen gebruik is niet vastgesteld en krijgt geen punten.",
     },
   ];
   const known = criteria.some((criterion) => criterion.status !== "unknown");
@@ -352,6 +433,7 @@ export function buildUnpublishedCatchDraft(input: {
 }) {
   const ring3Region =
     input.candidate.targetId === "ring3-vlaanderen" ? "vlaanderen" :
+    input.candidate.targetId === "ring3-spain" ? "spain" :
     input.candidate.targetId === "ring3-portugal" ? "portugal" :
     input.candidate.targetId === "ring3-panama" ? "panama" :
     null;
@@ -381,4 +463,19 @@ export function buildUnpublishedCatchDraft(input: {
 
 export function isValidPublicNewsCitation(sourceLabel: string | null, sourceUrl: string | null): boolean {
   return Boolean(sourceLabel?.trim() && parseCleanHttpsUrl(sourceUrl));
+}
+
+export function isCitationFromPermittedSource(
+  sourceLabel: string | null,
+  sourceUrl: string | null,
+  sources: readonly { url: string | null; permissionStatus: string }[],
+): boolean {
+  if (!isValidPublicNewsCitation(sourceLabel, sourceUrl)) return false;
+  const url = parseCleanHttpsUrl(sourceUrl);
+  if (!url) return false;
+  return sources.some((source) => {
+    if (source.permissionStatus !== "owner_confirmed") return false;
+    const registered = parseCleanHttpsUrl(source.url);
+    return registered?.hostname.toLowerCase() === url.hostname.toLowerCase();
+  });
 }

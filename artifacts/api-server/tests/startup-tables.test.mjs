@@ -39,6 +39,11 @@ test("startup creates the application tables using repeatable DDL in one transac
     "leads",
     "newsfeed_posts",
     "homepage_catch_of_the_day",
+    "catch_scan_settings",
+    "catch_scan_sources",
+    "catch_scan_runs",
+    "catch_scan_source_runs",
+    "catch_scan_candidates",
     "community_posts",
     "campaign_drafts",
     "business_settings",
@@ -143,6 +148,7 @@ test("startup creates the application tables using repeatable DDL in one transac
     "availability_timing",
     "source_label",
     "published_at",
+    "feature_evidence",
   ]) {
     assert.ok(
       catchColumnStatements.every((statement) =>
@@ -156,6 +162,26 @@ test("startup creates the application tables using repeatable DDL in one transac
       query.includes("SET \"published_at\" = \"updated_at\""),
     ),
   );
+  for (const table of [
+    "catch_scan_settings",
+    "catch_scan_sources",
+    "catch_scan_runs",
+    "catch_scan_source_runs",
+    "catch_scan_candidates",
+  ]) {
+    assert.ok(
+      statements.some((statement) => statement.includes(`"${table}"`) && statement.includes("IF NOT EXISTS")),
+      `missing idempotent scanner table ${table}`,
+    );
+  }
+  for (const column of ["name", "url", "source_type", "permission_status", "target_ids", "last_run_at", "last_result_count", "last_error_category"]) {
+    assert.ok(
+      pool.queries.some((query) => query.includes('ALTER TABLE "catch_scan_sources"') && query.includes(`ADD COLUMN IF NOT EXISTS "${column}"`)),
+      `missing additive source-register column ${column}`,
+    );
+  }
+  assert.ok(pool.queries.some((query) => query.includes("catch_scan_candidates") && query.includes('"feature_evidence"')));
+  assert.ok(pool.queries.some((query) => query.includes("'spain'") && query.includes("homepage_catch_ring3_region_check")));
   assert.ok(
     pool.queries.some((query) =>
       query.includes("homepage_catch_offering_type_check"),

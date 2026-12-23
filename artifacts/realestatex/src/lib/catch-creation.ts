@@ -43,11 +43,13 @@ export function getDailyCatchSelection<T extends GoldenCatchRecord>(
   catches: readonly T[],
   day: string,
   profile: GoldenWishProfile = createDefaultGoldenProfile(),
+  dailyLimit = 3,
 ): RankedGoldenCatch<T>[] {
   const ranked = rankGoldenCatches(catches, profile);
-  if (ranked.length < 2) return ranked;
+  if (ranked.length < 2) return ranked.slice(0, Math.max(0, dailyLimit));
   const offset = dailyOffset(day, ranked.length);
-  return [...ranked.slice(offset), ...ranked.slice(0, offset)];
+  return [...ranked.slice(offset), ...ranked.slice(0, offset)]
+    .slice(0, Math.max(0, dailyLimit));
 }
 
 export function groupCatchArchiveByDay<T extends CatchArchiveRecord>(

@@ -63,7 +63,7 @@ export type GoldenCatchFilter = "all" | "matches" | "review";
 export type RagDisplayState = "idle" | "loading" | "found" | "empty" | "error";
 export type TransformSplitSignalFilter = "all" | "signal" | "no_signal" | "unknown";
 export type HomepageCatchRingFilter = "all" | "ring1" | "ring2" | "ring3";
-export type HomepageCatchRegionFilter = "all" | "vlaanderen" | "portugal" | "panama";
+export type HomepageCatchRegionFilter = "all" | "vlaanderen" | "spain" | "portugal" | "panama";
 
 export function hasCompleteCatchSource(
   sourceLabel: string | null | undefined,

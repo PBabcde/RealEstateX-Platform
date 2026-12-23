@@ -22,13 +22,23 @@ import {
   type GoldenCatchFilter,
 } from "@/lib/catch-golden";
 import { getAmsterdamDayKey, getDailyCatchSelection, groupCatchArchiveByDay } from "@/lib/catch-creation";
-import { getPublishedCatchCarouselItem } from "@/lib/catch-carousel";
+import { getPublishedCatchCarouselItem, getPublishedCatchCarouselItems } from "@/lib/catch-carousel";
 import { trackEvent } from "@/lib/measurement";
 
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const dateFormatter = new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium" });
 const filterClass = "mt-1.5 w-full rounded-xl border border-[#d7d8ce] bg-[#fffefa] px-3.5 py-3 text-sm text-[#273c36] outline-none transition focus:border-[#537963] focus:ring-2 focus:ring-[#537963]/15";
 const cardClass = "rounded-2xl border border-border bg-card p-5 sm:p-6";
+
+function isHttpsCitation(value: string | null | undefined): boolean {
+  if (!value?.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 
 function apiErrorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === "object" && "data" in error && error.data && typeof error.data === "object") {
@@ -50,6 +60,7 @@ export function HomepageCatchOfTheDay() {
   const [region, setRegion] = useState<HomepageCatchRegionFilter>("all");
   const [ownerEnteredOnly, setOwnerEnteredOnly] = useState(false);
   const [matchFilter, setMatchFilter] = useState<GoldenCatchFilter>("all");
+  const [featureFilter, setFeatureFilter] = useState("all");
   const [dailyKey, setDailyKey] = useState(() => getAmsterdamDayKey());
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [carouselPaused, setCarouselPaused] = useState(false);
@@ -69,13 +80,11 @@ export function HomepageCatchOfTheDay() {
   }, []);
 
   const published = useMemo<HomepageCatch[]>(
-    () => (query.data ?? []).filter((item) =>
-      item.isActive && hasCompleteCatchSource(item.sourceLabel, item.sourceUrl),
-    ),
+    () => getPublishedCatchCarouselItems(query.data ?? []),
     [query.data],
   );
   const dailySelection = useMemo(() => {
-    return getDailyCatchSelection(published, dailyKey);
+    return getDailyCatchSelection(published, dailyKey, undefined, 1);
   }, [published, dailyKey]);
   const results = useMemo(() => {
     const filtered = filterHomepageCatches(dailySelection.map(({ candidate }) => candidate), {
@@ -86,29 +95,33 @@ export function HomepageCatchOfTheDay() {
     });
     const filteredIds = new Set(filtered.map((candidate) => candidate.id));
     return dailySelection.filter(({ candidate }) => filteredIds.has(candidate.id))
+      .filter(({ candidate }) => featureFilter === "all" || Boolean(candidate.featureEvidence?.[featureFilter]?.value))
       .filter(({ match }) => matchFilter === "all" ||
         (matchFilter === "matches"
           ? !match.criteria.some((item) => item.status === "mismatch" || item.status === "unknown")
           : match.criteria.some((item) => item.status === "mismatch" || item.status === "unknown")));
-  }, [dailySelection, search, ring, region, ownerEnteredOnly, matchFilter]);
+  }, [dailySelection, search, ring, region, ownerEnteredOnly, matchFilter, featureFilter]);
   const archiveGroups = useMemo(() => groupCatchArchiveByDay(archive.data ?? []), [archive.data]);
 
   useEffect(() => {
-    if (reducedMotion || carouselPaused || dailySelection.length < 2) return;
+    if (reducedMotion || carouselPaused || published.length < 2) return;
     const timer = window.setInterval(() => {
-      setCarouselIndex((current) => (current + 1) % dailySelection.length);
+      setCarouselIndex((current) => (current + 1) % published.length);
     }, 7000);
     return () => window.clearInterval(timer);
-  }, [dailySelection.length, carouselPaused, reducedMotion]);
+  }, [published.length, carouselPaused, reducedMotion]);
 
-  useEffect(() => setCarouselIndex(0), [dailyKey, dailySelection.length]);
+  useEffect(() => {
+    const selectedId = dailySelection[0]?.candidate.id;
+    setCarouselIndex(Math.max(0, published.findIndex((item) => item.id === selectedId)));
+  }, [dailyKey, dailySelection, published]);
 
   return (
     <section className="overflow-hidden rounded-[1.75rem] border border-[#ded9ca] bg-[#f7f4eb] shadow-[0_16px_45px_rgba(43,58,47,.07)]" aria-labelledby="catch-of-day-title" data-testid="section-catch-of-the-day">
       <div className="grid gap-6 border-b border-[#e4dfd2] px-5 py-6 sm:px-8 sm:py-8 lg:grid-cols-[1fr_auto] lg:items-end">
         <div>
           <p className="mono flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[#71836d]"><span className="h-1.5 w-1.5 rounded-full bg-[#6f8b69]" /> Catch · handmatig gepubliceerd</p>
-          <h2 id="catch-of-day-title" className="display mt-3 text-3xl font-bold tracking-[-.055em] text-[#263b34] sm:text-4xl">Kandidaten, met de feiten erbij.</h2>
+          <h2 id="catch-of-day-title" className="display mt-3 text-3xl font-bold tracking-[-.055em] text-[#263b34] sm:text-4xl">Elke dag één kans die de moeite waard is</h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#68766b]">Handmatig ingevoerd en pas zichtbaar na expliciete publicatie. Wat niet is ingevuld, blijft onbekend. Bronnen worden alleen getoond als ze zijn opgegeven.</p>
         </div>
         <Link href="/golden-profiel" className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#2b493b] px-4 py-3 text-xs font-bold text-[#f7f4eb] transition hover:bg-[#20392e]" data-testid="link-catches-golden-profile">
@@ -118,13 +131,15 @@ export function HomepageCatchOfTheDay() {
 
       <div className="px-5 py-5 sm:px-8">
         {query.isSuccess && dailySelection.length > 0 && <PublishedCatchCarousel
-          items={dailySelection.map(({ candidate }) => candidate)}
+          items={published}
           index={carouselIndex}
           onIndexChange={setCarouselIndex}
           paused={carouselPaused}
           setPaused={setCarouselPaused}
         />}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <details className="rounded-xl border border-[#d7d8ce] bg-[#fffefa] p-3" data-testid="details-public-catch-filters">
+          <summary className="cursor-pointer text-xs font-bold text-[#40584a]">Zoeken en filters</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <label className="text-[11px] font-bold text-[#65756a]">Zoek in kandidaten
             <span className="relative block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#809087]" /><input value={search} onChange={(event) => setSearch(event.target.value)} className={`${filterClass} pl-9`} placeholder="Titel, plaats, omschrijving…" data-testid="public-catch-filter-text" /></span>
           </label>
@@ -135,7 +150,7 @@ export function HomepageCatchOfTheDay() {
           </label>
           <label className="text-[11px] font-bold text-[#65756a]">Regio Ring 3
             <select value={region} onChange={(event) => setRegion(event.target.value as HomepageCatchRegionFilter)} disabled={ring !== "ring3"} className={`${filterClass} disabled:opacity-50`} data-testid="public-catch-filter-region">
-              <option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="portugal">Portugal</option><option value="panama">Panama</option>
+              <option value="all">Alle regio’s</option><option value="vlaanderen">Vlaanderen</option><option value="spain">Spanje</option><option value="portugal">Portugal</option><option value="panama">Panama</option>
             </select>
           </label>
           <label className="text-[11px] font-bold text-[#65756a]">Golden-status
@@ -143,20 +158,32 @@ export function HomepageCatchOfTheDay() {
               <option value="all">Alle statussen</option><option value="matches">Geen bekende afwijking</option><option value="review">Afwijking of onbekend</option>
             </select>
           </label>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <label className="text-[11px] font-bold text-[#65756a]">Bron-onderbouwd kenmerk
+            <select value={featureFilter} onChange={(event) => setFeatureFilter(event.target.value)} className={filterClass} data-testid="select-public-catch-feature-filter">
+              <option value="all">Alle kenmerken</option>
+              <option value="waterfront">Aan water</option><option value="historic">Historisch</option>
+              <option value="a1_location">A1-locatie</option><option value="view">Uitzicht</option>
+              <option value="transformation">Transformatie</option><option value="asking_price">Vraagprijs</option>
+              <option value="energy_label">Energielabel</option><option value="build_year">Bouwjaar</option>
+              <option value="vacancy">Leegstand</option><option value="owner_use_and_remainder">Eigen gebruik / restgebruik</option>
+              <option value="ring_region">Ring / regio</option>
+            </select>
+          </label>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#596c60]">
             <input type="checkbox" checked={ownerEnteredOnly} onChange={(event) => setOwnerEnteredOnly(event.target.checked)} className="h-4 w-4 accent-[#51755d]" data-testid="public-catch-filter-owner-entered" />
             Alleen door eigenaar ingevoerd
           </label>
           <p className="mono text-[10px] text-[#78847a]" data-testid="status-public-catch-count">{query.isSuccess ? `${results.length} van maximaal ${Math.min(3, published.length)} in de dagelijkse selectie` : "Dagelijkse Catch-selectie"}</p>
-        </div>
+          </div>
+        </details>
 
         {query.isLoading ? <div className="mt-5 grid gap-3 md:grid-cols-2" role="status" aria-label="Gepubliceerde kandidaten laden"><div className="skeleton h-72 rounded-2xl" /><div className="skeleton h-72 rounded-2xl" /></div>
           : query.isError ? <div className="mt-5 rounded-2xl border border-[#dfc9be] bg-[#fbf2ed] p-5 text-sm text-[#805b4a]" role="alert" data-testid="error-public-catch"><p>De gepubliceerde kandidaten konden niet worden geladen. Dit is een laadfout, geen lege zoekuitkomst.</p><button onClick={() => query.refetch()} className="mt-3 rounded-lg border border-[#cba99a] px-3 py-2 text-xs font-bold" data-testid="button-retry-public-catch">Opnieuw proberen</button></div>
             : published.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-[#d4d0c3] bg-[#fbfaf5] p-7" data-testid="empty-public-catches"><p className="mono text-[10px] uppercase tracking-[.16em] text-[#7a8878]">Handmatig beheerde shortlist</p><h3 className="display mt-2 text-xl font-bold text-[#2d4137]">Er zijn nu geen gepubliceerde kandidaten.</h3><p className="mt-2 max-w-xl text-sm leading-6 text-[#6f7b70]">Er is geen automatische aanbodfeed. Een eigenaar kan een Catch handmatig invoeren en expliciet publiceren; onbekende gegevens blijven leeg.</p><div className="mt-4 flex flex-wrap gap-4"><Link href="/control-room/homepage" className="inline-flex items-center gap-2 text-xs font-bold text-[#3d674f] underline underline-offset-4" data-testid="link-empty-catches-owner-entry">Eigenaar: open Catch-beheer met PIN <ArrowUpRight size={13} /></Link><Link href="/golden-profiel" className="inline-flex items-center gap-2 text-xs font-bold text-[#3d674f] underline underline-offset-4" data-testid="link-empty-catches-golden">Bekijk je Golden-profiel <ArrowUpRight size={13} /></Link></div></div>
               : results.length ? <div className="mt-5 grid gap-4 xl:grid-cols-2" data-testid="list-public-catches">{results.map(({ candidate, match }) => <PublicCatchCard key={candidate.id} item={candidate} match={match} />)}</div>
-                : <div className="mt-5 rounded-2xl border border-dashed border-[#d4d0c3] bg-[#fbfaf5] p-6 text-sm text-[#6f7b70]" data-testid="empty-filtered-catches"><p className="font-bold text-[#33483c]">Geen kandidaten bij deze filters.</p><p className="mt-1">Dit betekent niet dat er geen kandidaten bestaan; pas je zoekopdracht of zoekring aan.</p><button onClick={() => { setSearch(""); setRing("all"); setRegion("all"); setOwnerEnteredOnly(false); setMatchFilter("all"); }} className="mt-3 text-xs font-bold underline underline-offset-4" data-testid="button-clear-catch-filters">Wis filters</button></div>}
+                 : <div className="mt-5 rounded-2xl border border-dashed border-[#d4d0c3] bg-[#fbfaf5] p-6 text-sm text-[#6f7b70]" data-testid="empty-filtered-catches"><p className="font-bold text-[#33483c]">Geen kandidaten bij deze filters.</p><p className="mt-1">Dit betekent niet dat er geen kandidaten bestaan; pas je zoekopdracht of zoekring aan.</p><button onClick={() => { setSearch(""); setRing("all"); setRegion("all"); setOwnerEnteredOnly(false); setMatchFilter("all"); setFeatureFilter("all"); }} className="mt-3 text-xs font-bold underline underline-offset-4" data-testid="button-clear-catch-filters">Wis filters</button></div>}
       </div>
       <CatchArchive groups={archiveGroups} isLoading={archive.isLoading} isError={archive.isError} onRetry={() => void archive.refetch()} />
     </section>
@@ -178,7 +205,7 @@ function PublishedCatchCarousel({
 }) {
   const item = getPublishedCatchCarouselItem(items, index);
   if (!item) return null;
-  const sourceIsValid = hasCompleteCatchSource(item.sourceLabel, item.sourceUrl);
+  const sourceIsValid = hasCompleteCatchSource(item.sourceLabel, item.sourceUrl) && isHttpsCitation(item.sourceUrl);
   const publishedDate = item.publishedAt && !Number.isNaN(Date.parse(item.publishedAt))
     ? dateFormatter.format(new Date(item.publishedAt))
     : "Onbekend";
@@ -263,7 +290,12 @@ function PublicCatchCard({ item, match }: { item: HomepageCatch; match: ReturnTy
     ["Renovatiekosten", item.renovationCost == null ? "Onbekend" : euro.format(item.renovationCost)],
     ["Beschikbaarheid", item.availabilityTiming ?? "Onbekend"],
   ];
-  const hasCitation = hasCompleteCatchSource(item.sourceLabel, item.sourceUrl);
+  const hasCitation = hasCompleteCatchSource(item.sourceLabel, item.sourceUrl) && isHttpsCitation(item.sourceUrl);
+  const citedFeatures = Object.entries(item.featureEvidence ?? {}).filter(([, evidence]) =>
+    Boolean(evidence.value.trim() && evidence.citationExcerpt.trim()) &&
+    isHttpsCitation(evidence.sourceUrl) &&
+    evidence.sourceUrl.trim() === item.sourceUrl?.trim(),
+  );
   return <article className="overflow-hidden rounded-2xl border border-[#e0ddcf] bg-[#fffefa] shadow-[0_7px_22px_rgba(43,58,47,.045)]" data-testid={`card-public-catch-${item.id}`}>
     <div className="border-b border-[#eeece2] px-5 py-5 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -273,11 +305,23 @@ function PublicCatchCard({ item, match }: { item: HomepageCatch; match: ReturnTy
       <p className="mt-3 text-sm leading-6 text-[#5f6e64]">{item.summary || "Omschrijving onbekend."}</p>
       <div className="mt-4 flex flex-wrap gap-2 text-[10px] font-semibold">
         {item.ownerEntered && <span className="rounded-full bg-[#eef2e9] px-2.5 py-1 text-[#4c6850]" data-testid={`badge-owner-entered-${item.id}`}>Eigenaar ingevoerd</span>}
+        {citedFeatures.map(([key, evidence]) => <span key={key} className="rounded-full bg-[#eef3ee] px-2.5 py-1 text-[#3f674f]" data-testid={`badge-public-catch-feature-${item.id}-${key}`}>{key.replaceAll("_", " ")}: {evidence.value}</span>)}
         <span className="rounded-full bg-[#f4f1e8] px-2.5 py-1 text-[#82724f]">Gepubliceerd {item.publishedAt && !Number.isNaN(Date.parse(item.publishedAt)) ? dateFormatter.format(new Date(item.publishedAt)) : "datum onbekend"}</span>
         {hasCitation ? <a href={item.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-[#eef3ee] px-2.5 py-1 text-[#3f674f] underline underline-offset-2" data-testid={`link-public-catch-source-${item.id}`}>Bron: {item.sourceLabel} <ArrowUpRight size={11} /></a> : <span className="rounded-full bg-[#f4f1e8] px-2.5 py-1 text-[#82724f]">Geen bronverwijzing opgegeven</span>}
       </div>
     </div>
     <div className="grid grid-cols-2 gap-2 px-5 py-4 sm:grid-cols-3 sm:px-6">{facts.map(([label, value]) => <div key={label} className="rounded-xl bg-[#f8f7f1] px-3 py-2.5" data-testid={`public-fact-${item.id}-${label.toLowerCase().replaceAll(" ", "-")}`}><p className="text-[9px] font-semibold uppercase tracking-[.08em] text-[#829087]">{label}</p><p className="mt-1 text-xs font-bold text-[#394d41]">{value}</p></div>)}</div>
+    {citedFeatures.length > 0 && <div className="px-5 pb-4 sm:px-6" data-testid={`list-public-catch-evidence-${item.id}`}>
+      <details className="rounded-xl border border-[#e3e2d8] bg-[#fbfaf5] p-3">
+        <summary className="cursor-pointer text-xs font-bold text-[#45654e]">Broncitaten bij kenmerken · {citedFeatures.length}</summary>
+        <div className="mt-3 space-y-3">{citedFeatures.map(([key, evidence]) => <article key={key} className="border-t border-[#e9e8de] pt-3" data-testid={`public-catch-evidence-${item.id}-${key}`}>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#536d58]">{key.replaceAll("_", " ")}</p>
+          <p className="mt-1 text-xs font-semibold text-[#394d41]">{evidence.value}</p>
+          <blockquote className="mt-1 border-l-2 border-[#a8b8a5] pl-2 text-[10px] leading-5 text-[#79847b]">{evidence.citationExcerpt}</blockquote>
+          <a href={evidence.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#44654e] underline" data-testid={`link-public-feature-source-${item.id}-${key}`}>Open dezelfde bron <ArrowUpRight size={10} /></a>
+        </article>)}</div>
+      </details>
+    </div>}
     <div className="px-5 pb-5 sm:px-6">
       <details className="rounded-xl border border-[#e3e2d8] bg-[#fbfaf5] p-3" data-testid={`details-public-catch-score-${item.id}`}>
         <summary className="cursor-pointer text-xs font-bold text-[#45654e]">Hoe komt de match tot stand? {match.earnedPoints}/{match.possiblePoints} punten</summary>
@@ -320,7 +364,9 @@ function HomepageNewsfeed() {
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
                     {post.publishedAt && <span className="inline-flex items-center gap-1"><CalendarDays size={11} />{dateFormatter.format(new Date(post.publishedAt))}</span>}
                     {post.sourceLabel && <span>{post.sourceLabel}</span>}
-                    {post.sourceUrl && <a href={post.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2">Bron <ArrowUpRight size={11} /></a>}
+                    {post.sourceLabel && isHttpsCitation(post.sourceUrl)
+                      ? <a href={post.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2" data-testid={`link-news-source-${post.id}`}>Bron openen <ArrowUpRight size={11} /></a>
+                      : <span className="text-[#8a7655]" data-testid={`status-news-source-${post.id}`}>Bronverwijzing onvolledig</span>}
                   </div>
                 </article>
               ))}

@@ -3,7 +3,9 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { and, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   businessSettingsTable,
+  catchScanSourcesTable,
   communityPostsTable,
+  DEFAULT_TENANT_ID,
   homepageCatchTable,
   newsfeedPostsTable,
   requireDb,
@@ -27,7 +29,11 @@ import {
   isValidHomepageCatchSource,
   MAX_PUBLISHED_HOMEPAGE_CATCHES,
 } from "../lib/homepage-catch";
-import { isValidPublicNewsCitation } from "../lib/catch-scanner";
+import {
+  isCitationFromPermittedSource,
+  isValidPublicNewsCitation,
+  validateCatchFeatureEvidence,
+} from "../lib/catch-scanner";
 
 const router: IRouter = Router();
 const SETTINGS_ID = "manual-invoice";
@@ -61,6 +67,7 @@ const catchResponseFields = {
   availabilityTiming: homepageCatchTable.availabilityTiming,
   sourceLabel: homepageCatchTable.sourceLabel,
   sourceUrl: homepageCatchTable.sourceUrl,
+  featureEvidence: homepageCatchTable.featureEvidence,
   detailUrl: homepageCatchTable.detailUrl,
   isActive: homepageCatchTable.isActive,
   publishedAt: homepageCatchTable.publishedAt,
@@ -176,17 +183,24 @@ function observedDateValue(value: Date | null | undefined): string | null | unde
   return value.toISOString().slice(0, 10);
 }
 
+async function permittedSourceRecords(db: ReturnType<typeof requireDb>["db"]) {
+  return db.select({
+    url: catchScanSourcesTable.url,
+    permissionStatus: catchScanSourcesTable.permissionStatus,
+  }).from(catchScanSourcesTable).where(eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID));
+}
+
 router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
   try {
     const { db } = requireDb();
-    const items = await db
+    const [items, sources] = await Promise.all([db
       .select(catchResponseFields)
       .from(homepageCatchTable)
       .where(eq(homepageCatchTable.isActive, true))
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
-      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2);
+      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2), permittedSourceRecords(db)]);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items.find((item) => isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl)) ?? null);
+    res.json(items.find((item) => isCitationFromPermittedSource(item.sourceLabel, item.sourceUrl, sources)) ?? null);
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -195,14 +209,14 @@ router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
 router.get("/homepage/catches", async (req, res): Promise<void> => {
   try {
     const { db } = requireDb();
-    const items = await db
+    const [items, sources] = await Promise.all([db
       .select(catchResponseFields)
       .from(homepageCatchTable)
       .where(eq(homepageCatchTable.isActive, true))
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
-      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2);
+      .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2), permittedSourceRecords(db)]);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items.filter((item) => isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl)).slice(0, MAX_PUBLISHED_HOMEPAGE_CATCHES));
+    res.json(items.filter((item) => isCitationFromPermittedSource(item.sourceLabel, item.sourceUrl, sources)).slice(0, MAX_PUBLISHED_HOMEPAGE_CATCHES));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -211,14 +225,14 @@ router.get("/homepage/catches", async (req, res): Promise<void> => {
 router.get("/homepage/catches/archive", async (req, res): Promise<void> => {
   try {
     const { db } = requireDb();
-    const items = await db
+    const [items, sources] = await Promise.all([db
       .select(catchResponseFields)
       .from(homepageCatchTable)
       .where(and(eq(homepageCatchTable.isActive, false), isNotNull(homepageCatchTable.publishedAt)))
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
-      .limit(500);
+      .limit(500), permittedSourceRecords(db)]);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items.filter((item) => isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl)));
+    res.json(items.filter((item) => isCitationFromPermittedSource(item.sourceLabel, item.sourceUrl, sources)));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -227,15 +241,19 @@ router.get("/homepage/catches/archive", async (req, res): Promise<void> => {
 router.get("/homepage/newsfeed", async (req, res): Promise<void> => {
   try {
     const { db } = requireDb();
-    const posts = await db
+    const [posts, permittedSources] = await Promise.all([
+      db
       .select(newsResponseFields)
       .from(newsfeedPostsTable)
       .where(and(eq(newsfeedPostsTable.isPublished, true), isNull(newsfeedPostsTable.archivedAt)))
       .orderBy(desc(newsfeedPostsTable.publishedAt), desc(newsfeedPostsTable.createdAt))
-      .limit(8);
+      .limit(24),
+      permittedSourceRecords(db),
+    ]);
     res.setHeader("Cache-Control", "no-store");
     res.json(posts
-      .filter((post) => isValidPublicNewsCitation(post.sourceLabel, post.sourceUrl))
+      .filter((post) => isCitationFromPermittedSource(post.sourceLabel, post.sourceUrl, permittedSources))
+      .slice(0, 8)
       .map(formatNewsPost));
   } catch (error) {
     unavailable(req, res, error);
@@ -320,6 +338,10 @@ router.post("/admin/homepage/catch-of-the-day", async (req, res): Promise<void> 
     invalid(res, "Een Catch-concept vereist een bronnaam en geldige HTTPS-bronlink.");
     return;
   }
+  if (!validateCatchFeatureEvidence(parsed.data.featureEvidence, parsed.data.sourceUrl)) {
+    invalid(res, "Een kenmerk vereist een HTTPS-bronlink van dezelfde bron en een letterlijk broncitaat.");
+    return;
+  }
   if (!validRingAssignment(parsed.data)) {
     invalid(res, "Kies Ring 3 voordat je een regio van Ring 3 invult.");
     return;
@@ -391,10 +413,28 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
         .where(eq(homepageCatchTable.id, req.params.id))
         .limit(1);
       if (!existing) return undefined;
+      if (
+        parsed.data.featureEvidence !== undefined &&
+        !validateCatchFeatureEvidence(
+          parsed.data.featureEvidence,
+          parsed.data.sourceUrl !== undefined ? parsed.data.sourceUrl : existing.sourceUrl,
+        )
+      ) return { evidenceInvalid: true as const };
       if (!canKeepHomepageCatchPublished(existing, parsed.data)) {
         return { sourceInvalid: true as const };
       }
       if (parsed.data.isActive === true) {
+        const sources = await tx.select({
+          url: catchScanSourcesTable.url,
+          permissionStatus: catchScanSourcesTable.permissionStatus,
+        }).from(catchScanSourcesTable).where(eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID));
+        if (!isCitationFromPermittedSource(
+          parsed.data.sourceLabel !== undefined ? parsed.data.sourceLabel : existing.sourceLabel,
+          parsed.data.sourceUrl !== undefined ? parsed.data.sourceUrl : existing.sourceUrl,
+          sources,
+        )) {
+          return { sourceNotPermitted: true as const };
+        }
         const [active] = await tx
           .select({ activeCount: count() })
           .from(homepageCatchTable)
@@ -424,6 +464,17 @@ router.patch("/admin/homepage/catch-of-the-day/:id", async (req, res): Promise<v
       res.status(400).json({
         error: "Publiceren kan alleen met een bronnaam en geldige HTTPS-bronlink.",
         code: "CATCH_SOURCE_REQUIRED",
+      });
+      return;
+    }
+    if ("sourceNotPermitted" in updated) {
+      invalid(res, "Publiceren vereist een door de eigenaar bevestigde bron uit het bronregister.");
+      return;
+    }
+    if ("evidenceInvalid" in updated) {
+      res.status(400).json({
+        error: "Een kenmerk vereist een HTTPS-bronlink van dezelfde bron en een letterlijk broncitaat.",
+        code: "CATCH_FEATURE_EVIDENCE_REQUIRED",
       });
       return;
     }
@@ -499,6 +550,19 @@ router.post("/admin/homepage/newsfeed", async (req, res): Promise<void> => {
   }
   try {
     const { db } = requireDb();
+    if (parsed.data.isPublished) {
+      const permittedSources = await db.select({
+        url: catchScanSourcesTable.url,
+        permissionStatus: catchScanSourcesTable.permissionStatus,
+      }).from(catchScanSourcesTable).where(and(
+        eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID),
+        eq(catchScanSourcesTable.permissionStatus, "owner_confirmed"),
+      ));
+      if (!isCitationFromPermittedSource(parsed.data.sourceLabel ?? null, parsed.data.sourceUrl ?? null, permittedSources)) {
+        invalid(res, "Publiceren vereist een bronnaam en een door de eigenaar bevestigde bron uit het bronregister.");
+        return;
+      }
+    }
     const now = new Date();
     const [post] = await db
       .insert(newsfeedPostsTable)
@@ -551,6 +615,23 @@ router.patch("/admin/homepage/newsfeed/:id", async (req, res): Promise<void> => 
     ) {
       invalid(res, "Publiceren kan alleen met een bronnaam en HTTPS-bronlink.");
       return;
+    }
+    if (isPublished) {
+      const permittedSources = await db.select({
+        url: catchScanSourcesTable.url,
+        permissionStatus: catchScanSourcesTable.permissionStatus,
+      }).from(catchScanSourcesTable).where(and(
+        eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID),
+        eq(catchScanSourcesTable.permissionStatus, "owner_confirmed"),
+      ));
+      if (!isCitationFromPermittedSource(
+        parsed.data.sourceLabel ?? existing.sourceLabel,
+        parsed.data.sourceUrl ?? existing.sourceUrl,
+        permittedSources,
+      )) {
+        invalid(res, "Publiceren vereist een bronnaam en een door de eigenaar bevestigde bron uit het bronregister.");
+        return;
+      }
     }
     const [updated] = await db
       .update(newsfeedPostsTable)

@@ -5,6 +5,7 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { CatchFeatureEvidenceMap } from './catchFeatureEvidenceMap';
 import type { CatchScannerCandidateState } from './catchScannerCandidateState';
 import type { CatchScannerScoreCriterion } from './catchScannerScoreCriterion';
 import type { CatchScannerTargetId } from './catchScannerTargetId';
@@ -25,6 +26,7 @@ export interface CatchScannerCandidate {
   /** @nullable */
   askingPrice: number | null;
   citationExcerpt: string;
+  featureEvidence: CatchFeatureEvidenceMap;
   /**
      * @minimum 0
      * @maximum 100

@@ -145,6 +145,7 @@ export type HomepageCatchRing3Region = typeof HomepageCatchRing3Region[keyof typ
 
 export const HomepageCatchRing3Region = {
   vlaanderen: 'vlaanderen',
+  spain: 'spain',
   portugal: 'portugal',
   panama: 'panama',
 } as const;
@@ -220,6 +221,22 @@ export const HomepageCatchAvailabilityTiming = {
   flexibel: 'flexibel',
 } as const;
 
+export interface CatchFeatureEvidence {
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  value: string;
+  sourceUrl: string;
+  /**
+     * @minLength 20
+     * @maxLength 1000
+     */
+  citationExcerpt: string;
+}
+
+export interface CatchFeatureEvidenceMap {[key: string]: CatchFeatureEvidence}
+
 export interface HomepageCatch {
   id: string;
   title: string;
@@ -230,6 +247,7 @@ export interface HomepageCatch {
   searchRing: HomepageCatchSearchRing;
   /** @nullable */
   ring3Region: HomepageCatchRing3Region;
+  featureEvidence?: CatchFeatureEvidenceMap;
   ownerEntered: boolean;
   /** @nullable */
   propertyType?: string | null;
@@ -312,6 +330,7 @@ export type HomepageCatchInputRing3Region = typeof HomepageCatchInputRing3Region
 
 export const HomepageCatchInputRing3Region = {
   vlaanderen: 'vlaanderen',
+  spain: 'spain',
   portugal: 'portugal',
   panama: 'panama',
 } as const;
@@ -389,6 +408,7 @@ export interface HomepageCatchInput {
   searchRing?: HomepageCatchInputSearchRing;
   /** @nullable */
   ring3Region?: HomepageCatchInputRing3Region;
+  featureEvidence?: CatchFeatureEvidenceMap;
   /** @maxLength 100 */
   propertyType?: string;
   /** @maxLength 500 */
@@ -482,6 +502,7 @@ export type HomepageCatchUpdateRing3Region = typeof HomepageCatchUpdateRing3Regi
 
 export const HomepageCatchUpdateRing3Region = {
   vlaanderen: 'vlaanderen',
+  spain: 'spain',
   portugal: 'portugal',
   panama: 'panama',
 } as const;
@@ -574,6 +595,7 @@ export interface HomepageCatchUpdate {
   searchRing?: HomepageCatchUpdateSearchRing;
   /** @nullable */
   ring3Region?: HomepageCatchUpdateRing3Region;
+  featureEvidence?: CatchFeatureEvidenceMap;
   /**
      * @maxLength 100
      * @nullable
@@ -721,8 +743,26 @@ export const CatchScannerTargetState = {
   not_linked: 'not_linked',
   permission_needed: 'permission_needed',
   connector_unavailable: 'connector_unavailable',
+  in_development: 'in_development',
   empty: 'empty',
   failed: 'failed',
+} as const;
+
+export type CatchFeatureKey = typeof CatchFeatureKey[keyof typeof CatchFeatureKey];
+
+
+export const CatchFeatureKey = {
+  waterfront: 'waterfront',
+  historic: 'historic',
+  a1_location: 'a1_location',
+  view: 'view',
+  transformation: 'transformation',
+  asking_price: 'asking_price',
+  energy_label: 'energy_label',
+  build_year: 'build_year',
+  vacancy: 'vacancy',
+  owner_use_and_remainder: 'owner_use_and_remainder',
+  ring_region: 'ring_region',
 } as const;
 
 export type CatchScannerRunState = typeof CatchScannerRunState[keyof typeof CatchScannerRunState];
@@ -849,6 +889,7 @@ export interface CatchScannerCandidate {
   /** @nullable */
   askingPrice: number | null;
   citationExcerpt: string;
+  featureEvidence: CatchFeatureEvidenceMap;
   /**
      * @minimum 0
      * @maximum 100
@@ -891,6 +932,7 @@ export interface CatchScannerCandidateInput {
      * @nullable
      */
   askingPrice?: number | null;
+  featureEvidence?: CatchFeatureEvidenceMap;
 }
 
 export interface CatchScannerTargetStatus {

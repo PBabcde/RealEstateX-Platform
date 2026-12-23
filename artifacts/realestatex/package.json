@@ -11,6 +11,7 @@
     "test:circle-one": "node --experimental-strip-types --test ./tests/circle-one.test.mjs",
     "test:catch-golden": "node --experimental-strip-types --test ./tests/catch-golden.test.mjs",
     "test:catch-creation": "tsx --test ./tests/catch-creation.test.mjs",
+    "test:catch-carousel": "node --experimental-strip-types --test ./tests/catch-carousel.test.mjs",
     "test:catch-scan-queue": "node --experimental-strip-types --test ./tests/catch-scan-queue.test.mjs",
     "test:homepage-prominence": "node --test ./tests/homepage-prominence.test.mjs",
     "test:control-room-count": "node --experimental-strip-types --test ./tests/control-room-count.test.mjs",
