@@ -493,7 +493,7 @@ router.post("/admin/homepage/newsfeed", async (req, res): Promise<void> => {
     invalid(res, "Een bronlink moet een geldige HTTPS-link zijn.");
     return;
   }
-  if (parsed.data.isPublished && !isValidPublicNewsCitation(parsed.data.sourceLabel, parsed.data.sourceUrl)) {
+  if (parsed.data.isPublished && !isValidPublicNewsCitation(parsed.data.sourceLabel ?? null, parsed.data.sourceUrl ?? null)) {
     invalid(res, "Publiceren kan alleen met een bronnaam en HTTPS-bronlink.");
     return;
   }

@@ -4,8 +4,8 @@ export const CATCH_SCANNER_TARGETS = [
   { id: "ring2", label: "Ring 2 · Het Gooi", region: "Het Gooi" },
   { id: "ring3-vlaanderen", label: "Ring 3 · Vlaanderen", region: "Vlaanderen" },
   { id: "ring3-spain", label: "Ring 3 · Spanje", region: "Spanje" },
-  { id: "ring3-portugal", label: "Ring 3 · Portugal", region: "Portugal" },
-  { id: "ring3-panama", label: "Ring 3 · Panama", region: "Panama" },
+  { id: "ring3-portugal", label: "Ring 3 · Portugal", region: "Portugal", inDevelopment: true },
+  { id: "ring3-panama", label: "Ring 3 · Panama", region: "Panama", inDevelopment: true },
 ] as const;
 
 export type CatchScannerTargetId = (typeof CATCH_SCANNER_TARGETS)[number]["id"];
@@ -15,13 +15,48 @@ export type CatchScannerTargetState =
   | "not_linked"
   | "permission_needed"
   | "connector_unavailable"
+  | "in_development"
   | "empty"
   | "failed";
 
-export const DEFAULT_CATCH_SCANNER_TARGET_IDS = CATCH_SCANNER_TARGETS.map((target) => target.id);
+export const DEFAULT_CATCH_SCANNER_TARGET_IDS = CATCH_SCANNER_TARGETS
+  .filter((target) => !("inDevelopment" in target) || !target.inDevelopment)
+  .map((target) => target.id);
 
-const RING_TARGETS = CATCH_SCANNER_TARGETS.filter((target) => target.id !== "own");
+const RING_TARGETS = CATCH_SCANNER_TARGETS.filter(
+  (target) => target.id !== "own" && (!("inDevelopment" in target) || !target.inDevelopment),
+);
 const GOLDEN_BUDGET = 600_000;
+
+export const CATCH_FEATURES = [
+  { key: "waterfront", label: "Aan zee, water of gracht" },
+  { key: "historic", label: "Historisch of monumentaal" },
+  { key: "a1_location", label: "A1-locatie" },
+  { key: "view", label: "Uitzicht" },
+  { key: "transformation", label: "Transformatie of splitsing" },
+  { key: "energy_label", label: "Energielabel" },
+  { key: "build_year", label: "Bouwjaar" },
+  { key: "vacancy", label: "Leegstand" },
+  { key: "owner_use_and_remainder", label: "Eigen gebruik en restgebruik" },
+  { key: "ring_region", label: "Ring en regio" },
+] as const;
+
+export type CatchFeatureKey = (typeof CATCH_FEATURES)[number]["key"];
+export interface CatchFeatureEvidence {
+  value: string;
+  sourceUrl: string;
+  citationExcerpt: string;
+}
+export type CatchFeatureEvidenceMap = Partial<Record<CatchFeatureKey, CatchFeatureEvidence>>;
+
+export function isCatchFeatureKey(value: unknown): value is CatchFeatureKey {
+  return typeof value === "string" && CATCH_FEATURES.some((feature) => feature.key === value);
+}
+
+export function isCatchTargetInDevelopment(targetId: CatchScannerTargetId): boolean {
+  const target = CATCH_SCANNER_TARGETS.find((item) => item.id === targetId);
+  return Boolean(target && "inDevelopment" in target && target.inDevelopment);
+}
 
 export function isCatchScannerTargetId(value: unknown): value is CatchScannerTargetId {
   return typeof value === "string" && CATCH_SCANNER_TARGETS.some((target) => target.id === value);
@@ -62,7 +97,7 @@ export function getDailyCatchScannerTargets(
 ): CatchScannerTargetId[] {
   const enabled = new Set(
     CATCH_SCANNER_TARGETS
-      .filter((target) => enabledTargetIds.includes(target.id))
+      .filter((target) => enabledTargetIds.includes(target.id) && (!("inDevelopment" in target) || !target.inDevelopment))
       .map((target) => target.id),
   );
   const targetCount = Math.max(1, Math.min(CATCH_SCANNER_TARGETS.length, Math.trunc(dailyTargetCount) || 1));
@@ -88,6 +123,12 @@ export function getCatchScannerTargetState(
   targetId: CatchScannerTargetId,
   sources: readonly ScannerSourceStateInput[],
 ): { state: CatchScannerTargetState; explanation: string } {
+  if (isCatchTargetInDevelopment(targetId)) {
+    return {
+      state: "in_development",
+      explanation: "Deze regio is in ontwikkeling en wordt nog niet gescand; er worden geen vondsten beloofd.",
+    };
+  }
   const matching = sources.filter((source) => source.targetIds.includes(targetId));
   if (matching.length === 0) {
     return {
@@ -153,6 +194,7 @@ export interface ScannerCandidateInput {
   address?: string | null;
   location?: string | null;
   askingPrice?: number | null;
+  featureEvidence?: CatchFeatureEvidenceMap | null;
 }
 
 export interface ScannerSourceForCandidate {
@@ -173,15 +215,14 @@ export type ScannerScoreCriterion = {
 };
 
 export function scoreCatchScannerCandidate(
-  input: Pick<ScannerCandidateInput, "location" | "askingPrice" | "citationExcerpt">,
+  input: Pick<ScannerCandidateInput, "location" | "askingPrice" | "featureEvidence">,
 ): { matchScore: number | null; scoreExplanation: ScannerScoreCriterion[] } {
   const location = input.location?.trim();
-  const excerpt = input.citationExcerpt.toLocaleLowerCase("nl-NL");
   const locationMatches = location
     ? /\b(gorinchem|alphen(?: aan den rijn)?)\b/iu.test(location)
     : false;
   const budgetKnown = typeof input.askingPrice === "number" && Number.isFinite(input.askingPrice);
-  const transformationMentioned = /\b(splits|splitsen|studio|studio's|appartement|transform|verbouw)\w*/iu.test(excerpt);
+  const transformationMentioned = Boolean(input.featureEvidence?.transformation?.value.trim());
   const criteria: ScannerScoreCriterion[] = [
     {
       key: "location",
@@ -267,6 +308,22 @@ export function validateScannerCandidate(
   ) return { ok: false, error: "invalid_candidate" };
   const sourceUrlKey = canonicalScannerUrl(input.sourceUrl);
   if (!sourceUrlKey) return { ok: false, error: "invalid_source_url" };
+  for (const [key, evidence] of Object.entries(input.featureEvidence ?? {})) {
+    if (!isCatchFeatureKey(key) || !evidence || typeof evidence !== "object") {
+      return { ok: false, error: "invalid_candidate" };
+    }
+    const evidenceUrl = parseCleanHttpsUrl(evidence.sourceUrl);
+    if (
+      !evidenceUrl ||
+      evidenceUrl.hostname.toLowerCase() !== registeredUrl.hostname.toLowerCase() ||
+      typeof evidence.value !== "string" ||
+      evidence.value.trim().length < 1 ||
+      evidence.value.length > 300 ||
+      typeof evidence.citationExcerpt !== "string" ||
+      evidence.citationExcerpt.trim().length < 20 ||
+      evidence.citationExcerpt.length > 1000
+    ) return { ok: false, error: "invalid_candidate" };
+  }
   return {
     ok: true,
     sourceUrl: candidateUrl.toString(),
@@ -289,6 +346,7 @@ export function buildUnpublishedCatchDraft(input: {
     citationExcerpt: string;
     sourceName: string;
     sourceUrl: string;
+    featureEvidence?: CatchFeatureEvidenceMap | null;
   };
   actorId: string;
 }) {
@@ -314,6 +372,7 @@ export function buildUnpublishedCatchDraft(input: {
     sourceLabel: input.candidate.sourceName,
     sourceUrl: input.candidate.sourceUrl,
     detailUrl: input.candidate.sourceUrl,
+    featureEvidence: input.candidate.featureEvidence ?? {},
     isActive: false,
     publishedAt: null,
     createdBy: input.actorId,
