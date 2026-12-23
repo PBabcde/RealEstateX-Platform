@@ -36,6 +36,8 @@ tags:
     description: Tenant-scoped Dealing Room, investor, CRM and SaaS operations
   - name: property-transformations
     description: Authenticated, non-persistent AI image transformations for RealEstateX
+  - name: catch-scanner
+    description: Permission-aware Catch source registry, daily scan status, and review concepts
 paths:
   /investment/geocode:
     post:
@@ -407,6 +409,168 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /admin/catch-scanner:
+    get:
+      operationId: getAdminCatchScanner
+      tags: [catch-scanner]
+      summary: Read the daily scanner status, permitted sources, and review concepts
+      responses:
+        "200":
+          description: Scanner dashboard; source registration does not imply fetching
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchScannerDashboard"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/catch-scanner/settings:
+    put:
+      operationId: updateCatchScannerSettings
+      tags: [catch-scanner]
+      summary: Save enabled targets and the number of rotating daily targets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatchScannerSettingsInput"
+      responses:
+        "200":
+          description: Saved scanner settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchScannerSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /admin/catch-scanner/sources:
+    post:
+      operationId: createCatchScannerSource
+      tags: [catch-scanner]
+      summary: Register a source and owner-declared permission without fetching it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatchScannerSourceInput"
+      responses:
+        "201":
+          description: Source registered; its URL was not requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchScannerSource"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /admin/catch-scanner/sources/{id}:
+    patch:
+      operationId: updateCatchScannerSource
+      tags: [catch-scanner]
+      summary: Update source permission status or target assignment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatchScannerSourceUpdate"
+      responses:
+        "200":
+          description: Updated source registry entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchScannerSource"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/catch-scanner/runs:
+    post:
+      operationId: runCatchScanner
+      tags: [catch-scanner]
+      summary: Record today's target checks without fetching unsupported sources
+      responses:
+        "201":
+          description: Per-target status; missing connectors are explicitly skipped
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatchScannerTargetStatus"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/catch-scanner/candidates:
+    post:
+      operationId: createCatchScannerCandidate
+      tags: [catch-scanner]
+      summary: Save a source-cited owner-entered candidate as a private concept
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatchScannerCandidateInput"
+      responses:
+        "201":
+          description: Candidate saved as a concept for Eli's review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchScannerCandidate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /admin/catch-scanner/candidates/{id}/catch-draft:
+    post:
+      operationId: createCatchDraftFromScannerCandidate
+      tags: [catch-scanner]
+      summary: Copy a reviewed concept to the existing unpublished Catch worklist
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Catch draft created; it is not published
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchScannerCandidate"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /admin/homepage/newsfeed:
     get:
       operationId: listAdminHomepageNewsfeed
@@ -2982,6 +3146,178 @@ components:
         updatedAt:
           type: string
           format: date-time
+    CatchScannerTargetId:
+      type: string
+      enum: [own, ring1, ring2, ring3-vlaanderen, ring3-spain, ring3-portugal, ring3-panama]
+    CatchScannerSourceType:
+      type: string
+      enum: [rss, api, open_data, manual]
+    CatchScannerPermissionStatus:
+      type: string
+      enum: [needs_permission, owner_confirmed, revoked]
+    CatchScannerTargetState:
+      type: string
+      enum: [not_linked, permission_needed, connector_unavailable, empty, failed]
+    CatchScannerRunState:
+      type: string
+      enum: [empty, skipped, failed]
+    CatchScannerCandidateState:
+      type: string
+      enum: [concept, catch_draft]
+    CatchScannerSettings:
+      type: object
+      required: [enabledTargetIds, dailyTargetCount]
+      properties:
+        enabledTargetIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerTargetId"
+        dailyTargetCount:
+          type: integer
+          minimum: 1
+          maximum: 7
+    CatchScannerSettingsInput:
+      allOf:
+        - $ref: "#/components/schemas/CatchScannerSettings"
+    CatchScannerSource:
+      type: object
+      required: [id, sourceType, permissionStatus, targetIds, connectionStatus, lastRunAt, lastRunStatus, lastResultCount, lastErrorCategory, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, "null"] }
+        url: { type: [string, "null"], format: uri }
+        sourceType:
+          $ref: "#/components/schemas/CatchScannerSourceType"
+        permissionStatus:
+          $ref: "#/components/schemas/CatchScannerPermissionStatus"
+        targetIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerTargetId"
+        connectionStatus:
+          type: string
+          enum: [not_linked]
+        lastRunAt: { type: [string, "null"], format: date-time }
+        lastRunStatus: { type: [string, "null"], enum: [empty, skipped, failed, null] }
+        lastResultCount: { type: [integer, "null"] }
+        lastErrorCategory: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CatchScannerSourceInput:
+      type: object
+      required: [name, url, sourceType, permissionStatus, targetIds]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 160 }
+        url: { type: string, format: uri }
+        sourceType:
+          $ref: "#/components/schemas/CatchScannerSourceType"
+        permissionStatus:
+          $ref: "#/components/schemas/CatchScannerPermissionStatus"
+        targetIds:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CatchScannerTargetId"
+    CatchScannerSourceUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        permissionStatus:
+          $ref: "#/components/schemas/CatchScannerPermissionStatus"
+        targetIds:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CatchScannerTargetId"
+    CatchScannerScoreCriterion:
+      type: object
+      required: [key, label, status, points, weight, explanation]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        status: { type: string, enum: [match, mismatch, unknown] }
+        points: { type: integer, minimum: 0 }
+        weight: { type: integer, minimum: 0 }
+        explanation: { type: string }
+    CatchScannerCandidate:
+      type: object
+      required: [id, targetId, dayKey, sourceName, sourceUrl, title, address, location, askingPrice, citationExcerpt, matchScore, scoreExplanation, status, catchId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        targetId:
+          $ref: "#/components/schemas/CatchScannerTargetId"
+        dayKey: { type: string, format: date }
+        sourceId: { type: [string, "null"], format: uuid }
+        sourceName: { type: string }
+        sourceUrl: { type: string, format: uri }
+        title: { type: string }
+        address: { type: [string, "null"] }
+        location: { type: [string, "null"] }
+        askingPrice: { type: [number, "null"] }
+        citationExcerpt: { type: string }
+        matchScore: { type: [integer, "null"], minimum: 0, maximum: 100 }
+        scoreExplanation:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerScoreCriterion"
+        status:
+          $ref: "#/components/schemas/CatchScannerCandidateState"
+        catchId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+    CatchScannerCandidateInput:
+      type: object
+      required: [targetId, sourceId, title, sourceUrl, citationExcerpt]
+      properties:
+        targetId:
+          $ref: "#/components/schemas/CatchScannerTargetId"
+        sourceId: { type: string, format: uuid }
+        title: { type: string, minLength: 3, maxLength: 180 }
+        sourceUrl: { type: string, format: uri }
+        citationExcerpt: { type: string, minLength: 20, maxLength: 2000 }
+        address: { type: [string, "null"], maxLength: 240 }
+        location: { type: [string, "null"], maxLength: 160 }
+        askingPrice: { type: [number, "null"], minimum: 0 }
+    CatchScannerTargetStatus:
+      type: object
+      required: [id, label, state, sourceCount, resultCount, explanation, lastRunAt, lastErrorCategory]
+      properties:
+        id:
+          $ref: "#/components/schemas/CatchScannerTargetId"
+        label: { type: string }
+        state:
+          $ref: "#/components/schemas/CatchScannerTargetState"
+        sourceCount: { type: integer, minimum: 0 }
+        resultCount: { type: integer, minimum: 0 }
+        explanation: { type: string }
+        lastRunAt: { type: [string, "null"], format: date-time }
+        lastErrorCategory: { type: [string, "null"] }
+    CatchScannerDashboard:
+      type: object
+      required: [dayKey, dailyTargetIds, settings, targets, sources, dailyCandidates, archiveCandidates]
+      properties:
+        dayKey: { type: string, format: date }
+        dailyTargetIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerTargetId"
+        settings:
+          $ref: "#/components/schemas/CatchScannerSettings"
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerTargetStatus"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerSource"
+        dailyCandidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerCandidate"
+        archiveCandidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchScannerCandidate"
     NewsfeedPostInput:
       type: object
       required: [title, summary, content]

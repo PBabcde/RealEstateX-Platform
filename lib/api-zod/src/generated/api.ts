@@ -645,6 +645,333 @@ export const DeleteHomepageCatchOfTheDayResponse = zod.void()
 
 
 /**
+ * @summary Read the daily scanner status, permitted sources, and review concepts
+ */
+export const getAdminCatchScannerResponseSettingsDailyTargetCountMax = 7;
+
+export const getAdminCatchScannerResponseTargetsItemSourceCountMin = 0;
+
+export const getAdminCatchScannerResponseTargetsItemResultCountMin = 0;
+
+export const getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMin = 0;
+export const getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMax = 100;
+
+export const getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemPointsMin = 0;
+
+export const getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemWeightMin = 0;
+
+export const getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMin = 0;
+export const getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMax = 100;
+
+export const getAdminCatchScannerResponseArchiveCandidatesItemScoreExplanationItemPointsMin = 0;
+
+export const getAdminCatchScannerResponseArchiveCandidatesItemScoreExplanationItemWeightMin = 0;
+
+
+
+export const GetAdminCatchScannerResponse = zod.object({
+  "dayKey": zod.coerce.date(),
+  "dailyTargetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
+  "settings": zod.object({
+  "enabledTargetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
+  "dailyTargetCount": zod.number().int().min(1).max(getAdminCatchScannerResponseSettingsDailyTargetCountMax)
+}),
+  "targets": zod.array(zod.object({
+  "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "label": zod.string(),
+  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'empty', 'failed']),
+  "sourceCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemSourceCountMin),
+  "resultCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemResultCountMin),
+  "explanation": zod.string(),
+  "lastRunAt": zod.coerce.date().nullable(),
+  "lastErrorCategory": zod.string().nullable()
+})),
+  "sources": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string().nullish(),
+  "url": zod.string().url().nullish(),
+  "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
+  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
+  "connectionStatus": zod.enum(['not_linked']),
+  "lastRunAt": zod.coerce.date().nullable(),
+  "lastRunStatus": zod.union([zod.literal('empty'),zod.literal('skipped'),zod.literal('failed'),zod.literal(null)]).nullable(),
+  "lastResultCount": zod.number().int().nullable(),
+  "lastErrorCategory": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "dailyCandidates": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "targetId": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "dayKey": zod.coerce.date(),
+  "sourceId": zod.string().uuid().nullish(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "title": zod.string(),
+  "address": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "askingPrice": zod.number().nullable(),
+  "citationExcerpt": zod.string(),
+  "matchScore": zod.number().int().min(getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMin).max(getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMax).nullable(),
+  "scoreExplanation": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "status": zod.enum(['match', 'mismatch', 'unknown']),
+  "points": zod.number().int().min(getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemPointsMin),
+  "weight": zod.number().int().min(getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemWeightMin),
+  "explanation": zod.string()
+})),
+  "status": zod.enum(['concept', 'catch_draft']),
+  "catchId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "archiveCandidates": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "targetId": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "dayKey": zod.coerce.date(),
+  "sourceId": zod.string().uuid().nullish(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "title": zod.string(),
+  "address": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "askingPrice": zod.number().nullable(),
+  "citationExcerpt": zod.string(),
+  "matchScore": zod.number().int().min(getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMin).max(getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMax).nullable(),
+  "scoreExplanation": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "status": zod.enum(['match', 'mismatch', 'unknown']),
+  "points": zod.number().int().min(getAdminCatchScannerResponseArchiveCandidatesItemScoreExplanationItemPointsMin),
+  "weight": zod.number().int().min(getAdminCatchScannerResponseArchiveCandidatesItemScoreExplanationItemWeightMin),
+  "explanation": zod.string()
+})),
+  "status": zod.enum(['concept', 'catch_draft']),
+  "catchId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Save enabled targets and the number of rotating daily targets
+ */
+export const updateCatchScannerSettingsBodyOneDailyTargetCountMax = 7;
+
+
+
+export const UpdateCatchScannerSettingsBody = zod.object({
+  "enabledTargetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
+  "dailyTargetCount": zod.number().int().min(1).max(updateCatchScannerSettingsBodyOneDailyTargetCountMax)
+})
+
+export const updateCatchScannerSettingsResponseDailyTargetCountMax = 7;
+
+
+
+export const UpdateCatchScannerSettingsResponse = zod.object({
+  "enabledTargetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
+  "dailyTargetCount": zod.number().int().min(1).max(updateCatchScannerSettingsResponseDailyTargetCountMax)
+})
+
+
+/**
+ * @summary Register a source and owner-declared permission without fetching it
+ */
+export const createCatchScannerSourceBodyNameMin = 2;
+export const createCatchScannerSourceBodyNameMax = 160;
+
+
+
+
+export const CreateCatchScannerSourceBody = zod.object({
+  "name": zod.string().min(createCatchScannerSourceBodyNameMin).max(createCatchScannerSourceBodyNameMax),
+  "url": zod.string().url(),
+  "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
+  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])).min(1)
+})
+
+export const CreateCatchScannerSourceResponse = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string().nullish(),
+  "url": zod.string().url().nullish(),
+  "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
+  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
+  "connectionStatus": zod.enum(['not_linked']),
+  "lastRunAt": zod.coerce.date().nullable(),
+  "lastRunStatus": zod.union([zod.literal('empty'),zod.literal('skipped'),zod.literal('failed'),zod.literal(null)]).nullable(),
+  "lastResultCount": zod.number().int().nullable(),
+  "lastErrorCategory": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update source permission status or target assignment
+ */
+export const UpdateCatchScannerSourceParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+
+
+
+export const UpdateCatchScannerSourceBody = zod.object({
+  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']).optional(),
+  "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])).min(1).optional()
+})
+
+export const UpdateCatchScannerSourceResponse = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string().nullish(),
+  "url": zod.string().url().nullish(),
+  "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
+  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
+  "connectionStatus": zod.enum(['not_linked']),
+  "lastRunAt": zod.coerce.date().nullable(),
+  "lastRunStatus": zod.union([zod.literal('empty'),zod.literal('skipped'),zod.literal('failed'),zod.literal(null)]).nullable(),
+  "lastResultCount": zod.number().int().nullable(),
+  "lastErrorCategory": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Record today's target checks without fetching unsupported sources
+ */
+export const runCatchScannerResponseSourceCountMin = 0;
+
+export const runCatchScannerResponseResultCountMin = 0;
+
+
+
+export const RunCatchScannerResponseItem = zod.object({
+  "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "label": zod.string(),
+  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'empty', 'failed']),
+  "sourceCount": zod.number().int().min(runCatchScannerResponseSourceCountMin),
+  "resultCount": zod.number().int().min(runCatchScannerResponseResultCountMin),
+  "explanation": zod.string(),
+  "lastRunAt": zod.coerce.date().nullable(),
+  "lastErrorCategory": zod.string().nullable()
+})
+export const RunCatchScannerResponse = zod.array(RunCatchScannerResponseItem)
+
+
+/**
+ * @summary Save a source-cited owner-entered candidate as a private concept
+ */
+export const createCatchScannerCandidateBodyTitleMin = 3;
+export const createCatchScannerCandidateBodyTitleMax = 180;
+
+export const createCatchScannerCandidateBodyCitationExcerptMin = 20;
+export const createCatchScannerCandidateBodyCitationExcerptMax = 2000;
+
+export const createCatchScannerCandidateBodyAddressMax = 240;
+
+export const createCatchScannerCandidateBodyLocationMax = 160;
+
+export const createCatchScannerCandidateBodyAskingPriceMin = 0;
+
+
+
+export const CreateCatchScannerCandidateBody = zod.object({
+  "targetId": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "sourceId": zod.string().uuid(),
+  "title": zod.string().min(createCatchScannerCandidateBodyTitleMin).max(createCatchScannerCandidateBodyTitleMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(createCatchScannerCandidateBodyCitationExcerptMin).max(createCatchScannerCandidateBodyCitationExcerptMax),
+  "address": zod.string().max(createCatchScannerCandidateBodyAddressMax).nullish(),
+  "location": zod.string().max(createCatchScannerCandidateBodyLocationMax).nullish(),
+  "askingPrice": zod.number().min(createCatchScannerCandidateBodyAskingPriceMin).nullish()
+})
+
+export const createCatchScannerCandidateResponseMatchScoreMin = 0;
+export const createCatchScannerCandidateResponseMatchScoreMax = 100;
+
+export const createCatchScannerCandidateResponseScoreExplanationItemPointsMin = 0;
+
+export const createCatchScannerCandidateResponseScoreExplanationItemWeightMin = 0;
+
+
+
+export const CreateCatchScannerCandidateResponse = zod.object({
+  "id": zod.string().uuid(),
+  "targetId": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "dayKey": zod.coerce.date(),
+  "sourceId": zod.string().uuid().nullish(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "title": zod.string(),
+  "address": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "askingPrice": zod.number().nullable(),
+  "citationExcerpt": zod.string(),
+  "matchScore": zod.number().int().min(createCatchScannerCandidateResponseMatchScoreMin).max(createCatchScannerCandidateResponseMatchScoreMax).nullable(),
+  "scoreExplanation": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "status": zod.enum(['match', 'mismatch', 'unknown']),
+  "points": zod.number().int().min(createCatchScannerCandidateResponseScoreExplanationItemPointsMin),
+  "weight": zod.number().int().min(createCatchScannerCandidateResponseScoreExplanationItemWeightMin),
+  "explanation": zod.string()
+})),
+  "status": zod.enum(['concept', 'catch_draft']),
+  "catchId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Copy a reviewed concept to the existing unpublished Catch worklist
+ */
+export const CreateCatchDraftFromScannerCandidateParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const createCatchDraftFromScannerCandidateResponseMatchScoreMin = 0;
+export const createCatchDraftFromScannerCandidateResponseMatchScoreMax = 100;
+
+export const createCatchDraftFromScannerCandidateResponseScoreExplanationItemPointsMin = 0;
+
+export const createCatchDraftFromScannerCandidateResponseScoreExplanationItemWeightMin = 0;
+
+
+
+export const CreateCatchDraftFromScannerCandidateResponse = zod.object({
+  "id": zod.string().uuid(),
+  "targetId": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "dayKey": zod.coerce.date(),
+  "sourceId": zod.string().uuid().nullish(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "title": zod.string(),
+  "address": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "askingPrice": zod.number().nullable(),
+  "citationExcerpt": zod.string(),
+  "matchScore": zod.number().int().min(createCatchDraftFromScannerCandidateResponseMatchScoreMin).max(createCatchDraftFromScannerCandidateResponseMatchScoreMax).nullable(),
+  "scoreExplanation": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "status": zod.enum(['match', 'mismatch', 'unknown']),
+  "points": zod.number().int().min(createCatchDraftFromScannerCandidateResponseScoreExplanationItemPointsMin),
+  "weight": zod.number().int().min(createCatchDraftFromScannerCandidateResponseScoreExplanationItemWeightMin),
+  "explanation": zod.string()
+})),
+  "status": zod.enum(['concept', 'catch_draft']),
+  "catchId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary List draft and published homepage posts
  */
 export const ListAdminHomepageNewsfeedResponseItem = zod.object({

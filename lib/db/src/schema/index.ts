@@ -21,6 +21,7 @@ export * from "./sales";
 export * from "./campaign-drafts";
 export * from "./energyx";
 export * from "./homepage";
+export * from "./catch-scanner";
 
 export type PropertyFeatures = Record<string, string>;
 

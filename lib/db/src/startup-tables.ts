@@ -480,6 +480,7 @@ const STARTUP_TABLE_STATEMENTS = [
     "created_at" timestamptz NOT NULL DEFAULT now(),
     "updated_at" timestamptz NOT NULL DEFAULT now(),
     "created_by" text,
+    "updated_by" text,
     CONSTRAINT "homepage_catch_price_check" CHECK ("asking_price" IS NULL OR "asking_price" >= 0),
     CONSTRAINT "homepage_catch_yield_check" CHECK ("gross_yield_percent" IS NULL OR "gross_yield_percent" BETWEEN 0 AND 100)
   )`,
@@ -713,6 +714,241 @@ const STARTUP_TABLE_STATEMENTS = [
    ON "traffic_events" ("tenant_id", "session_id", "timestamp")`,
   `ALTER TABLE IF EXISTS "traffic_events"
    ADD COLUMN IF NOT EXISTS "platform" varchar(32)`,
+  // Scanner tables intentionally start empty. Registering a source never
+  // causes network access; each run records an honest skipped/empty status
+  // until an explicitly permitted connector is implemented.
+  `CREATE TABLE IF NOT EXISTS "catch_scan_settings" (
+    "id" varchar(40) PRIMARY KEY DEFAULT 'default',
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "enabled_target_ids" text[] NOT NULL DEFAULT ARRAY[]::text[],
+    "daily_target_count" integer NOT NULL DEFAULT 2,
+    "updated_at" timestamptz NOT NULL DEFAULT now(),
+    "updated_by" text,
+    CONSTRAINT "catch_scan_settings_count_check" CHECK ("daily_target_count" BETWEEN 1 AND 7)
+  )`,
+  `ALTER TABLE "catch_scan_settings"
+    ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
+    ADD COLUMN IF NOT EXISTS "enabled_target_ids" text[] DEFAULT ARRAY[]::text[],
+    ADD COLUMN IF NOT EXISTS "daily_target_count" integer DEFAULT 2,
+    ADD COLUMN IF NOT EXISTS "updated_at" timestamptz DEFAULT now(),
+    ADD COLUMN IF NOT EXISTS "updated_by" text`,
+  `CREATE TABLE IF NOT EXISTS "catch_scan_sources" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "name" varchar(160) NOT NULL,
+    "url" text NOT NULL,
+    "source_type" varchar(24) NOT NULL,
+    "permission_status" varchar(24) NOT NULL DEFAULT 'needs_permission',
+    "target_ids" text[] NOT NULL DEFAULT ARRAY[]::text[],
+    "last_run_at" timestamptz,
+    "last_run_status" varchar(32),
+    "last_result_count" integer,
+    "last_error_category" varchar(64),
+    "created_at" timestamptz NOT NULL DEFAULT now(),
+    "updated_at" timestamptz NOT NULL DEFAULT now(),
+    "created_by" text,
+    CONSTRAINT "catch_scan_sources_type_check"
+      CHECK ("source_type" IN ('rss', 'api', 'open_data', 'manual')),
+    CONSTRAINT "catch_scan_sources_permission_check"
+      CHECK ("permission_status" IN ('needs_permission', 'owner_confirmed', 'revoked'))
+  )`,
+  `ALTER TABLE "catch_scan_sources"
+    ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
+    ADD COLUMN IF NOT EXISTS "name" varchar(160),
+    ADD COLUMN IF NOT EXISTS "url" text,
+    ADD COLUMN IF NOT EXISTS "source_type" varchar(24) DEFAULT 'manual',
+    ADD COLUMN IF NOT EXISTS "permission_status" varchar(24) DEFAULT 'needs_permission',
+    ADD COLUMN IF NOT EXISTS "target_ids" text[] DEFAULT ARRAY[]::text[],
+    ADD COLUMN IF NOT EXISTS "last_run_at" timestamptz,
+    ADD COLUMN IF NOT EXISTS "last_run_status" varchar(32),
+    ADD COLUMN IF NOT EXISTS "last_result_count" integer,
+    ADD COLUMN IF NOT EXISTS "last_error_category" varchar(64),
+    ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
+    ADD COLUMN IF NOT EXISTS "updated_at" timestamptz DEFAULT now(),
+    ADD COLUMN IF NOT EXISTS "created_by" text,
+    ADD COLUMN IF NOT EXISTS "updated_by" text`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_type_check') THEN
+       ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_type_check"
+         CHECK ("source_type" IN ('rss', 'api', 'open_data', 'manual')) NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_permission_check') THEN
+       ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_permission_check"
+         CHECK ("permission_status" IN ('needs_permission', 'owner_confirmed', 'revoked')) NOT VALID;
+     END IF;
+   END
+   $$`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_sources_tenant_url_key"
+    ON "catch_scan_sources" ("tenant_id", lower(btrim("url")))`,
+  `CREATE INDEX IF NOT EXISTS "catch_scan_sources_tenant_permission_idx"
+    ON "catch_scan_sources" ("tenant_id", "permission_status")`,
+  `CREATE TABLE IF NOT EXISTS "catch_scan_runs" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "target_id" varchar(48) NOT NULL,
+    "day_key" date NOT NULL,
+    "status" varchar(24) NOT NULL,
+    "source_count" integer NOT NULL DEFAULT 0,
+    "result_count" integer NOT NULL DEFAULT 0,
+    "explanation" varchar(500) NOT NULL,
+    "started_at" timestamptz NOT NULL DEFAULT now(),
+    "completed_at" timestamptz,
+    "created_by" text,
+    CONSTRAINT "catch_scan_runs_status_check" CHECK ("status" IN ('empty', 'skipped', 'failed'))
+  )`,
+  `ALTER TABLE "catch_scan_runs"
+    ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
+    ADD COLUMN IF NOT EXISTS "target_id" varchar(48),
+    ADD COLUMN IF NOT EXISTS "day_key" date,
+    ADD COLUMN IF NOT EXISTS "status" varchar(24) DEFAULT 'skipped',
+    ADD COLUMN IF NOT EXISTS "source_count" integer DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "result_count" integer DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "explanation" varchar(500) DEFAULT 'Onvolledige legacy-run; er is geen bron opgehaald.',
+    ADD COLUMN IF NOT EXISTS "started_at" timestamptz DEFAULT now(),
+    ADD COLUMN IF NOT EXISTS "completed_at" timestamptz,
+    ADD COLUMN IF NOT EXISTS "created_by" text`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_runs_status_check') THEN
+       ALTER TABLE "catch_scan_runs" ADD CONSTRAINT "catch_scan_runs_status_check"
+         CHECK ("status" IN ('empty', 'skipped', 'failed')) NOT VALID;
+     END IF;
+   END
+   $$`,
+  `CREATE INDEX IF NOT EXISTS "catch_scan_runs_tenant_target_day_idx"
+    ON "catch_scan_runs" ("tenant_id", "target_id", "day_key")`,
+  `CREATE INDEX IF NOT EXISTS "catch_scan_runs_tenant_started_idx"
+    ON "catch_scan_runs" ("tenant_id", "started_at")`,
+  `CREATE TABLE IF NOT EXISTS "catch_scan_source_runs" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "run_id" uuid NOT NULL REFERENCES "catch_scan_runs" ("id") ON DELETE CASCADE,
+    "source_id" uuid REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL,
+    "source_name" varchar(160) NOT NULL,
+    "source_url" text NOT NULL,
+    "target_id" varchar(48) NOT NULL,
+    "status" varchar(32) NOT NULL,
+    "result_count" integer NOT NULL DEFAULT 0,
+    "error_category" varchar(64),
+    "duration_ms" integer NOT NULL DEFAULT 0,
+    "created_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "catch_scan_source_runs_status_check"
+      CHECK ("status" IN ('permission_needed', 'connector_unavailable', 'failed', 'empty'))
+  )`,
+  `ALTER TABLE "catch_scan_source_runs"
+    ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
+    ADD COLUMN IF NOT EXISTS "run_id" uuid,
+    ADD COLUMN IF NOT EXISTS "source_id" uuid,
+    ADD COLUMN IF NOT EXISTS "source_name" varchar(160),
+    ADD COLUMN IF NOT EXISTS "source_url" text,
+    ADD COLUMN IF NOT EXISTS "target_id" varchar(48),
+    ADD COLUMN IF NOT EXISTS "status" varchar(32) DEFAULT 'failed',
+    ADD COLUMN IF NOT EXISTS "result_count" integer DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "error_category" varchar(64),
+    ADD COLUMN IF NOT EXISTS "duration_ms" integer DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now()`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_status_check') THEN
+       ALTER TABLE "catch_scan_source_runs" ADD CONSTRAINT "catch_scan_source_runs_status_check"
+         CHECK ("status" IN ('permission_needed', 'connector_unavailable', 'failed', 'empty')) NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_run_id_catch_scan_runs_id_fk') THEN
+       ALTER TABLE "catch_scan_source_runs" ADD CONSTRAINT "catch_scan_source_runs_run_id_catch_scan_runs_id_fk"
+         FOREIGN KEY ("run_id") REFERENCES "catch_scan_runs" ("id") ON DELETE CASCADE NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_source_runs_source_id_catch_scan_sources_id_fk') THEN
+       ALTER TABLE "catch_scan_source_runs" ADD CONSTRAINT "catch_scan_source_runs_source_id_catch_scan_sources_id_fk"
+         FOREIGN KEY ("source_id") REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL NOT VALID;
+     END IF;
+   END
+   $$`,
+  `CREATE INDEX IF NOT EXISTS "catch_scan_source_runs_tenant_run_idx"
+    ON "catch_scan_source_runs" ("tenant_id", "run_id")`,
+  `CREATE INDEX IF NOT EXISTS "catch_scan_source_runs_tenant_source_idx"
+    ON "catch_scan_source_runs" ("tenant_id", "source_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "catch_scan_candidates" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "source_id" uuid REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL,
+    "run_id" uuid REFERENCES "catch_scan_runs" ("id") ON DELETE SET NULL,
+    "catch_id" uuid REFERENCES "homepage_catch_of_the_day" ("id") ON DELETE SET NULL,
+    "target_id" varchar(48) NOT NULL,
+    "day_key" date NOT NULL,
+    "source_name" varchar(160) NOT NULL,
+    "source_url" text NOT NULL,
+    "source_url_key" text NOT NULL,
+    "title" varchar(180) NOT NULL,
+    "address" varchar(240),
+    "normalized_address" text,
+    "location" varchar(160),
+    "asking_price" numeric(15, 2),
+    "citation_excerpt" text NOT NULL,
+    "match_score" integer,
+    "score_explanation" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "status" varchar(24) NOT NULL DEFAULT 'concept',
+    "created_at" timestamptz NOT NULL DEFAULT now(),
+    "created_by" text,
+    CONSTRAINT "catch_scan_candidates_status_check" CHECK ("status" IN ('concept', 'catch_draft')),
+    CONSTRAINT "catch_scan_candidates_score_check" CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100)
+  )`,
+  `ALTER TABLE "catch_scan_candidates"
+    ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
+    ADD COLUMN IF NOT EXISTS "source_id" uuid,
+    ADD COLUMN IF NOT EXISTS "run_id" uuid,
+    ADD COLUMN IF NOT EXISTS "catch_id" uuid,
+    ADD COLUMN IF NOT EXISTS "target_id" varchar(48),
+    ADD COLUMN IF NOT EXISTS "day_key" date,
+    ADD COLUMN IF NOT EXISTS "source_name" varchar(160),
+    ADD COLUMN IF NOT EXISTS "source_url" text,
+    ADD COLUMN IF NOT EXISTS "source_url_key" text,
+    ADD COLUMN IF NOT EXISTS "title" varchar(180),
+    ADD COLUMN IF NOT EXISTS "address" varchar(240),
+    ADD COLUMN IF NOT EXISTS "normalized_address" text,
+    ADD COLUMN IF NOT EXISTS "location" varchar(160),
+    ADD COLUMN IF NOT EXISTS "asking_price" numeric(15, 2),
+    ADD COLUMN IF NOT EXISTS "citation_excerpt" text,
+    ADD COLUMN IF NOT EXISTS "match_score" integer,
+    ADD COLUMN IF NOT EXISTS "score_explanation" jsonb DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS "status" varchar(24) DEFAULT 'concept',
+    ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
+    ADD COLUMN IF NOT EXISTS "created_by" text`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_status_check') THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_status_check"
+         CHECK ("status" IN ('concept', 'catch_draft')) NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_score_check') THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_score_check"
+         CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100) NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_source_id_catch_scan_sources_id_fk') THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_source_id_catch_scan_sources_id_fk"
+         FOREIGN KEY ("source_id") REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_run_id_catch_scan_runs_id_fk') THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_run_id_catch_scan_runs_id_fk"
+         FOREIGN KEY ("run_id") REFERENCES "catch_scan_runs" ("id") ON DELETE SET NULL NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_catch_id_homepage_catch_of_the_day_id_fk') THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_catch_id_homepage_catch_of_the_day_id_fk"
+         FOREIGN KEY ("catch_id") REFERENCES "homepage_catch_of_the_day" ("id") ON DELETE SET NULL NOT VALID;
+     END IF;
+   END
+   $$`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_source_url_key"
+    ON "catch_scan_candidates" ("tenant_id", "source_url_key")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_address_key"
+    ON "catch_scan_candidates" ("tenant_id", "normalized_address")`,
+  `CREATE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_day_status_score_idx"
+    ON "catch_scan_candidates" ("tenant_id", "day_key", "status", "match_score")`,
 ] as const;
 
 export async function initializeStartupTables(

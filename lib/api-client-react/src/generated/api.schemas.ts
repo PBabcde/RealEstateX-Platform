@@ -682,6 +682,242 @@ export interface NewsfeedPost {
   updatedAt: string;
 }
 
+export type CatchScannerTargetId = typeof CatchScannerTargetId[keyof typeof CatchScannerTargetId];
+
+
+export const CatchScannerTargetId = {
+  own: 'own',
+  ring1: 'ring1',
+  ring2: 'ring2',
+  'ring3-vlaanderen': 'ring3-vlaanderen',
+  'ring3-spain': 'ring3-spain',
+  'ring3-portugal': 'ring3-portugal',
+  'ring3-panama': 'ring3-panama',
+} as const;
+
+export type CatchScannerSourceType = typeof CatchScannerSourceType[keyof typeof CatchScannerSourceType];
+
+
+export const CatchScannerSourceType = {
+  rss: 'rss',
+  api: 'api',
+  open_data: 'open_data',
+  manual: 'manual',
+} as const;
+
+export type CatchScannerPermissionStatus = typeof CatchScannerPermissionStatus[keyof typeof CatchScannerPermissionStatus];
+
+
+export const CatchScannerPermissionStatus = {
+  needs_permission: 'needs_permission',
+  owner_confirmed: 'owner_confirmed',
+  revoked: 'revoked',
+} as const;
+
+export type CatchScannerTargetState = typeof CatchScannerTargetState[keyof typeof CatchScannerTargetState];
+
+
+export const CatchScannerTargetState = {
+  not_linked: 'not_linked',
+  permission_needed: 'permission_needed',
+  connector_unavailable: 'connector_unavailable',
+  empty: 'empty',
+  failed: 'failed',
+} as const;
+
+export type CatchScannerRunState = typeof CatchScannerRunState[keyof typeof CatchScannerRunState];
+
+
+export const CatchScannerRunState = {
+  empty: 'empty',
+  skipped: 'skipped',
+  failed: 'failed',
+} as const;
+
+export type CatchScannerCandidateState = typeof CatchScannerCandidateState[keyof typeof CatchScannerCandidateState];
+
+
+export const CatchScannerCandidateState = {
+  concept: 'concept',
+  catch_draft: 'catch_draft',
+} as const;
+
+export interface CatchScannerSettings {
+  enabledTargetIds: CatchScannerTargetId[];
+  /**
+     * @minimum 1
+     * @maximum 7
+     */
+  dailyTargetCount: number;
+}
+
+export type CatchScannerSettingsInput = CatchScannerSettings;
+
+export type CatchScannerSourceConnectionStatus = typeof CatchScannerSourceConnectionStatus[keyof typeof CatchScannerSourceConnectionStatus];
+
+
+export const CatchScannerSourceConnectionStatus = {
+  not_linked: 'not_linked',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CatchScannerSourceLastRunStatus = typeof CatchScannerSourceLastRunStatus[keyof typeof CatchScannerSourceLastRunStatus] | null;
+
+
+export const CatchScannerSourceLastRunStatus = {
+  empty: 'empty',
+  skipped: 'skipped',
+  failed: 'failed',
+} as const;
+
+export interface CatchScannerSource {
+  id: string;
+  /** @nullable */
+  name?: string | null;
+  /** @nullable */
+  url?: string | null;
+  sourceType: CatchScannerSourceType;
+  permissionStatus: CatchScannerPermissionStatus;
+  targetIds: CatchScannerTargetId[];
+  connectionStatus: CatchScannerSourceConnectionStatus;
+  /** @nullable */
+  lastRunAt: string | null;
+  /** @nullable */
+  lastRunStatus: CatchScannerSourceLastRunStatus;
+  /** @nullable */
+  lastResultCount: number | null;
+  /** @nullable */
+  lastErrorCategory: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CatchScannerSourceInput {
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  name: string;
+  url: string;
+  sourceType: CatchScannerSourceType;
+  permissionStatus: CatchScannerPermissionStatus;
+  /** @minItems 1 */
+  targetIds: CatchScannerTargetId[];
+}
+
+export interface CatchScannerSourceUpdate {
+  permissionStatus?: CatchScannerPermissionStatus;
+  /** @minItems 1 */
+  targetIds?: CatchScannerTargetId[];
+}
+
+export type CatchScannerScoreCriterionStatus = typeof CatchScannerScoreCriterionStatus[keyof typeof CatchScannerScoreCriterionStatus];
+
+
+export const CatchScannerScoreCriterionStatus = {
+  match: 'match',
+  mismatch: 'mismatch',
+  unknown: 'unknown',
+} as const;
+
+export interface CatchScannerScoreCriterion {
+  key: string;
+  label: string;
+  status: CatchScannerScoreCriterionStatus;
+  /** @minimum 0 */
+  points: number;
+  /** @minimum 0 */
+  weight: number;
+  explanation: string;
+}
+
+export interface CatchScannerCandidate {
+  id: string;
+  targetId: CatchScannerTargetId;
+  dayKey: string;
+  /** @nullable */
+  sourceId?: string | null;
+  sourceName: string;
+  sourceUrl: string;
+  title: string;
+  /** @nullable */
+  address: string | null;
+  /** @nullable */
+  location: string | null;
+  /** @nullable */
+  askingPrice: number | null;
+  citationExcerpt: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  matchScore: number | null;
+  scoreExplanation: CatchScannerScoreCriterion[];
+  status: CatchScannerCandidateState;
+  /** @nullable */
+  catchId: string | null;
+  createdAt: string;
+}
+
+export interface CatchScannerCandidateInput {
+  targetId: CatchScannerTargetId;
+  sourceId: string;
+  /**
+     * @minLength 3
+     * @maxLength 180
+     */
+  title: string;
+  sourceUrl: string;
+  /**
+     * @minLength 20
+     * @maxLength 2000
+     */
+  citationExcerpt: string;
+  /**
+     * @maxLength 240
+     * @nullable
+     */
+  address?: string | null;
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  location?: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  askingPrice?: number | null;
+}
+
+export interface CatchScannerTargetStatus {
+  id: CatchScannerTargetId;
+  label: string;
+  state: CatchScannerTargetState;
+  /** @minimum 0 */
+  sourceCount: number;
+  /** @minimum 0 */
+  resultCount: number;
+  explanation: string;
+  /** @nullable */
+  lastRunAt: string | null;
+  /** @nullable */
+  lastErrorCategory: string | null;
+}
+
+export interface CatchScannerDashboard {
+  dayKey: string;
+  dailyTargetIds: CatchScannerTargetId[];
+  settings: CatchScannerSettings;
+  targets: CatchScannerTargetStatus[];
+  sources: CatchScannerSource[];
+  dailyCandidates: CatchScannerCandidate[];
+  archiveCandidates: CatchScannerCandidate[];
+}
+
 export interface NewsfeedPostInput {
   /**
      * @minLength 3

@@ -27,6 +27,7 @@ import {
   isValidHomepageCatchSource,
   MAX_PUBLISHED_HOMEPAGE_CATCHES,
 } from "../lib/homepage-catch";
+import { isValidPublicNewsCitation } from "../lib/catch-scanner";
 
 const router: IRouter = Router();
 const SETTINGS_ID = "manual-invoice";
@@ -233,7 +234,9 @@ router.get("/homepage/newsfeed", async (req, res): Promise<void> => {
       .orderBy(desc(newsfeedPostsTable.publishedAt), desc(newsfeedPostsTable.createdAt))
       .limit(8);
     res.setHeader("Cache-Control", "no-store");
-    res.json(posts.map(formatNewsPost));
+    res.json(posts
+      .filter((post) => isValidPublicNewsCitation(post.sourceLabel, post.sourceUrl))
+      .map(formatNewsPost));
   } catch (error) {
     unavailable(req, res, error);
   }
@@ -490,6 +493,10 @@ router.post("/admin/homepage/newsfeed", async (req, res): Promise<void> => {
     invalid(res, "Een bronlink moet een geldige HTTPS-link zijn.");
     return;
   }
+  if (parsed.data.isPublished && !isValidPublicNewsCitation(parsed.data.sourceLabel, parsed.data.sourceUrl)) {
+    invalid(res, "Publiceren kan alleen met een bronnaam en HTTPS-bronlink.");
+    return;
+  }
   try {
     const { db } = requireDb();
     const now = new Date();
@@ -535,6 +542,16 @@ router.patch("/admin/homepage/newsfeed/:id", async (req, res): Promise<void> => 
     }
     const now = new Date();
     const isPublished = existing.archivedAt ? false : (parsed.data.isPublished ?? existing.isPublished);
+    if (
+      isPublished &&
+      !isValidPublicNewsCitation(
+        parsed.data.sourceLabel ?? existing.sourceLabel,
+        parsed.data.sourceUrl ?? existing.sourceUrl,
+      )
+    ) {
+      invalid(res, "Publiceren kan alleen met een bronnaam en HTTPS-bronlink.");
+      return;
+    }
     const [updated] = await db
       .update(newsfeedPostsTable)
       .set({

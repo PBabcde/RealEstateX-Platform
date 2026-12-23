@@ -33,6 +33,15 @@ import type {
   BillingReadiness,
   BusinessSettings,
   BusinessSettingsInput,
+  CatchScannerCandidate,
+  CatchScannerCandidateInput,
+  CatchScannerDashboard,
+  CatchScannerSettings,
+  CatchScannerSettingsInput,
+  CatchScannerSource,
+  CatchScannerSourceInput,
+  CatchScannerSourceUpdate,
+  CatchScannerTargetStatus,
   ChatHistoryResponse,
   ChatMessageInput,
   ChatReplyResponse,
@@ -1705,6 +1714,584 @@ export const useDeleteHomepageCatchOfTheDay = <TError = ErrorType<ForbiddenRespo
         TContext
       > => {
       return useMutation(getDeleteHomepageCatchOfTheDayMutationOptions(options));
+    }
+
+export const getGetAdminCatchScannerUrl = () => {
+
+
+
+
+  return `/api/admin/catch-scanner`
+}
+
+/**
+ * @summary Read the daily scanner status, permitted sources, and review concepts
+ */
+export const getAdminCatchScanner = async ( options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerDashboard> => {
+
+  return customFetch<CatchScannerDashboard>(getGetAdminCatchScannerUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCatchScannerQueryKey = () => {
+    return [
+    `/api/admin/catch-scanner`
+    ] as const;
+    }
+
+
+export const getGetAdminCatchScannerQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCatchScanner>>, TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminCatchScanner>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCatchScannerQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCatchScanner>>> = ({ signal }) => getAdminCatchScanner({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCatchScanner>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminCatchScannerQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCatchScanner>>>
+export type GetAdminCatchScannerQueryError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>
+
+
+/**
+ * @summary Read the daily scanner status, permitted sources, and review concepts
+ */
+
+export function useGetAdminCatchScanner<TData = Awaited<ReturnType<typeof getAdminCatchScanner>>, TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminCatchScanner>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminCatchScannerQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateCatchScannerSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/catch-scanner/settings`
+}
+
+/**
+ * @summary Save enabled targets and the number of rotating daily targets
+ */
+export const updateCatchScannerSettings = async (catchScannerSettingsInput: CatchScannerSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CatchScannerSettings>(getUpdateCatchScannerSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catchScannerSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateCatchScannerSettingsMutationKey = () => ['updateCatchScannerSettings'] as const;
+
+export const getUpdateCatchScannerSettingsMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCatchScannerSettings>>, TError,UpdateCatchScannerSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCatchScannerSettings>>, TError,UpdateCatchScannerSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCatchScannerSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCatchScannerSettings>>, UpdateCatchScannerSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateCatchScannerSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCatchScannerSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateCatchScannerSettings>>>
+    export type UpdateCatchScannerSettingsMutationBody = BodyType<CatchScannerSettingsInput>
+    export type UpdateCatchScannerSettingsMutationError = ErrorType<BadRequestResponse | ForbiddenResponse>
+    export type UpdateCatchScannerSettingsMutationVariables = {data: BodyType<CatchScannerSettingsInput>}
+
+    /**
+ * @summary Save enabled targets and the number of rotating daily targets
+ */
+export const useUpdateCatchScannerSettings = <TError = ErrorType<BadRequestResponse | ForbiddenResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCatchScannerSettings>>, TError,UpdateCatchScannerSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateCatchScannerSettings>>,
+        TError,
+        UpdateCatchScannerSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCatchScannerSettingsMutationOptions(options));
+    }
+
+export const getCreateCatchScannerSourceUrl = () => {
+
+
+
+
+  return `/api/admin/catch-scanner/sources`
+}
+
+/**
+ * @summary Register a source and owner-declared permission without fetching it
+ */
+export const createCatchScannerSource = async (catchScannerSourceInput: CatchScannerSourceInput, options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerSource> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CatchScannerSource>(getCreateCatchScannerSourceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catchScannerSourceInput)
+  }
+);}
+
+
+
+
+
+export const getCreateCatchScannerSourceMutationKey = () => ['createCatchScannerSource'] as const;
+
+export const getCreateCatchScannerSourceMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCatchScannerSource>>, TError,CreateCatchScannerSourceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCatchScannerSource>>, TError,CreateCatchScannerSourceMutationVariables, TContext> => {
+
+const mutationKey = getCreateCatchScannerSourceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCatchScannerSource>>, CreateCatchScannerSourceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCatchScannerSource(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCatchScannerSourceMutationResult = NonNullable<Awaited<ReturnType<typeof createCatchScannerSource>>>
+    export type CreateCatchScannerSourceMutationBody = BodyType<CatchScannerSourceInput>
+    export type CreateCatchScannerSourceMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | ConflictResponse>
+    export type CreateCatchScannerSourceMutationVariables = {data: BodyType<CatchScannerSourceInput>}
+
+    /**
+ * @summary Register a source and owner-declared permission without fetching it
+ */
+export const useCreateCatchScannerSource = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCatchScannerSource>>, TError,CreateCatchScannerSourceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCatchScannerSource>>,
+        TError,
+        CreateCatchScannerSourceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCatchScannerSourceMutationOptions(options));
+    }
+
+export const getUpdateCatchScannerSourceUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/catch-scanner/sources/${id}`
+}
+
+/**
+ * @summary Update source permission status or target assignment
+ */
+export const updateCatchScannerSource = async (id: string,
+    catchScannerSourceUpdate: CatchScannerSourceUpdate, options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerSource> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CatchScannerSource>(getUpdateCatchScannerSourceUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catchScannerSourceUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateCatchScannerSourceMutationKey = () => ['updateCatchScannerSource'] as const;
+
+export const getUpdateCatchScannerSourceMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCatchScannerSource>>, TError,UpdateCatchScannerSourceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCatchScannerSource>>, TError,UpdateCatchScannerSourceMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCatchScannerSourceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCatchScannerSource>>, UpdateCatchScannerSourceMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateCatchScannerSource(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCatchScannerSourceMutationResult = NonNullable<Awaited<ReturnType<typeof updateCatchScannerSource>>>
+    export type UpdateCatchScannerSourceMutationBody = BodyType<CatchScannerSourceUpdate>
+    export type UpdateCatchScannerSourceMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>
+    export type UpdateCatchScannerSourceMutationVariables = {id: string;data: BodyType<CatchScannerSourceUpdate>}
+
+    /**
+ * @summary Update source permission status or target assignment
+ */
+export const useUpdateCatchScannerSource = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCatchScannerSource>>, TError,UpdateCatchScannerSourceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateCatchScannerSource>>,
+        TError,
+        UpdateCatchScannerSourceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCatchScannerSourceMutationOptions(options));
+    }
+
+export const getRunCatchScannerUrl = () => {
+
+
+
+
+  return `/api/admin/catch-scanner/runs`
+}
+
+/**
+ * @summary Record today's target checks without fetching unsupported sources
+ */
+export const runCatchScanner = async ( options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerTargetStatus[]> => {
+
+  return customFetch<CatchScannerTargetStatus[]>(getRunCatchScannerUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRunCatchScannerMutationKey = () => ['runCatchScanner'] as const;
+
+export const getRunCatchScannerMutationOptions = <TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runCatchScanner>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runCatchScanner>>, TError,void, TContext> => {
+
+const mutationKey = getRunCatchScannerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runCatchScanner>>, void> = () => {
+
+
+          return  runCatchScanner(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunCatchScannerMutationResult = NonNullable<Awaited<ReturnType<typeof runCatchScanner>>>
+
+    export type RunCatchScannerMutationError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>
+
+
+    /**
+ * @summary Record today's target checks without fetching unsupported sources
+ */
+export const useRunCatchScanner = <TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runCatchScanner>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof runCatchScanner>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRunCatchScannerMutationOptions(options));
+    }
+
+export const getCreateCatchScannerCandidateUrl = () => {
+
+
+
+
+  return `/api/admin/catch-scanner/candidates`
+}
+
+/**
+ * @summary Save a source-cited owner-entered candidate as a private concept
+ */
+export const createCatchScannerCandidate = async (catchScannerCandidateInput: CatchScannerCandidateInput, options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerCandidate> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CatchScannerCandidate>(getCreateCatchScannerCandidateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catchScannerCandidateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateCatchScannerCandidateMutationKey = () => ['createCatchScannerCandidate'] as const;
+
+export const getCreateCatchScannerCandidateMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCatchScannerCandidate>>, TError,CreateCatchScannerCandidateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCatchScannerCandidate>>, TError,CreateCatchScannerCandidateMutationVariables, TContext> => {
+
+const mutationKey = getCreateCatchScannerCandidateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCatchScannerCandidate>>, CreateCatchScannerCandidateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCatchScannerCandidate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCatchScannerCandidateMutationResult = NonNullable<Awaited<ReturnType<typeof createCatchScannerCandidate>>>
+    export type CreateCatchScannerCandidateMutationBody = BodyType<CatchScannerCandidateInput>
+    export type CreateCatchScannerCandidateMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | ConflictResponse>
+    export type CreateCatchScannerCandidateMutationVariables = {data: BodyType<CatchScannerCandidateInput>}
+
+    /**
+ * @summary Save a source-cited owner-entered candidate as a private concept
+ */
+export const useCreateCatchScannerCandidate = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCatchScannerCandidate>>, TError,CreateCatchScannerCandidateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCatchScannerCandidate>>,
+        TError,
+        CreateCatchScannerCandidateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCatchScannerCandidateMutationOptions(options));
+    }
+
+export const getCreateCatchDraftFromScannerCandidateUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/catch-scanner/candidates/${id}/catch-draft`
+}
+
+/**
+ * @summary Copy a reviewed concept to the existing unpublished Catch worklist
+ */
+export const createCatchDraftFromScannerCandidate = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerCandidate> => {
+
+  return customFetch<CatchScannerCandidate>(getCreateCatchDraftFromScannerCandidateUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateCatchDraftFromScannerCandidateMutationKey = () => ['createCatchDraftFromScannerCandidate'] as const;
+
+export const getCreateCatchDraftFromScannerCandidateMutationOptions = <TError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCatchDraftFromScannerCandidate>>, TError,CreateCatchDraftFromScannerCandidateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCatchDraftFromScannerCandidate>>, TError,CreateCatchDraftFromScannerCandidateMutationVariables, TContext> => {
+
+const mutationKey = getCreateCatchDraftFromScannerCandidateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCatchDraftFromScannerCandidate>>, CreateCatchDraftFromScannerCandidateMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  createCatchDraftFromScannerCandidate(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCatchDraftFromScannerCandidateMutationResult = NonNullable<Awaited<ReturnType<typeof createCatchDraftFromScannerCandidate>>>
+
+    export type CreateCatchDraftFromScannerCandidateMutationError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>
+    export type CreateCatchDraftFromScannerCandidateMutationVariables = {id: string}
+
+    /**
+ * @summary Copy a reviewed concept to the existing unpublished Catch worklist
+ */
+export const useCreateCatchDraftFromScannerCandidate = <TError = ErrorType<ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCatchDraftFromScannerCandidate>>, TError,CreateCatchDraftFromScannerCandidateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCatchDraftFromScannerCandidate>>,
+        TError,
+        CreateCatchDraftFromScannerCandidateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCatchDraftFromScannerCandidateMutationOptions(options));
     }
 
 export const getListAdminHomepageNewsfeedUrl = () => {

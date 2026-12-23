@@ -1,0 +1,167 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { DEFAULT_TENANT_ID, tenantsTable } from "./auth";
+import { homepageCatchTable } from "./homepage";
+
+export const catchScanSettingsTable = pgTable(
+  "catch_scan_settings",
+  {
+    id: varchar("id", { length: 40 }).primaryKey().default("default"),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .default(DEFAULT_TENANT_ID)
+      .references(() => tenantsTable.id, { onDelete: "cascade" }),
+    enabledTargetIds: text("enabled_target_ids").array().notNull().default(sql`ARRAY[]::text[]`),
+    dailyTargetCount: integer("daily_target_count").notNull().default(2),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: text("updated_by"),
+  },
+  (table) => [check("catch_scan_settings_count_check", sql`${table.dailyTargetCount} between 1 and 7`)],
+);
+
+export const catchScanSourcesTable = pgTable(
+  "catch_scan_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .default(DEFAULT_TENANT_ID)
+      .references(() => tenantsTable.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    url: text("url").notNull(),
+    sourceType: varchar("source_type", { length: 24 }).notNull(),
+    permissionStatus: varchar("permission_status", { length: 24 }).notNull().default("needs_permission"),
+    targetIds: text("target_ids").array().notNull().default(sql`ARRAY[]::text[]`),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    lastRunStatus: varchar("last_run_status", { length: 32 }),
+    lastResultCount: integer("last_result_count"),
+    lastErrorCategory: varchar("last_error_category", { length: 64 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (table) => [
+    uniqueIndex("catch_scan_sources_tenant_url_key").on(
+      table.tenantId,
+      sql`lower(btrim(${table.url}))`,
+    ),
+    index("catch_scan_sources_tenant_permission_idx").on(table.tenantId, table.permissionStatus),
+    check("catch_scan_sources_type_check", sql`${table.sourceType} in ('rss', 'api', 'open_data', 'manual')`),
+    check("catch_scan_sources_permission_check", sql`${table.permissionStatus} in ('needs_permission', 'owner_confirmed', 'revoked')`),
+  ],
+);
+
+export const catchScanRunsTable = pgTable(
+  "catch_scan_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .default(DEFAULT_TENANT_ID)
+      .references(() => tenantsTable.id, { onDelete: "cascade" }),
+    targetId: varchar("target_id", { length: 48 }).notNull(),
+    dayKey: date("day_key", { mode: "string" }).notNull(),
+    status: varchar("status", { length: 24 }).notNull(),
+    sourceCount: integer("source_count").notNull().default(0),
+    resultCount: integer("result_count").notNull().default(0),
+    explanation: varchar("explanation", { length: 500 }).notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdBy: text("created_by"),
+  },
+  (table) => [
+    index("catch_scan_runs_tenant_target_day_idx").on(table.tenantId, table.targetId, table.dayKey),
+    index("catch_scan_runs_tenant_started_idx").on(table.tenantId, table.startedAt),
+    check("catch_scan_runs_status_check", sql`${table.status} in ('empty', 'skipped', 'failed')`),
+  ],
+);
+
+export const catchScanSourceRunsTable = pgTable(
+  "catch_scan_source_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .default(DEFAULT_TENANT_ID)
+      .references(() => tenantsTable.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => catchScanRunsTable.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").references(() => catchScanSourcesTable.id, { onDelete: "set null" }),
+    sourceName: varchar("source_name", { length: 160 }).notNull(),
+    sourceUrl: text("source_url").notNull(),
+    targetId: varchar("target_id", { length: 48 }).notNull(),
+    status: varchar("status", { length: 32 }).notNull(),
+    resultCount: integer("result_count").notNull().default(0),
+    errorCategory: varchar("error_category", { length: 64 }),
+    durationMs: integer("duration_ms").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("catch_scan_source_runs_tenant_run_idx").on(table.tenantId, table.runId),
+    index("catch_scan_source_runs_tenant_source_idx").on(table.tenantId, table.sourceId, table.createdAt),
+    check("catch_scan_source_runs_status_check", sql`${table.status} in ('permission_needed', 'connector_unavailable', 'failed', 'empty')`),
+  ],
+);
+
+export const catchScanCandidatesTable = pgTable(
+  "catch_scan_candidates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .default(DEFAULT_TENANT_ID)
+      .references(() => tenantsTable.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").references(() => catchScanSourcesTable.id, { onDelete: "set null" }),
+    runId: uuid("run_id").references(() => catchScanRunsTable.id, { onDelete: "set null" }),
+    catchId: uuid("catch_id").references(() => homepageCatchTable.id, { onDelete: "set null" }),
+    targetId: varchar("target_id", { length: 48 }).notNull(),
+    dayKey: date("day_key", { mode: "string" }).notNull(),
+    sourceName: varchar("source_name", { length: 160 }).notNull(),
+    sourceUrl: text("source_url").notNull(),
+    sourceUrlKey: text("source_url_key").notNull(),
+    title: varchar("title", { length: 180 }).notNull(),
+    address: varchar("address", { length: 240 }),
+    normalizedAddress: text("normalized_address"),
+    location: varchar("location", { length: 160 }),
+    askingPrice: numeric("asking_price", { precision: 15, scale: 2, mode: "number" }),
+    citationExcerpt: text("citation_excerpt").notNull(),
+    matchScore: integer("match_score"),
+    scoreExplanation: jsonb("score_explanation").notNull().default(sql`'[]'::jsonb`),
+    status: varchar("status", { length: 24 }).notNull().default("concept"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text("created_by"),
+  },
+  (table) => [
+    uniqueIndex("catch_scan_candidates_tenant_source_url_key").on(table.tenantId, table.sourceUrlKey),
+    uniqueIndex("catch_scan_candidates_tenant_address_key").on(table.tenantId, table.normalizedAddress),
+    index("catch_scan_candidates_tenant_day_status_score_idx").on(
+      table.tenantId,
+      table.dayKey,
+      table.status,
+      table.matchScore,
+    ),
+    check("catch_scan_candidates_status_check", sql`${table.status} in ('concept', 'catch_draft')`),
+    check("catch_scan_candidates_score_check", sql`${table.matchScore} is null or ${table.matchScore} between 0 and 100`),
+  ],
+);
+
+export type CatchScanSettings = typeof catchScanSettingsTable.$inferSelect;
+export type CatchScanSource = typeof catchScanSourcesTable.$inferSelect;
+export type CatchScanRun = typeof catchScanRunsTable.$inferSelect;
+export type CatchScanSourceRun = typeof catchScanSourceRunsTable.$inferSelect;
+export type CatchScanCandidate = typeof catchScanCandidatesTable.$inferSelect;
