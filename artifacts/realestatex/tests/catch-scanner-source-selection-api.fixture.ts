@@ -30,6 +30,7 @@ export type CatchScannerSource = GeneratedCatchScannerSource;
 type FixtureSource = CatchScannerSource;
 
 const STORAGE_KEY = "catch-scanner-source-selection-browser-fixture";
+const CANDIDATES_STORAGE_KEY = `${STORAGE_KEY}-candidates`;
 const TARGETS = [
   { id: "own", label: "Eigen bezit", state: "not_linked", sourceCount: 0, resultCount: 0, explanation: "Geen bron gekoppeld." },
   { id: "ring1", label: "Ring 1 · Gorinchem e.o.", state: "not_linked", sourceCount: 0, resultCount: 0, explanation: "Geen bron gekoppeld." },
@@ -49,6 +50,19 @@ function readSources(): FixtureSource[] {
 
 function writeSources(sources: FixtureSource[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sources));
+}
+
+function readCandidates() {
+  try {
+    const raw = window.localStorage.getItem(CANDIDATES_STORAGE_KEY);
+    return raw ? JSON.parse(raw) as Array<Record<string, unknown>> : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCandidates(candidates: Array<Record<string, unknown>>) {
+  window.localStorage.setItem(CANDIDATES_STORAGE_KEY, JSON.stringify(candidates));
 }
 
 function queryKey(name: string) {
@@ -72,7 +86,7 @@ export function useGetAdminCatchScanner(options?: { query?: { queryKey?: readonl
         sourceCount: readSources().filter((source) => source.targetIds.includes(target.id)).length,
       })),
       sources: readSources(),
-      dailyCandidates: [],
+      dailyCandidates: readCandidates(),
       archiveCandidates: [],
     }),
   });
@@ -125,7 +139,27 @@ export function useRunCatchScanner(options?: { mutation?: { onSuccess?: () => un
 }
 
 export function useCreateCatchScannerCandidate(options?: { mutation?: { onSuccess?: () => unknown } }) {
-  return useFixtureMutation(async ({ data }: { data: CatchScannerCandidateInput }) => data, options);
+  return useFixtureMutation(async ({ data }: { data: CatchScannerCandidateInput }) => {
+    const candidate = {
+      ...data,
+      id: "funda-candidate",
+      dayKey: "2026-12-23",
+      sourceName: "Funda",
+      matchScore: null,
+      scoreExplanation: [{
+        key: "budget",
+        label: "Budget",
+        status: "unknown",
+        points: 0,
+        weight: 25,
+        explanation: "Vraagprijs onbekend.",
+      }],
+      status: "concept",
+      featureEvidence: data.featureEvidence,
+    };
+    writeCandidates([...readCandidates().filter((item) => item.id !== candidate.id), candidate]);
+    return candidate;
+  }, options);
 }
 
 export function useCreateCatchDraftFromScannerCandidate(options?: { mutation?: { onSuccess?: () => unknown } }) {

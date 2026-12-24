@@ -124,8 +124,13 @@ test("every registered source is selectable, while permission still gates saving
     sourceId: source.id,
     targetId: "ring1",
   });
+  const revoked = getCatchScannerSourceOptions([{ ...source, id: "revoked-source", permissionStatus: "revoked" }]);
+  assert.equal(revoked.length, 1);
+  assert.match(revoked[0].permissionLabel, /ingetrokken/u);
   assert.match(scannerWorkspace, /sourceOptions\.map\(/u);
   assert.doesNotMatch(scannerWorkspace, /sources\.filter\(\(source\) => source\.permissionStatus === "owner_confirmed"\)\.map/u);
   assert.match(scannerWorkspace, /sourceForCandidate\?\.permissionStatus !== "owner_confirmed"/u);
   assert.match(scannerWorkspace, /setCandidateSourceId\(created\.id\)/u);
+  assert.match(scannerWorkspace, /details-advanced-scanner-sources/u);
+  assert.match(scannerWorkspace, /details-advanced-scanner-manual-entry/u);
 });

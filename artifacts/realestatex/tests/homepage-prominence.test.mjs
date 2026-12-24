@@ -14,6 +14,14 @@ const carousel = readFileSync(
   new URL("../src/lib/catch-carousel.ts", import.meta.url),
   "utf8",
 );
+const dashboard = readFileSync(
+  new URL("../src/pages/pages.tsx", import.meta.url),
+  "utf8",
+);
+const scannerWorkspace = readFileSync(
+  new URL("../src/components/catch-scanner-workspace.tsx", import.meta.url),
+  "utf8",
+);
 
 test("Catch and Golden are prominent on the public homepage", () => {
   assert.match(landing, /data-testid="button-hero-catch"/u);
@@ -21,6 +29,20 @@ test("Catch and Golden are prominent on the public homepage", () => {
   assert.match(landing, /id="catch-of-the-day"/u);
   assert.match(landing, /data-testid="section-search-rings"/u);
   assert.match(landing, /data-testid="section-golden-intro"/u);
+  assert.match(homepageModules, /Elke dag één kans die de moeite waard is/u);
+  assert.match(landing, /data-testid="link-quick-coach"/u);
+  assert.match(landing, /data-testid="nav-link-homepage-coach"/u);
+  assert.match(landing, /Kansen die passen bij uw wensen/u);
+});
+
+test("daily Catch shows one published selection and scanner forms stay under advanced management", () => {
+  assert.match(homepageModules, /getDailyCatchSelection\(published, dailyKey, undefined, 1\)/u);
+  assert.match(homepageModules, /maximaal 1 in de dagelijkse selectie/u);
+  assert.match(dashboard, /data-testid="dashboard-action-coach"/u);
+  assert.match(dashboard, /realestatex:open-coach/u);
+  assert.match(dashboard, /Kansen die passen bij uw wensen/u);
+  assert.match(scannerWorkspace, /<details className=\{panel\} data-testid="details-advanced-scanner-sources">[\s\S]*form-create-scanner-source[\s\S]*<\/details>/u);
+  assert.match(scannerWorkspace, /<details className="mt-5 border-t border-border pt-5" data-testid="details-advanced-scanner-manual-entry">[\s\S]*form-create-scanner-candidate[\s\S]*<\/details>/u);
 });
 
 test("homepage and Catch cards avoid unsupported feed claims and incomplete citations", () => {

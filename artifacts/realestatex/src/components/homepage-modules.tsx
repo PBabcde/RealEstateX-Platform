@@ -175,7 +175,7 @@ export function HomepageCatchOfTheDay() {
             <input type="checkbox" checked={ownerEnteredOnly} onChange={(event) => setOwnerEnteredOnly(event.target.checked)} className="h-4 w-4 accent-[#51755d]" data-testid="public-catch-filter-owner-entered" />
             Alleen door eigenaar ingevoerd
           </label>
-          <p className="mono text-[10px] text-[#78847a]" data-testid="status-public-catch-count">{query.isSuccess ? `${results.length} van maximaal ${Math.min(3, published.length)} in de dagelijkse selectie` : "Dagelijkse Catch-selectie"}</p>
+          <p className="mono text-[10px] text-[#78847a]" data-testid="status-public-catch-count">{query.isSuccess ? `${results.length} van maximaal 1 in de dagelijkse selectie` : "Dagelijkse Catch-selectie"}</p>
           </div>
         </details>
 

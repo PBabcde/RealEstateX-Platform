@@ -26,6 +26,7 @@ test("PIN source registration appears in the dashboard and selects Ring 1", {
   let server;
   let pool;
   let sourceId;
+  let candidateId;
   try {
     const [{ initializeStartupTables, pool: importedPool }, expressModule, adminModule, scannerModule, selectionModule] = await Promise.all([
       import("@workspace/db"),
@@ -98,8 +99,60 @@ test("PIN source registration appears in the dashboard and selects Ring 1", {
       selectionModule.getCatchScannerSourceSelection(created.id, dashboard.sources, availableTargets),
       { sourceId: created.id, targetId: "ring1" },
     );
+
+    const candidateInput = {
+      targetId: "ring1",
+      sourceId: created.id,
+      title: "Disposable test concept",
+      sourceUrl: "https://www.funda.nl/detail/test-object",
+      citationExcerpt: "Disposable broncitaat voor het testen van de geregistreerde bronketen.",
+      address: "Teststraat 1",
+      location: "Gorinchem",
+      askingPrice: 100000,
+      featureEvidence: {},
+    };
+    const pendingCandidate = await fetch(`${baseUrl}/admin/catch-scanner/candidates`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(candidateInput),
+    });
+    assert.equal(pendingCandidate.status, 400, "pending permission must not permit candidate saving");
+
+    const permissionUpdate = await fetch(`${baseUrl}/admin/catch-scanner/sources/${created.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ permissionStatus: "owner_confirmed" }),
+    });
+    assert.equal(permissionUpdate.status, 200);
+    const confirmed = await permissionUpdate.json();
+    const confirmedSelection = selectionModule.getCatchScannerSourceSelection(
+      created.id,
+      [confirmed],
+      availableTargets,
+    );
+    assert.deepEqual(confirmedSelection, { sourceId: created.id, targetId: "ring1" });
+
+    const candidateResponse = await fetch(`${baseUrl}/admin/catch-scanner/candidates`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(candidateInput),
+    });
+    assert.equal(candidateResponse.status, 201);
+    const candidate = await candidateResponse.json();
+    candidateId = candidate.id;
+    assert.equal(candidate.status, "concept");
+
+    const refreshedDashboardResponse = await fetch(`${baseUrl}/admin/catch-scanner`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(refreshedDashboardResponse.status, 200);
+    const refreshedDashboard = await refreshedDashboardResponse.json();
+    assert.ok(refreshedDashboard.sources.some((source) => source.id === created.id));
+    assert.ok(refreshedDashboard.dailyCandidates.some((item) => item.id === candidate.id));
+    assert.equal(refreshedDashboard.dailyCandidates.find((item) => item.id === candidate.id).status, "concept");
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
+    if (candidateId && pool) await pool.query("DELETE FROM catch_scan_candidates WHERE id = $1", [candidateId]).catch(() => undefined);
     if (sourceId && pool) await pool.query("DELETE FROM catch_scan_sources WHERE id = $1", [sourceId]).catch(() => undefined);
     if (pool) await pool.end();
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;

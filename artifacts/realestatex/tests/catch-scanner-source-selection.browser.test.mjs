@@ -65,18 +65,26 @@ try {
     const callback = pending.get(message.id);
     if (!callback) return;
     pending.delete(message.id);
-    message.error ? callback.reject(new Error(message.error.message)) : callback.resolve(message.result);
+    message.error ? callback.reject(new Error(`${callback.method}: ${message.error.message}`)) : callback.resolve(message.result);
   });
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     const messageId = ++id;
-    pending.set(messageId, { resolve, reject });
+    pending.set(messageId, { method, resolve, reject });
     socket.send(JSON.stringify({ id: messageId, method, params }));
   });
   await send("Page.navigate", { url });
   await send("Runtime.enable");
   const evaluate = async (expression) => {
-    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+    let result;
+    try {
+      result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    } catch (error) {
+      throw new Error(`Browser evaluation failed for ${expression.slice(0, 140)}: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    if (result.exceptionDetails) {
+      const exception = result.exceptionDetails.exception;
+      throw new Error(`Browser script exception: ${exception?.description ?? result.exceptionDetails.text}`);
+    }
     return result.result?.value;
   };
   const waitFor = async (expression, message) => {
@@ -88,7 +96,7 @@ try {
     throw new Error(message);
   };
 
-  await waitFor("document.querySelector('[data-testid=\"form-create-scanner-source\"]')", "Bronregistratieformulier verscheen niet.");
+  await waitFor("Boolean(document.querySelector('[data-testid=\"form-create-scanner-source\"]'))", "Bronregistratieformulier verscheen niet.");
   await evaluate(`(() => {
     const set = (selector, value) => {
       const node = document.querySelector(selector);
@@ -119,7 +127,10 @@ try {
   }
 
   await send("Page.reload");
-  await waitFor("document.querySelector('[data-testid=\"select-candidate-source\"]')?.options.length > 1", "Geregistreerde bron is na vernieuwen niet in de dropdown geladen.");
+  await waitFor(
+    `(() => { const select = document.querySelector('[data-testid="select-candidate-source"]'); return Boolean(select && select.options.length > 1 && select.value === ""); })()`,
+    "Geregistreerde bron is na vernieuwen niet in de dropdown geladen.",
+  );
   await evaluate(`(() => {
     const select = document.querySelector('[data-testid="select-candidate-source"]');
     select.value = "funda-source";
@@ -138,7 +149,47 @@ try {
   if (!/Funda.*toestemming nodig.*niet gekoppeld/u.test(refreshed.option) || refreshed.target !== "ring1" || !refreshed.permissionRequired || !refreshed.saveDisabled) {
     throw new Error(`Onverwachte bronkeuze na vernieuwen: ${JSON.stringify(refreshed)}`);
   }
-  console.log("Bron Funda is direct en na vernieuwen kiesbaar; Ring 1 wordt gevuld; toestemming blijft verplicht voor opslaan.");
+  await evaluate(`(() => {
+    document.querySelector('[data-testid="details-advanced-scanner-sources"]').open = true;
+    document.querySelector('[data-testid="button-confirm-source-permission-funda-source"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="select-candidate-source"]')?.selectedOptions[0]?.textContent?.includes("toestemming bevestigd") && !document.querySelector('[data-testid="button-save-scanner-candidate"]').disabled`,
+    "Eigenaar bevestigde bronstatus werd niet bijgewerkt.",
+  );
+  await evaluate(`(() => {
+    document.querySelector('[data-testid="details-advanced-scanner-manual-entry"]').open = true;
+    const set = (selector, value) => {
+      const node = document.querySelector(selector);
+      const prototype = node instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, "value").set.call(node, value);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    set('[data-testid="input-candidate-source-url"]', "https://www.funda.nl/detail/test-object");
+    set('[data-testid="input-candidate-title"]', "Testobject uit Funda");
+    set('[data-testid="input-candidate-address"]', "Teststraat 1");
+    set('[data-testid="input-candidate-location"]', "Gorinchem");
+    set('[data-testid="textarea-candidate-citation"]', "De bron vermeldt deze testomschrijving voor de integratiecontrole.");
+    document.querySelector('[data-testid="button-save-scanner-candidate"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="card-private-scanner-candidate-funda-candidate"]')?.textContent?.includes("Testobject uit Funda")`,
+    "Concept is na invoer niet in de privéwachtrij verschenen.",
+  );
+  const savedConcept = await evaluate(`(() => {
+    const card = document.querySelector('[data-testid="card-private-scanner-candidate-funda-candidate"]');
+    return {
+      title: card?.querySelector("h4")?.textContent,
+      status: card?.textContent?.includes("Privéconcept"),
+      unpublished: card?.textContent?.includes("Niet gepubliceerd"),
+      target: card?.textContent?.includes("Ring 1 · Gorinchem e.o.")
+    };
+  })()`);
+  if (savedConcept.title !== "Testobject uit Funda" || !savedConcept.status || !savedConcept.unpublished || !savedConcept.target) {
+    throw new Error(`Concept werd niet als ongepubliceerd Ring 1-concept bewaard: ${JSON.stringify(savedConcept)}`);
+  }
+  console.log("Funda is direct en na verversen kiesbaar; Ring 1 vult; na eigenaarstoestemming is een ongepubliceerd concept vastgelegd.");
 } finally {
   socket?.close();
   browser?.kill("SIGTERM");

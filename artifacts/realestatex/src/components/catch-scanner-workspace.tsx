@@ -155,7 +155,8 @@ export function CatchScannerWorkspace() {
   }, [dashboard.data?.dailyCandidates, dashboard.data?.archiveCandidates]);
   const enabledIds = useMemo(() => dashboard.data?.settings.enabledTargetIds ?? [], [dashboard.data?.settings.enabledTargetIds]);
   const sourceForCandidate = sources.find((source) => source.id === candidateSourceId);
-  const sourceEligibleTargets = getCatchScannerSourceTargets(sourceForCandidate, activeTargets);
+  const sourceEligibleTargets = getCatchScannerSourceTargets(sourceForCandidate, activeTargets)
+    .map((target) => target.id);
   const sourceOptions = getCatchScannerSourceOptions(sources);
 
   function toggleTarget(id: CatchScannerTargetId) {
@@ -271,7 +272,9 @@ export function CatchScannerWorkspace() {
           </div>}
     </div>
 
-    <div className={`${panel} grid gap-6 lg:grid-cols-[.85fr_1.15fr]`}>
+    <details className={panel} data-testid="details-advanced-scanner-sources">
+      <summary className="cursor-pointer text-sm font-bold">Geavanceerd beheer · bronregister</summary>
+      <div className="mt-4 grid gap-6 lg:grid-cols-[.85fr_1.15fr]">
       <div>
         <div className="flex items-center gap-2"><Link2 size={16} className="text-[#54735d]" /><h3 className="display text-xl font-bold">Bronnen</h3></div>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">Registreer een bron en de gebieden waarvoor die bedoeld is. Nieuwe bronnen beginnen niet gekoppeld; toestemming verandert die connectorstatus niet.</p>
@@ -295,7 +298,8 @@ export function CatchScannerWorkspace() {
           <button disabled={createSource.isPending} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60 sm:col-span-2" data-testid="button-create-scanner-source"><Plus size={13} />{createSource.isPending ? "Opslaan…" : "Bron registreren"}</button>
         </form>
       </div>
-    </div>
+      </div>
+    </details>
 
     <div className={`${panel}`}>
       <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f0f3e9] text-[#526f59]"><ShieldCheck size={17} /></span><div><h3 className="display text-xl font-bold">Privéconcepten</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">Alleen zichtbaar in deze PIN-beveiligde werkplek. Aanmaken maakt geen Catch-pagina-item; omzetten maakt uitsluitend een ongepubliceerd Catch-concept.</p></div></div>
@@ -312,9 +316,9 @@ export function CatchScannerWorkspace() {
       </article>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-border p-5" data-testid="empty-private-candidates"><div className="flex gap-3"><CircleHelp size={16} className="mt-0.5 text-muted-foreground" /><div><p className="text-sm font-semibold">Nog geen dagelijkse concepten.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Er is geen automatische listingfeed. Een eigenaar kan hieronder alleen gegevens uit een geregistreerde bron met citaten vastleggen.</p></div></div></div>}
       {candidateNotice && <p className="mt-3 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-3 text-xs text-[#526c56]" role="status" data-testid="status-candidate-action">{candidateNotice}</p>}
       {candidateError && <p className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-xs text-destructive" role="alert" data-testid="error-candidate-action"><CircleAlert size={13} className="mr-1 inline" />{candidateError}</p>}
-      <div className="mt-5 border-t border-border pt-5">
-        <h4 className="text-sm font-bold">Concept handmatig vastleggen</h4>
-         <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Er wordt geen aanbod automatisch opgehaald en geen kenmerk automatisch gedetecteerd. Alleen jouw ingevoerde bron/citaat wordt bewaard; de indicatieve score volgt de zichtbare criteria.</p>
+      <details className="mt-5 border-t border-border pt-5" data-testid="details-advanced-scanner-manual-entry">
+        <summary className="cursor-pointer text-sm font-bold">Handmatig concept vastleggen · geavanceerd</summary>
+        <p className="mt-2 text-[11px] leading-5 text-muted-foreground">Er wordt geen aanbod automatisch opgehaald en geen kenmerk automatisch gedetecteerd. Alleen jouw ingevoerde bron/citaat wordt bewaard; de indicatieve score volgt de zichtbare criteria.</p>
         <form onSubmit={(event) => void submitCandidate(event)} className="mt-4 grid gap-3 sm:grid-cols-2" data-testid="form-create-scanner-candidate">
           <label className="text-[11px] font-semibold">Actief doelgebied<select value={candidateTarget} onChange={(event) => setCandidateTarget(event.target.value as CatchScannerTargetId)} className={field} disabled={!sourceForCandidate || sourceEligibleTargets.length === 0} data-testid="select-candidate-target">{activeTargets.filter((target) => sourceEligibleTargets.includes(target.id)).map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}{sourceEligibleTargets.length === 0 && <option value={candidateTarget}>{sourceForCandidate ? "Geen actief doel aan deze bron gekoppeld" : "Kies eerst een bron"}</option>}</select></label>
           <label className="text-[11px] font-semibold">Geregistreerde bron<select required value={candidateSourceId} onChange={(event) => selectCandidateSource(event.target.value)} className={field} data-testid="select-candidate-source"><option value="">Kies bron</option>{sourceOptions.map(({ source, permissionLabel, connectionLabel }) => <option key={source.id} value={source.id}>{source.name ?? "Naam onbekend"} · {permissionLabel} · {connectionLabel}</option>)}</select><span className="mt-1 block font-normal text-muted-foreground">Bronnen blijven kiesbaar, ook als toestemming nog nodig is. Een concept opslaan kan pas na bevestiging van toestemming.</span></label>
@@ -332,7 +336,7 @@ export function CatchScannerWorkspace() {
           <button disabled={createCandidate.isPending || sourceForCandidate?.permissionStatus !== "owner_confirmed" || sourceEligibleTargets.length === 0} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60 sm:col-span-2" data-testid="button-save-scanner-candidate"><Plus size={14} />{createCandidate.isPending ? "Concept opslaan…" : "Alleen privéconcept opslaan"}</button>
         </form>
         {sourceForCandidate?.permissionStatus !== "owner_confirmed" && <p className="mt-3 flex items-center gap-2 text-[10px] text-muted-foreground" data-testid="source-permission-required"><CircleHelp size={13} />{sourceForCandidate ? "Bevestig eerst dat deze bron volgens de voorwaarden of licentie gebruikt mag worden." : "Kies een geregistreerde bron en bevestig dat het gebruik volgens de voorwaarden of licentie is toegestaan."}</p>}
-      </div>
+      </details>
     </div>
   </section>;
 }

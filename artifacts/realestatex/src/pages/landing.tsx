@@ -62,6 +62,7 @@ export function Landing() {
       <ul className="flex gap-2 overflow-x-auto pb-2 text-xs font-semibold text-[#617268]">
         <li><a href="#catch-of-the-day" className="block whitespace-nowrap rounded-lg border border-[#e4d8c2] bg-[#f7f1e6] px-3 py-2 text-[#654f31] hover:bg-[#efe6d6]" data-testid="nav-link-catch-search">Catch zoeken</a></li>
         <li><Link href="/calculators" className="block whitespace-nowrap rounded-lg border border-[#d9ddd1] bg-[#f9f8f1] px-3 py-2" data-testid="nav-link-calculators">Rekentools</Link></li>
+        <li><Link href="/dashboard" className="block whitespace-nowrap rounded-lg border border-[#bfd0c1] bg-[#edf4ef] px-3 py-2 text-[#315c45]" data-testid="nav-link-homepage-coach">X Innovation Coach</Link></li>
         <li><Link href="/cirkel-1/preview" className="block whitespace-nowrap rounded-lg border border-[#d9ddd1] bg-[#f9f8f1] px-3 py-2" data-testid="nav-link-circle-one-preview">Cirkel 1 preview</Link></li>
         <li><Link href="/innovation-center" className="block whitespace-nowrap rounded-lg border border-[#d9ddd1] bg-[#f9f8f1] px-3 py-2" data-testid="nav-link-innovation-center">Innovation Center</Link></li>
         <li><Link href="/golden-profiel" className="block whitespace-nowrap rounded-lg border border-[#cbd9c8] bg-[#edf2ea] px-3 py-2 text-[#41624a]" data-testid="nav-link-golden-profile">Golden-profiel</Link></li>
@@ -69,7 +70,7 @@ export function Landing() {
     </nav>
 
     <main className="mx-auto max-w-7xl px-5 pb-16 sm:px-8">
-      <section className="mb-4 grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3" aria-label="Catch, Golden en bronnen" data-testid="section-homepage-quick-actions">
+      <section className="mb-4 grid grid-cols-2 gap-2 pt-2 sm:grid-cols-4" aria-label="Catch, Golden, coach en beheer" data-testid="section-homepage-quick-actions">
         <a href="#catch-of-the-day" className="flex min-h-16 items-center gap-2 rounded-xl border border-[#d9c9ac] bg-[#f7f1e6] px-3 py-2 text-[#503e28] transition-colors hover:bg-[#efe6d6]" data-testid="link-quick-catch">
           <Search size={17} className="shrink-0" aria-hidden="true" />
           <span><strong className="block text-xs">Catch zoeken</strong><span className="block text-[10px] leading-4">Alleen gepubliceerde kandidaten</span></span>
@@ -78,9 +79,13 @@ export function Landing() {
           <Sparkles size={17} className="shrink-0" aria-hidden="true" />
           <span><strong className="block text-xs">Golden-profiel</strong><span className="block text-[10px] leading-4">Wensen en matching</span></span>
         </Link>
+        <Link href="/dashboard" className="flex min-h-16 items-center gap-2 rounded-xl border border-[#bfd0c1] bg-[#edf4ef] px-3 py-2 text-[#315c45] transition-colors hover:bg-[#e2eee7]" data-testid="link-quick-coach">
+          <Sparkles size={17} className="shrink-0" aria-hidden="true" />
+          <span><strong className="block text-xs">X Innovation Coach</strong><span className="block text-[10px] leading-4">Kansen die passen bij uw wensen</span></span>
+        </Link>
         <Link href="/control-room/homepage" className="col-span-2 flex min-h-16 items-center gap-2 rounded-xl border border-[#d9ddd1] bg-[#f9f8f1] px-3 py-2 text-[#3e654a] transition-colors hover:bg-white sm:col-span-1" data-testid="link-quick-source-scan">
           <BookOpenCheck size={17} className="shrink-0 text-[#287b6a]" aria-hidden="true" />
-          <span><strong className="block text-xs">Bronnen scannen</strong><span className="block text-[10px] leading-4">Beheer · bestaande PIN-toegang</span></span>
+          <span><strong className="block text-xs">Geavanceerd beheer</strong><span className="block text-[10px] leading-4">Bronregister · bestaande PIN-toegang</span></span>
         </Link>
       </section>
 
@@ -142,7 +147,7 @@ export function Landing() {
 
       <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Rekentools, coach en beheer" data-testid="section-homepage-support-actions">
         <Link href="/calculators" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-calculators"><Calculator size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">Rekentools</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Waardering, huurreturn, hypotheek en bijdrage via Tikkie na je resultaat</span></span></Link>
-        <Link href="/dashboard" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-coach"><Sparkles size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">X Innovation Coach</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Open de Coach in je werkruimte</span></span></Link>
+        <Link href="/dashboard" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#bfd0c1] bg-[#edf4ef] p-4 text-sm font-bold text-[#315c45] hover:bg-[#e2eee7]" data-testid="link-home-coach"><Sparkles size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">X Innovation Coach</span><span className="mt-1 block text-[10px] font-normal text-[#52705a]">Kansen die passen bij uw wensen</span></span></Link>
         <Link href="/innovation-center" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-innovation-center"><Globe2 size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">Internationaal verkennen</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Naar het Innovation Center</span></span></Link>
         <Link href="/admin-access" className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#d9ddd1] bg-[#f9f8f1] p-4 text-sm font-bold hover:bg-white" data-testid="link-home-pin"><BookOpenCheck size={18} className="shrink-0 text-[#55745e]" /><span><span className="block">Eigenaarstoegang</span><span className="mt-1 block text-[10px] font-normal text-[#718072]">Beheer openen met de bestaande PIN</span></span></Link>
       </section>
