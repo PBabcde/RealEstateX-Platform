@@ -135,6 +135,21 @@ function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult
         <Fact label="Vraagprijs" value={match.askingPrice == null ? "Onbekend" : euro.format(match.askingPrice)} />
         <Fact label="Golden" value={match.golden.score == null ? "Niet te scoren" : `${match.golden.score}% · ${match.golden.earnedPoints} punten`} />
       </div>
+      <p className="mt-3 text-xs font-semibold text-[#40584a]" data-testid="quick-catch-eli-score">
+        {match.eliCriteria.knownCount === 0
+          ? "Eli-criteria: geen bron-onderbouwde kenmerken om te scoren."
+          : `Eli-criteria: ${match.eliCriteria.positiveCount} bevestigde pluspunten uit ${match.eliCriteria.knownCount} bekende kenmerken.`}
+        {" "}Onbekend levert geen punten op.
+      </p>
+      <details className="mt-2 rounded-lg border border-[#e1e7e0] bg-[#fbfcfa] px-3 py-2" data-testid="details-quick-catch-eli-criteria">
+        <summary className="cursor-pointer text-[10px] font-bold text-[#536a58]">Toon criteria, status en broncitaten</summary>
+        <ul className="mt-2 space-y-2">
+          {match.eliCriteria.criteria.map((criterion) => <li key={criterion.key} className="border-t border-[#e7ebe5] pt-2 text-[10px]" data-testid={`quick-catch-criterion-${criterion.key}`}>
+            <p className="font-semibold text-[#40584a]">{criterion.label} · {criterion.status === "match" ? "onderbouwd signaal" : criterion.status === "mismatch" ? "niet passend volgens bron" : "onbekend"}</p>
+            {criterion.value && <p className="mt-0.5 text-[#68766b]">{criterion.value} · “{criterion.citationExcerpt}”</p>}
+          </li>)}
+        </ul>
+      </details>
       <p className="mt-3 text-[10px] leading-5 text-[#66766a]" data-testid="quick-catch-score-explanation">
         {matchedCriteria.length
           ? `Bron-onderbouwde matches: ${matchedCriteria.map((item) => item.label).join(", ")}.`

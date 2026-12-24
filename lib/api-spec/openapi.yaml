@@ -3166,7 +3166,7 @@ components:
       enum: [not_linked, permission_needed, connector_unavailable, in_development, empty, failed]
     CatchFeatureKey:
       type: string
-      enum: [waterfront, historic, a1_location, view, transformation, asking_price, energy_label, build_year, vacancy, owner_use_and_remainder, ring_region]
+      enum: [waterfront, historic, a1_location, view, transformation, asking_price, energy_label, build_year, vacancy, owner_use_and_remainder, ring_region, permit_renovation, apartment_rental_sale, parking, floor_area, use_restrictions]
     CatchFeatureEvidence:
       type: object
       required: [value, sourceUrl, citationExcerpt]

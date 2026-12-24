@@ -30,6 +30,23 @@ export interface QuickCatchMatch {
   ring: HomepageCatchRingFilter | null;
   region: HomepageCatchRegionFilter | null;
   golden: MatchScore;
+  eliCriteria: EliEvidenceScore;
+}
+
+export type EliCriterionStatus = "match" | "mismatch" | "unknown";
+
+export interface EliEvidenceCriterion {
+  key: string;
+  label: string;
+  status: EliCriterionStatus;
+  value: string | null;
+  citationExcerpt: string | null;
+}
+
+export interface EliEvidenceScore {
+  positiveCount: number;
+  knownCount: number;
+  criteria: EliEvidenceCriterion[];
 }
 
 export interface PrivateQuickCatchResult {
@@ -146,6 +163,83 @@ function verifiedFacts(item: PublishedQuickCatch): CatchCandidateFacts {
   return facts;
 }
 
+const ELI_CRITERIA: Array<{ key: string; label: string }> = [
+  { key: "energy_label", label: "Energielabel bij voorkeur A" },
+  { key: "a1_location", label: "Uitstekende/A1-locatie" },
+  { key: "transformation", label: "Splitsen of transformeren" },
+  { key: "permit_renovation", label: "Vergunningbereidheid verbouwen" },
+  { key: "apartment_rental_sale", label: "Appartementen verhuurbaar/verkoopbaar" },
+  { key: "parking", label: "Parkeergelegenheid" },
+  { key: "floor_area", label: "Circa 250 m² of meer woonruimte" },
+  { key: "use_restrictions", label: "Geen gebruiksbeperking of bijzondere regels" },
+  { key: "historic", label: "Historisch of monumentaal" },
+  { key: "waterfront", label: "Zee, water of gracht" },
+  { key: "view", label: "Uitzicht" },
+];
+
+function classifyEvidence(key: string, value: string): EliCriterionStatus {
+  const normalized = value.normalize("NFKD").toLocaleLowerCase("nl-NL").trim();
+  if (!normalized || /^(onbekend|unknown|n\/?a|niet bekend)$/iu.test(normalized)) return "unknown";
+  if (key === "energy_label") {
+    if (/^a(?:\+{1,3})?(?:\b|$)/iu.test(normalized)) return "match";
+    if (/^[a-g](?:\b|$)/iu.test(normalized)) return "mismatch";
+    return "unknown";
+  }
+  if (key === "floor_area") {
+    const area = normalized.match(/\b(\d{1,5}(?:[,.]\d{1,2})?)\s*(?:m2|m²|vierkante meter)/iu);
+    if (!area) return "unknown";
+    return Number(area[1].replace(",", ".")) >= 250 ? "match" : "mismatch";
+  }
+  const positivePatterns: Record<string, RegExp> = {
+    a1_location: /\b(a1|a-locatie|uitstekende locatie|toplocatie)\b/iu,
+    transformation: /\b(transformatie|transformeren|splitsing|splitsbaar|splitsen|herbestemming|herindeling)\b/iu,
+    permit_renovation: /\b(vergunning verleend|vergunningvrij|vergunningbereid|bereid.{0,35}vergunning|toestemming verleend)\b/iu,
+    apartment_rental_sale: /\b(verhuur(?:baar|baarheid)?|verkoop(?:baar|baarheid)?|verhuren|verkopen)\b/iu,
+    parking: /\b(parkeerplaats aanwezig|parkeerplaatsen aanwezig|eigen parkeer|parkeren aanwezig)\b/iu,
+    use_restrictions: /\b(geen gebruiksbeperking|geen bijzondere gemeentelijke regels|geen bijzondere gebruiksregels|geen beperking)\b/iu,
+    historic: /\b(historisch|monument(?:aal)?|rijksmonument|gemeentelijk monument)\b/iu,
+    waterfront: /\b(aan zee|aan het water|aan de gracht|aan de rivier|waterfront)\b/iu,
+    view: /\b(uitzicht|panorama|vrij uitzicht)\b/iu,
+  };
+  const negativePatterns: Record<string, RegExp> = {
+    a1_location: /\b(geen a1|niet a1|b-locatie|geen toplocatie)\b/iu,
+    transformation: /\b(geen splitsing|niet splitsbaar|niet transformeerbaar|splitsing uitgesloten)\b/iu,
+    permit_renovation: /\b(vergunning geweigerd|geen vergunning|niet vergunningvrij|geen toestemming)\b/iu,
+    apartment_rental_sale: /\b(niet verhuurbaar|verhuur verboden|niet verkoopbaar|verkoop verboden)\b/iu,
+    parking: /\b(geen parkeergelegenheid|geen parkeerplaats|parkeren niet mogelijk)\b/iu,
+    use_restrictions: /\b(gebruiksbeperking|bijzondere gemeentelijke regels|beschermd gebruik|gebruik uitgesloten)\b/iu,
+    historic: /\b(niet historisch|geen monument|geen monumentale status)\b/iu,
+    waterfront: /\b(niet aan (?:zee|het water|de gracht)|geen ligging aan het water)\b/iu,
+    view: /\b(geen uitzicht|uitzicht ontbreekt)\b/iu,
+  };
+  if (negativePatterns[key]?.test(normalized)) {
+    if (key === "use_restrictions" && /\bgeen (?:gebruiksbeperking|bijzondere gemeentelijke regels|bijzondere gebruiksregels|beperking)\b/iu.test(normalized)) return "match";
+    return "mismatch";
+  }
+  return positivePatterns[key]?.test(normalized) ? "match" : "unknown";
+}
+
+function scoreEliEvidence(item: PublishedQuickCatch): EliEvidenceScore {
+  const criteria = ELI_CRITERIA.map(({ key, label }) => {
+    if (!hasCitedFeature(item, key)) {
+      return { key, label, status: "unknown" as const, value: null, citationExcerpt: null };
+    }
+    const evidence = item.featureEvidence![key]!;
+    return {
+      key,
+      label,
+      status: classifyEvidence(key, evidence.value),
+      value: evidence.value,
+      citationExcerpt: evidence.citationExcerpt,
+    };
+  });
+  return {
+    positiveCount: criteria.filter((criterion) => criterion.status === "match").length,
+    knownCount: criteria.filter((criterion) => criterion.status !== "unknown").length,
+    criteria,
+  };
+}
+
 function findPublishedMatch(
   input: QuickCatchInput,
   published: readonly PublishedQuickCatch[],
@@ -219,6 +313,7 @@ export function createPrivateQuickCatchResult(
       ring: locationEvidence ? ring : null,
       region: locationEvidence ? region : null,
       golden,
+      eliCriteria: scoreEliEvidence(match),
     },
     scoreExplanation: "Alleen gepubliceerde gegevens met een citaat uit dezelfde bron tellen mee. Niet onderbouwde kenmerken blijven onbekend en leveren geen punten op.",
   };

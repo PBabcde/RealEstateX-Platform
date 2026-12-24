@@ -49,6 +49,11 @@ const featureKeys = [
   ["vacancy", "Leegstand"],
   ["owner_use_and_remainder", "Eigen gebruik / resterende ruimte"],
   ["ring_region", "Ring / regio"],
+  ["permit_renovation", "Vergunningbereidheid verbouwen"],
+  ["apartment_rental_sale", "Appartementen verhuurbaar/verkoopbaar"],
+  ["parking", "Parkeergelegenheid"],
+  ["floor_area", "Woonoppervlakte"],
+  ["use_restrictions", "Gebruiksbeperkingen / gemeentelijke regels"],
 ] as const;
 
 function isHttps(value: string) {

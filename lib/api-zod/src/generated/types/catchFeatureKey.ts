@@ -21,4 +21,9 @@ export const CatchFeatureKey = {
   vacancy: 'vacancy',
   owner_use_and_remainder: 'owner_use_and_remainder',
   ring_region: 'ring_region',
+  permit_renovation: 'permit_renovation',
+  apartment_rental_sale: 'apartment_rental_sale',
+  parking: 'parking',
+  floor_area: 'floor_area',
+  use_restrictions: 'use_restrictions',
 } as const;

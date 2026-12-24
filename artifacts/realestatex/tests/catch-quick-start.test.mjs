@@ -77,6 +77,21 @@ test("only an exact active published item with a matching source can enrich a pr
         sourceUrl: langendijkFixture.expected.sourceUrl,
         citationExcerpt: "De bron vermeldt een vraagprijs van € 525.000.",
       },
+      energy_label: {
+        value: "A",
+        sourceUrl: langendijkFixture.expected.sourceUrl,
+        citationExcerpt: "Het energielabel dat in de bron wordt vermeld is A.",
+      },
+      floor_area: {
+        value: "260 m²",
+        sourceUrl: langendijkFixture.expected.sourceUrl,
+        citationExcerpt: "De woning heeft volgens de bron 260 m² woonoppervlak.",
+      },
+      parking: {
+        value: "Eigen parkeerplaats aanwezig",
+        sourceUrl: langendijkFixture.expected.sourceUrl,
+        citationExcerpt: "De bron noemt een eigen parkeerplaats bij de woning.",
+      },
     },
   }];
   const result = createPrivateQuickCatchResult(
@@ -92,6 +107,10 @@ test("only an exact active published item with a matching source can enrich a pr
   assert.equal(result.match.golden.criteria.find((item) => item.key === "budget")?.status, "match");
   assert.equal(result.match.golden.criteria.find((item) => item.key === "strategy")?.status, "unknown");
   assert.equal(result.match.golden.criteria.find((item) => item.key === "energy")?.status, "unknown");
+  assert.equal(result.match.eliCriteria.positiveCount, 3);
+  assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "energy_label")?.status, "match");
+  assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "floor_area")?.status, "match");
+  assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "historic")?.status, "unknown");
 });
 
 test("a URL or an address without an exact published match does not invent facts", () => {

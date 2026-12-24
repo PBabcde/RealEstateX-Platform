@@ -55,6 +55,11 @@ export const CATCH_FEATURES = [
   { key: "vacancy", label: "Leegstand" },
   { key: "owner_use_and_remainder", label: "Eigen gebruik en restgebruik" },
   { key: "ring_region", label: "Ring en regio" },
+  { key: "permit_renovation", label: "Vergunningbereidheid verbouwen" },
+  { key: "apartment_rental_sale", label: "Appartementen verhuurbaar/verkoopbaar" },
+  { key: "parking", label: "Parkeergelegenheid" },
+  { key: "floor_area", label: "Woonoppervlakte" },
+  { key: "use_restrictions", label: "Gebruiksbeperkingen en gemeentelijke regels" },
 ] as const;
 
 export type CatchFeatureKey = (typeof CATCH_FEATURES)[number]["key"];

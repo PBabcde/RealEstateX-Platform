@@ -210,6 +210,27 @@ test("feature evidence must cite the registered source host and cannot invent un
   }, permittedSource).ok, false);
 });
 
+test("Eli review criteria are valid evidence keys and still require same-source citations", () => {
+  const keys = ["permit_renovation", "apartment_rental_sale", "parking", "floor_area", "use_restrictions"];
+  for (const key of keys) {
+    assert.equal(CATCH_FEATURES.some((feature) => feature.key === key), true);
+    const checked = validateScannerCandidate({
+      targetId: "ring1",
+      title: "Bron-onderbouwde review",
+      sourceUrl: "https://example.invalid/object",
+      citationExcerpt: "Een broncitaat dat bij deze kandidaat hoort.",
+      featureEvidence: {
+        [key]: {
+          value: "Bron vermeldt dit kenmerk.",
+          sourceUrl: "https://example.invalid/object",
+          citationExcerpt: "De openbare bron bevestigt het genoemde kenmerk voor deze woning.",
+        },
+      },
+    }, permittedSource);
+    assert.equal(checked.ok, true, `${key} is accepted when cited`);
+  }
+});
+
 test("concept conversion remains unpublished and admin publication stays behind PIN", () => {
   const draft = buildUnpublishedCatchDraft({
     actorId: "pin-admin",
