@@ -22,6 +22,14 @@ const scannerWorkspace = readFileSync(
   new URL("../src/components/catch-scanner-workspace.tsx", import.meta.url),
   "utf8",
 );
+const quickStart = readFileSync(
+  new URL("../src/components/catch-quick-start.tsx", import.meta.url),
+  "utf8",
+);
+const quickStartLogic = readFileSync(
+  new URL("../src/lib/catch-quick-start.ts", import.meta.url),
+  "utf8",
+);
 
 test("Catch and Golden are prominent on the public homepage", () => {
   assert.match(landing, /data-testid="button-hero-catch"/u);
@@ -96,4 +104,17 @@ test("homepage catch carousel uses published items and preserves reduced-motion 
   assert.match(homepageModules, /onFocusCapture/u);
   assert.match(homepageModules, /sourceLabel/u);
   assert.match(homepageModules, /published-catch-carousel-date/u);
+});
+
+test("two-click quick start stays on homepage and keeps source management under advanced PIN control", () => {
+  assert.match(landing, /<CatchQuickStart \/>/u);
+  assert.match(quickStart, /data-testid="input-quick-catch"/u);
+  assert.match(quickStart, /data-testid="button-quick-catch-submit"/u);
+  assert.match(quickStart, /data-testid="quick-catch-result"/u);
+  assert.match(quickStart, /localStorage/u);
+  assert.match(quickStart, /geen toegestane automatische aanbodconnector actief/iu);
+  assert.match(quickStart, /Golden vergelijken/u);
+  assert.match(quickStartLogic, /alle kenmerken blijven onbekend en krijgen geen punten/u);
+  assert.match(scannerWorkspace, /details-advanced-scanner-sources/u);
+  assert.match(scannerWorkspace, /details-advanced-scanner-manual-entry/u);
 });

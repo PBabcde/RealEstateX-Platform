@@ -1,0 +1,163 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  getListHomepageCatchesQueryKey,
+  useListHomepageCatches,
+} from "@workspace/api-client-react";
+import { ArrowUpRight, CheckCircle2, CircleHelp, LoaderCircle, Trash2 } from "lucide-react";
+import { Link } from "wouter";
+import {
+  createPrivateQuickCatchResult,
+  clearPrivateQuickCatchResult,
+  readPrivateQuickCatchResult,
+  savePrivateQuickCatchResult,
+  validateQuickCatchInput,
+  type PrivateQuickCatchResult,
+} from "@/lib/catch-quick-start";
+import {
+  createDefaultGoldenProfile,
+  GOLDEN_PROFILE_STORAGE_KEY,
+  parseGoldenProfile,
+} from "@/lib/catch-golden";
+
+const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[#d1d9d0] bg-white px-4 text-sm text-[#263b34] outline-none transition placeholder:text-[#89958b] focus:border-[#52765d] focus:ring-2 focus:ring-[#52765d]/15";
+const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+
+export function CatchQuickStart() {
+  const catches = useListHomepageCatches({
+    query: { retry: false, queryKey: getListHomepageCatchesQueryKey() },
+  });
+  const published = useMemo(() => catches.data ?? [], [catches.data]);
+  const [value, setValue] = useState("");
+  const [result, setResult] = useState<PrivateQuickCatchResult | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    setResult(readPrivateQuickCatchResult(window.localStorage));
+  }, []);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    const validation = validateQuickCatchInput(value);
+    if (!validation.ok) {
+      setError(validation.message);
+      return;
+    }
+    let profile = createDefaultGoldenProfile();
+    try {
+      profile = parseGoldenProfile(window.localStorage.getItem(GOLDEN_PROFILE_STORAGE_KEY)) ?? profile;
+    } catch {
+      // The quick result remains usable when browser storage is unavailable.
+    }
+    const next = createPrivateQuickCatchResult(value, published, profile);
+    if (!next) {
+      setError("Dit resultaat kon niet worden gemaakt. Controleer de invoer.");
+      return;
+    }
+    setResult(next);
+    setValue("");
+    if (!savePrivateQuickCatchResult(next, window.localStorage)) {
+      setNotice("Resultaat staat nu op dit scherm, maar kon niet in deze browser worden bewaard.");
+    } else {
+      setNotice("Privéresultaat bewaard in deze browser. Er is geen invoer naar de server gestuurd.");
+    }
+  }
+
+  function clearResult() {
+    clearPrivateQuickCatchResult(window.localStorage);
+    setResult(null);
+    setNotice("Het privéresultaat is uit deze browser verwijderd.");
+  }
+
+  return <section
+    className="mx-auto mb-6 max-w-7xl rounded-2xl border border-[#cdd9cf] bg-[#e9f0e9] p-5 shadow-[0_10px_30px_rgba(41,61,53,.05)] sm:p-7"
+    aria-labelledby="quick-catch-title"
+    data-testid="section-quick-catch-start"
+  >
+    <div className="grid gap-5 lg:grid-cols-[.9fr_1.1fr] lg:items-start">
+      <div>
+        <p className="mono text-[10px] font-semibold uppercase tracking-[.16em] text-[#64806d]">Twee stappen · invoer en resultaat</p>
+        <h2 id="quick-catch-title" className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34]">Laat RealEstateX het voorwerk ordenen.</h2>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-[#637568]">Vul een adres, HTTPS-link of idee in. We vergelijken alleen met bestaande, gepubliceerde Catch-gegevens met bronbewijs. We halen de link niet op en verzinnen geen ontbrekende kenmerken.</p>
+      </div>
+      <form onSubmit={submit} className="rounded-xl border border-[#d6dfd6] bg-[#f8fbf7] p-4" data-testid="form-quick-catch">
+        <label htmlFor="quick-catch-input" className="block text-xs font-bold text-[#40584a]">Wat wil je bekijken?</label>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <input
+            id="quick-catch-input"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            className={inputClass}
+            maxLength={500}
+            autoComplete="off"
+            placeholder="Adres, https://-link of idee"
+            aria-describedby="quick-catch-privacy"
+            data-testid="input-quick-catch"
+          />
+          <button type="submit" className="mt-2 min-h-12 shrink-0 rounded-xl bg-[#29483a] px-5 text-xs font-bold text-[#f7f4eb] transition hover:bg-[#20392e] sm:mt-2" data-testid="button-quick-catch-submit">
+            Bekijk resultaat
+          </button>
+        </div>
+        <p id="quick-catch-privacy" className="mt-2 text-[10px] leading-4 text-[#718072]">Invoer en privéresultaat blijven in deze browser. Er is geen toegestane automatische aanbodconnector actief.</p>
+        {catches.isLoading && <p className="mt-2 inline-flex items-center gap-1.5 text-[10px] text-[#718072]" role="status" data-testid="status-quick-catch-data"><LoaderCircle size={12} className="animate-spin" /> Gepubliceerde brongegevens laden…</p>}
+        {catches.isError && <p className="mt-2 text-[10px] text-[#8a5c4f]" role="status" data-testid="error-quick-catch-data">Gepubliceerde gegevens zijn niet beschikbaar; dit resultaat blijft onbekend.</p>}
+        {error && <p className="mt-2 text-xs font-semibold text-[#8a5146]" role="alert" data-testid="error-quick-catch-input">{error}</p>}
+      </form>
+    </div>
+
+    {notice && <p className="mt-3 text-[10px] text-[#637568]" role="status" data-testid="status-quick-catch-storage">{notice}</p>}
+    {result && <QuickCatchResult result={result} onClear={clearResult} />}
+  </section>;
+}
+
+function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult; onClear: () => void }) {
+  const match = result.match;
+  const matchedCriteria = match?.golden.criteria.filter((item) => item.status === "match") ?? [];
+  const unknownCriteria = match?.golden.criteria.filter((item) => item.status === "unknown") ?? [];
+  return <div className="mt-4 rounded-xl border border-[#d2ddd2] bg-white p-4 sm:p-5" data-testid="quick-catch-result">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p className="mono text-[9px] font-semibold uppercase tracking-[.15em] text-[#6b806e]">Privéresultaat · alleen deze browser</p>
+        <h3 className="mt-1 text-sm font-bold text-[#33483c]" data-testid="quick-catch-result-title">{match?.title ?? result.input}</h3>
+        <p className="mt-1 text-[10px] text-[#748177]">
+          {match ? "Exacte match met een gepubliceerde Catch" : result.kind === "https_url" ? "Link door jou aangeleverd · niet opgehaald of gecontroleerd" : "Adres of idee · niet aan een gepubliceerde Catch gekoppeld"}
+        </p>
+      </div>
+      <button type="button" onClick={onClear} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#d7ddd5] px-3 text-[10px] font-semibold text-[#617267]" data-testid="button-clear-quick-catch">
+        <Trash2 size={13} /> Verwijder
+      </button>
+    </div>
+    {match ? <>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <Fact label="Locatie" value={match.location ?? "Onbekend"} />
+        <Fact label="Vraagprijs" value={match.askingPrice == null ? "Onbekend" : euro.format(match.askingPrice)} />
+        <Fact label="Golden" value={match.golden.score == null ? "Niet te scoren" : `${match.golden.score}% · ${match.golden.earnedPoints} punten`} />
+      </div>
+      <p className="mt-3 text-[10px] leading-5 text-[#66766a]" data-testid="quick-catch-score-explanation">
+        {matchedCriteria.length
+          ? `Bron-onderbouwde matches: ${matchedCriteria.map((item) => item.label).join(", ")}.`
+          : "Nog geen bron-onderbouwde matches; onbekend krijgt geen positieve punten."}
+        {unknownCriteria.length > 0 && ` ${unknownCriteria.length} criteria blijven onbekend.`}
+      </p>
+      <p className="mt-2 text-[10px] text-[#66766a]">Bron: <a href={match.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline" data-testid="quick-catch-match-source">{match.sourceLabel}</a></p>
+    </> : <>
+      <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-[#68766b]" data-testid="quick-catch-score-explanation">
+        <CircleHelp size={15} className="mt-0.5 shrink-0" />
+        {result.scoreExplanation}
+      </p>
+      {result.sourceUrl && <p className="mt-2 text-[10px] text-[#66766a]">Aangeleverde link: <a href={result.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline" data-testid="quick-catch-user-link">open zelf</a></p>}
+    </>}
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#e4e9e3] pt-3">
+      <p className="inline-flex items-center gap-1.5 text-[10px] text-[#68766b]"><CheckCircle2 size={13} /> Geen object gepubliceerd, contact gelegd of bod gedaan.</p>
+      <Link href="/golden-profiel" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#edf4ef] px-3 text-[10px] font-bold text-[#315c45]" data-testid="link-quick-catch-golden">
+        Golden vergelijken <ArrowUpRight size={12} />
+      </Link>
+    </div>
+  </div>;
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-lg bg-[#f5f7f2] p-3"><p className="text-[9px] uppercase tracking-[.1em] text-[#829087]">{label}</p><p className="mt-1 text-xs font-semibold text-[#40584a]" data-testid={`quick-catch-fact-${label.toLowerCase()}`}>{value}</p></div>;
+}
