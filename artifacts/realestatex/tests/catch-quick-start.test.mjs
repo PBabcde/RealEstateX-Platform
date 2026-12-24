@@ -106,8 +106,10 @@ test("only an exact active published item with a matching source can enrich a pr
   assert.equal(result.match.golden.criteria.find((item) => item.key === "location")?.status, "match");
   assert.equal(result.match.golden.criteria.find((item) => item.key === "budget")?.status, "match");
   assert.equal(result.match.golden.criteria.find((item) => item.key === "strategy")?.status, "unknown");
-  assert.equal(result.match.golden.criteria.find((item) => item.key === "energy")?.status, "unknown");
+  assert.equal(result.match.golden.criteria.find((item) => item.key === "energy")?.status, "data_available");
   assert.equal(result.match.eliCriteria.positiveCount, 3);
+  assert.equal(result.match.eliCriteria.knownCount, 3);
+  assert.equal(result.match.eliCriteria.criteria.length, 11);
   assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "energy_label")?.status, "match");
   assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "floor_area")?.status, "match");
   assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "historic")?.status, "unknown");

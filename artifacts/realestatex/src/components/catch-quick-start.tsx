@@ -116,6 +116,9 @@ function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult
   const match = result.match;
   const matchedCriteria = match?.golden.criteria.filter((item) => item.status === "match") ?? [];
   const unknownCriteria = match?.golden.criteria.filter((item) => item.status === "unknown") ?? [];
+  const hasScorableGoldenFacts = Boolean(match?.golden.criteria.some(
+    (item) => item.status === "match" || item.status === "mismatch",
+  ));
   return <div className="mt-4 rounded-xl border border-[#d2ddd2] bg-white p-4 sm:p-5" data-testid="quick-catch-result">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -133,7 +136,8 @@ function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
         <Fact label="Locatie" value={match.location ?? "Onbekend"} />
         <Fact label="Vraagprijs" value={match.askingPrice == null ? "Onbekend" : euro.format(match.askingPrice)} />
-        <Fact label="Golden" value={match.golden.score == null ? "Niet te scoren" : `${match.golden.score}% · ${match.golden.earnedPoints} punten`} />
+        <Fact label="Zoekring" value={match.ring === "ring1" ? "Ring 1 · Gorinchem e.o." : match.ring === "ring2" ? "Ring 2 · Het Gooi" : match.region ?? "Onbekend"} />
+        <Fact label="Golden" value={!hasScorableGoldenFacts || match.golden.score == null ? "Niet te scoren" : `${match.golden.score}% · ${match.golden.earnedPoints} punten`} />
       </div>
       <p className="mt-3 text-xs font-semibold text-[#40584a]" data-testid="quick-catch-eli-score">
         {match.eliCriteria.knownCount === 0
@@ -146,7 +150,7 @@ function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult
         <ul className="mt-2 space-y-2">
           {match.eliCriteria.criteria.map((criterion) => <li key={criterion.key} className="border-t border-[#e7ebe5] pt-2 text-[10px]" data-testid={`quick-catch-criterion-${criterion.key}`}>
             <p className="font-semibold text-[#40584a]">{criterion.label} · {criterion.status === "match" ? "onderbouwd signaal" : criterion.status === "mismatch" ? "niet passend volgens bron" : "onbekend"}</p>
-            {criterion.value && <p className="mt-0.5 text-[#68766b]">{criterion.value} · “{criterion.citationExcerpt}”</p>}
+            {criterion.value && <p className="mt-0.5 text-[#68766b]">{criterion.value} · “{criterion.citationExcerpt}” · <a href={match.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">bron</a></p>}
           </li>)}
         </ul>
       </details>

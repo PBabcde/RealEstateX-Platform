@@ -47,6 +47,16 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
         sourceUrl,
         citationExcerpt: "De openbare objectomschrijving vermeldt Gorinchem als plaats.",
       },
+      floor_area: {
+        value: "260 m²",
+        sourceUrl,
+        citationExcerpt: "De openbare objectomschrijving vermeldt 260 m² woonoppervlak.",
+      },
+      permit_renovation: {
+        value: "Vergunningbereidheid is bevestigd",
+        sourceUrl,
+        citationExcerpt: "De bron noemt dat vergunningbereidheid voor verbouw aanwezig is.",
+      },
     };
     await pool.query(`
       INSERT INTO catch_scan_sources

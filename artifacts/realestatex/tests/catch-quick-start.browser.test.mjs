@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const getPort = () => new Promise((resolve) => {
+  const server = createServer();
+  server.listen(0, "127.0.0.1", () => {
+    const value = server.address().port;
+    server.close(() => resolve(value));
+  });
+});
+const port = await getPort();
+const debugPort = await getPort();
+const profile = await mkdtemp(path.join(tmpdir(), "catch-quick-start-ui-"));
+const vite = spawn("pnpm", ["exec", "vite", "--config", "tests/vite.catch-quick-start.config.ts", "--host", "127.0.0.1"], {
+  cwd: packageDir,
+  env: { ...process.env, PORT: String(port), BASE_PATH: "/", NODE_ENV: "test" },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+let viteOutput = "";
+vite.stdout.on("data", (chunk) => { viteOutput += chunk; });
+vite.stderr.on("data", (chunk) => { viteOutput += chunk; });
+let browser;
+let browserOutput = "";
+let socket;
+
+try {
+  const url = `http://127.0.0.1:${port}/tests/catch-quick-start.html`;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      if ((await fetch(url)).ok) break;
+    } catch {}
+    if (vite.exitCode !== null || attempt > 300) throw new Error(`Test Vite did not start: ${viteOutput}`);
+    await sleep(200);
+  }
+  browser = spawn(process.env.CHROMIUM_PATH || "/repl/tools/bin/chromium", [
+    "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run",
+    "--remote-allow-origins=*", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "about:blank",
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+  browser.stdout.on("data", (chunk) => { browserOutput += chunk; });
+  browser.stderr.on("data", (chunk) => { browserOutput += chunk; });
+  let target;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      target = (await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json()).find((entry) => entry.type === "page");
+    } catch {}
+    if (target) break;
+    if (browser.exitCode !== null || attempt > 600) throw new Error(`Chromium did not start: ${browserOutput}`);
+    await sleep(100);
+  }
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let id = 0;
+  const pending = new Map();
+  socket.addEventListener("message", ({ data }) => {
+    const message = JSON.parse(data);
+    const callback = pending.get(message.id);
+    if (!callback) return;
+    pending.delete(message.id);
+    message.error ? callback.reject(new Error(`${callback.method}: ${message.error.message}`)) : callback.resolve(message.result);
+  });
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const messageId = ++id;
+    pending.set(messageId, { method, resolve, reject });
+    socket.send(JSON.stringify({ id: messageId, method, params }));
+  });
+  await send("Page.navigate", { url });
+  await send("Runtime.enable");
+  const evaluate = async (expression) => {
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result?.value;
+  };
+  const waitFor = async (expression, message) => {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      if (await evaluate(expression)) return;
+      await sleep(100);
+    }
+    throw new Error(message);
+  };
+
+  await waitFor("Boolean(document.querySelector('[data-testid=\"form-quick-catch\"]'))", "Quick Catch-formulier verscheen niet.");
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="input-quick-catch"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, "Langendijk 15 Gorinchem");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector('[data-testid="button-quick-catch-submit"]').click();
+  })()`);
+  await waitFor("Boolean(document.querySelector('[data-testid=\"quick-catch-result\"]'))", "Privéresultaat verscheen niet.");
+  const result = await evaluate(`(() => ({
+    input: document.querySelector('[data-testid="quick-catch-result-title"]')?.textContent,
+    explanation: document.querySelector('[data-testid="quick-catch-score-explanation"]')?.textContent,
+    privacy: document.querySelector('[data-testid="status-quick-catch-storage"]')?.textContent,
+    saved: Boolean(localStorage.getItem("realestatex-private-quick-catch-v1"))
+  }))()`);
+  assert.equal(result.input, "Langendijk 15 Gorinchem");
+  assert.match(result.explanation, /alle kenmerken blijven onbekend/u);
+  assert.match(result.privacy, /Er is geen invoer naar de server gestuurd/u);
+  assert.equal(result.saved, true);
+
+  await send("Page.reload");
+  await waitFor(
+    `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="form-quick-catch"]'))`,
+    "Pagina laadde niet opnieuw voor de persistentietest.",
+  );
+  await waitFor("Boolean(document.querySelector('[data-testid=\"quick-catch-result\"]'))", "Privéresultaat bleef niet staan na vernieuwen.");
+  await evaluate(`document.querySelector('[data-testid="button-clear-quick-catch"]').click()`);
+  await waitFor("!document.querySelector('[data-testid=\"quick-catch-result\"]')", "Wissen verwijderde het privéresultaat niet.");
+  const cleared = await evaluate("localStorage.getItem('realestatex-private-quick-catch-v1')");
+  assert.equal(cleared, null);
+  console.log("Browserflow: invoer gaf een lokaal privéresultaat met onbekende facts; refresh behield het en wissen verwijderde het.");
+} finally {
+  socket?.close();
+  browser?.kill("SIGTERM");
+  vite.kill("SIGTERM");
+  await sleep(300);
+  await rm(profile, { recursive: true, force: true });
+}

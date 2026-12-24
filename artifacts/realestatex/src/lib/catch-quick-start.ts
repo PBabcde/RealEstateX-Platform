@@ -328,7 +328,10 @@ export function readPrivateQuickCatchResult(storage: Pick<Storage, "getItem">): 
       !parsed || typeof parsed !== "object" ||
       (parsed as Partial<PrivateQuickCatchResult>).version !== 1 ||
       typeof (parsed as Partial<PrivateQuickCatchResult>).input !== "string" ||
-      typeof (parsed as Partial<PrivateQuickCatchResult>).submittedAt !== "string"
+      typeof (parsed as Partial<PrivateQuickCatchResult>).submittedAt !== "string" ||
+      !["https_url", "address_or_idea"].includes((parsed as Partial<PrivateQuickCatchResult>).kind ?? "") ||
+      !((parsed as Partial<PrivateQuickCatchResult>).match === null ||
+        typeof (parsed as Partial<PrivateQuickCatchResult>).match === "object")
     ) return null;
     return parsed as PrivateQuickCatchResult;
   } catch {

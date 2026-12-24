@@ -114,6 +114,7 @@ test("two-click quick start stays on homepage and keeps source management under 
   assert.match(quickStart, /localStorage/u);
   assert.match(quickStart, /geen toegestane automatische aanbodconnector actief/iu);
   assert.match(quickStart, /Golden vergelijken/u);
+  assert.match(quickStart, /!hasScorableGoldenFacts \|\| match\.golden\.score == null \? "Niet te scoren"/u);
   assert.match(quickStartLogic, /alle kenmerken blijven onbekend en krijgen geen punten/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-sources/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-manual-entry/u);
