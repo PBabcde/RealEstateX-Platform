@@ -8,8 +8,7 @@ import {
   type MatchScore,
 } from "./catch-golden.ts";
 
-export const QUICK_CATCH_STORAGE_KEY = "realestatex-private-quick-catch-v1";
-const MAX_QUICK_INPUT_LENGTH = 500;
+const MAX_QUICK_INPUT_LENGTH = 240;
 
 export type QuickCatchInputKind = "https_url" | "address_or_idea";
 
@@ -357,38 +356,3 @@ export function createPrivateQuickCatchResult(
   };
 }
 
-export function readPrivateQuickCatchResult(storage: Pick<Storage, "getItem">): PrivateQuickCatchResult | null {
-  try {
-    const raw = storage.getItem(QUICK_CATCH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      !parsed || typeof parsed !== "object" ||
-      (parsed as Partial<PrivateQuickCatchResult>).version !== 1 ||
-      typeof (parsed as Partial<PrivateQuickCatchResult>).input !== "string" ||
-      typeof (parsed as Partial<PrivateQuickCatchResult>).submittedAt !== "string" ||
-      !["https_url", "address_or_idea"].includes((parsed as Partial<PrivateQuickCatchResult>).kind ?? "") ||
-      !((parsed as Partial<PrivateQuickCatchResult>).match === null ||
-        typeof (parsed as Partial<PrivateQuickCatchResult>).match === "object")
-    ) return null;
-    return parsed as PrivateQuickCatchResult;
-  } catch {
-    return null;
-  }
-}
-
-export function savePrivateQuickCatchResult(
-  result: PrivateQuickCatchResult,
-  storage: Pick<Storage, "setItem">,
-): boolean {
-  try {
-    storage.setItem(QUICK_CATCH_STORAGE_KEY, JSON.stringify(result));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function clearPrivateQuickCatchResult(storage: Pick<Storage, "removeItem">): void {
-  storage.removeItem(QUICK_CATCH_STORAGE_KEY);
-}

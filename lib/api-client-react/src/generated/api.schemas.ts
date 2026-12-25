@@ -1222,6 +1222,122 @@ export interface InvestmentAddress {
   address: string;
 }
 
+export interface PropertyEnrichmentRequest {
+  /**
+     * Address or place text; URLs and ideas are never fetched as web pages.
+     * @minLength 1
+     * @maxLength 240
+     */
+  query: string;
+}
+
+export interface PropertyEnrichmentFieldEvidence {
+  value: string;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: string;
+  citationExcerpt: string;
+}
+
+export type PropertyEnrichmentCriterionKey = typeof PropertyEnrichmentCriterionKey[keyof typeof PropertyEnrichmentCriterionKey];
+
+
+export const PropertyEnrichmentCriterionKey = {
+  energy_label: 'energy_label',
+  a1_location: 'a1_location',
+  transformation: 'transformation',
+  permit_renovation: 'permit_renovation',
+  apartment_rental_sale: 'apartment_rental_sale',
+  parking: 'parking',
+  floor_area: 'floor_area',
+  use_restrictions: 'use_restrictions',
+  historic: 'historic',
+  waterfront: 'waterfront',
+  view: 'view',
+} as const;
+
+export type PropertyEnrichmentCriterionStatus = typeof PropertyEnrichmentCriterionStatus[keyof typeof PropertyEnrichmentCriterionStatus];
+
+
+export const PropertyEnrichmentCriterionStatus = {
+  match: 'match',
+  mismatch: 'mismatch',
+  unknown: 'unknown',
+} as const;
+
+export interface PropertyEnrichmentCriterion {
+  key: PropertyEnrichmentCriterionKey;
+  label: string;
+  status: PropertyEnrichmentCriterionStatus;
+  evidence?: PropertyEnrichmentFieldEvidence | null;
+}
+
+export type PropertyEnrichmentSourceStateStatus = typeof PropertyEnrichmentSourceStateStatus[keyof typeof PropertyEnrichmentSourceStateStatus];
+
+
+export const PropertyEnrichmentSourceStateStatus = {
+  active: 'active',
+  empty: 'empty',
+  unavailable: 'unavailable',
+  partial: 'partial',
+  not_checked: 'not_checked',
+} as const;
+
+export interface PropertyEnrichmentSourceState {
+  provider: string;
+  status: PropertyEnrichmentSourceStateStatus;
+  message: string;
+}
+
+export type PropertyEnrichmentItemEvidence = {[key: string]: PropertyEnrichmentFieldEvidence};
+
+export type PropertyEnrichmentItemScore = {
+  /** @minimum 0 */
+  positivePoints: number;
+  /** @minimum 0 */
+  knownCriteria: number;
+  totalCriteria: 11;
+};
+
+export interface PropertyEnrichmentItem {
+  address: string;
+  municipality: string;
+  /** @nullable */
+  askingPriceEur: number | null;
+  /** @nullable */
+  floorAreaSqm: number | null;
+  /** @nullable */
+  energyLabel: string | null;
+  /** @nullable */
+  wozValueEur: number | null;
+  /** @nullable */
+  buildYear: number | null;
+  usePurposes: string[];
+  /** @nullable */
+  buildingStatus: string | null;
+  evidence: PropertyEnrichmentItemEvidence;
+  criteria: PropertyEnrichmentCriterion[];
+  score: PropertyEnrichmentItemScore;
+}
+
+export type PropertyEnrichmentResponseStatus = typeof PropertyEnrichmentResponseStatus[keyof typeof PropertyEnrichmentResponseStatus];
+
+
+export const PropertyEnrichmentResponseStatus = {
+  matched: 'matched',
+  multiple: 'multiple',
+  empty: 'empty',
+  unavailable: 'unavailable',
+  unsupported: 'unsupported',
+} as const;
+
+export interface PropertyEnrichmentResponse {
+  status: PropertyEnrichmentResponseStatus;
+  message: string;
+  sourceStates: PropertyEnrichmentSourceState[];
+  results: PropertyEnrichmentItem[];
+}
+
 export type AddressEvidenceStatus = typeof AddressEvidenceStatus[keyof typeof AddressEvidenceStatus];
 
 

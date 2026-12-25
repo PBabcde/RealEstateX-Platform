@@ -20,6 +20,7 @@ import energyxRouter from "./energyx";
 import controlRoomRouter from "./control-room";
 import homepageRouter from "./homepage";
 import catchScannerRouter from "./catch-scanner";
+import propertyEnrichmentRouter from "./property-enrichment";
 
 const router: IRouter = Router();
 
@@ -29,6 +30,7 @@ router.use(adminAccessRouter);
 router.use(publicCalculatorsRouter);
 router.use(homepageRouter);
 router.use(catchScannerRouter);
+router.use(propertyEnrichmentRouter);
 router.use(accountRouter);
 // Legacy domain routers have router-wide auth guards. Dispatch only the
 // explicitly allowed administrator surfaces before those guards.

@@ -55,6 +55,26 @@ paths:
               schema: { $ref: '#/components/schemas/AddressEvidence' }
         '400':
           description: Invalid address input
+  /property-enrichment/lookup:
+    post:
+      operationId: lookupPropertyEnrichment
+      tags: [enterprise]
+      summary: Resolve an address against public PDOK and BAG data without saving the query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PropertyEnrichmentRequest' }
+      responses:
+        '200':
+          description: Public address results, explicit source states, or an honest empty/error state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PropertyEnrichmentResponse' }
+        '400':
+          description: Invalid address query
+        '429':
+          description: Too many address lookups
   /admin/pin-login:
     post:
       operationId: createAdminPinSession
@@ -3621,6 +3641,92 @@ components:
       required: [address]
       properties:
         address: { type: string, minLength: 1, maxLength: 240 }
+    PropertyEnrichmentRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 240
+          description: Address or place text; URLs and ideas are never fetched as web pages.
+    PropertyEnrichmentFieldEvidence:
+      type: object
+      additionalProperties: false
+      required: [value, sourceName, sourceUrl, retrievedAt, citationExcerpt]
+      properties:
+        value: { type: string }
+        sourceName: { type: string }
+        sourceUrl: { type: string, format: uri }
+        retrievedAt: { type: string, format: date-time }
+        citationExcerpt: { type: string }
+    PropertyEnrichmentCriterion:
+      type: object
+      additionalProperties: false
+      required: [key, label, status]
+      properties:
+        key:
+          type: string
+          enum: [energy_label, a1_location, transformation, permit_renovation, apartment_rental_sale, parking, floor_area, use_restrictions, historic, waterfront, view]
+        label: { type: string }
+        status: { type: string, enum: [match, mismatch, unknown] }
+        evidence:
+          oneOf:
+            - $ref: '#/components/schemas/PropertyEnrichmentFieldEvidence'
+            - type: 'null'
+    PropertyEnrichmentSourceState:
+      type: object
+      additionalProperties: false
+      required: [provider, status, message]
+      properties:
+        provider: { type: string }
+        status: { type: string, enum: [active, empty, unavailable, partial, not_checked] }
+        message: { type: string }
+    PropertyEnrichmentItem:
+      type: object
+      additionalProperties: false
+      required: [address, municipality, askingPriceEur, floorAreaSqm, energyLabel, wozValueEur, buildYear, usePurposes, buildingStatus, evidence, criteria, score]
+      properties:
+        address: { type: string }
+        municipality: { type: string }
+        askingPriceEur: { type: [number, 'null'] }
+        floorAreaSqm: { type: [number, 'null'] }
+        energyLabel: { type: [string, 'null'] }
+        wozValueEur: { type: [number, 'null'] }
+        buildYear: { type: [integer, 'null'] }
+        usePurposes:
+          type: array
+          items: { type: string }
+        buildingStatus: { type: [string, 'null'] }
+        evidence:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/PropertyEnrichmentFieldEvidence'
+        criteria:
+          type: array
+          items: { $ref: '#/components/schemas/PropertyEnrichmentCriterion' }
+        score:
+          type: object
+          additionalProperties: false
+          required: [positivePoints, knownCriteria, totalCriteria]
+          properties:
+            positivePoints: { type: integer, minimum: 0 }
+            knownCriteria: { type: integer, minimum: 0 }
+            totalCriteria: { type: integer, const: 11 }
+    PropertyEnrichmentResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, sourceStates, results]
+      properties:
+        status: { type: string, enum: [matched, multiple, empty, unavailable, unsupported] }
+        message: { type: string }
+        sourceStates:
+          type: array
+          items: { $ref: '#/components/schemas/PropertyEnrichmentSourceState' }
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/PropertyEnrichmentItem' }
     AddressEvidence:
       type: object
       required: [address, status, source, checkedAt]

@@ -29,6 +29,69 @@ export const LookupInvestmentAddressResponse = zod.object({
 
 
 /**
+ * @summary Resolve an address against public PDOK and BAG data without saving the query
+ */
+export const lookupPropertyEnrichmentBodyQueryMax = 240;
+
+
+
+export const LookupPropertyEnrichmentBody = zod.object({
+  "query": zod.string().min(1).max(lookupPropertyEnrichmentBodyQueryMax).describe('Address or place text; URLs and ideas are never fetched as web pages.')
+})
+
+export const lookupPropertyEnrichmentResponseResultsItemScorePositivePointsMin = 0;
+
+export const lookupPropertyEnrichmentResponseResultsItemScoreKnownCriteriaMin = 0;
+
+
+
+export const LookupPropertyEnrichmentResponse = zod.object({
+  "status": zod.enum(['matched', 'multiple', 'empty', 'unavailable', 'unsupported']),
+  "message": zod.string(),
+  "sourceStates": zod.array(zod.object({
+  "provider": zod.string(),
+  "status": zod.enum(['active', 'empty', 'unavailable', 'partial', 'not_checked']),
+  "message": zod.string()
+})),
+  "results": zod.array(zod.object({
+  "address": zod.string(),
+  "municipality": zod.string(),
+  "askingPriceEur": zod.number().nullable(),
+  "floorAreaSqm": zod.number().nullable(),
+  "energyLabel": zod.string().nullable(),
+  "wozValueEur": zod.number().nullable(),
+  "buildYear": zod.number().int().nullable(),
+  "usePurposes": zod.array(zod.string()),
+  "buildingStatus": zod.string().nullable(),
+  "evidence": zod.record(zod.string(), zod.object({
+  "value": zod.string(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "retrievedAt": zod.coerce.date(),
+  "citationExcerpt": zod.string()
+})),
+  "criteria": zod.array(zod.object({
+  "key": zod.enum(['energy_label', 'a1_location', 'transformation', 'permit_renovation', 'apartment_rental_sale', 'parking', 'floor_area', 'use_restrictions', 'historic', 'waterfront', 'view']),
+  "label": zod.string(),
+  "status": zod.enum(['match', 'mismatch', 'unknown']),
+  "evidence": zod.union([zod.object({
+  "value": zod.string(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "retrievedAt": zod.coerce.date(),
+  "citationExcerpt": zod.string()
+}),zod.null()]).optional()
+})),
+  "score": zod.object({
+  "positivePoints": zod.number().int().min(lookupPropertyEnrichmentResponseResultsItemScorePositivePointsMin),
+  "knownCriteria": zod.number().int().min(lookupPropertyEnrichmentResponseResultsItemScoreKnownCriteriaMin),
+  "totalCriteria": zod.literal(11)
+})
+}))
+})
+
+
+/**
  * @summary Validate the installation admin PIN and set an eight-hour HttpOnly cookie
  */
 export const createAdminPinSessionBodyPinMin = 4;

@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import {
   getListHomepageCatchesQueryKey,
+  useLookupPropertyEnrichment,
   useListHomepageCatches,
+  type PropertyEnrichmentResponse,
 } from "@workspace/api-client-react";
 import { ArrowUpRight, CheckCircle2, CircleHelp, LoaderCircle, Search, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import {
   createPrivateQuickCatchResult,
-  clearPrivateQuickCatchResult,
-  readPrivateQuickCatchResult,
-  savePrivateQuickCatchResult,
   validateQuickCatchInput,
   type PrivateQuickCatchResult,
 } from "@/lib/catch-quick-start";
+import { CatchEnrichmentResults } from "./catch-enrichment-results";
 import {
   createDefaultGoldenProfile,
   GOLDEN_PROFILE_STORAGE_KEY,
@@ -26,20 +26,20 @@ export function CatchQuickStart() {
   const catches = useListHomepageCatches({
     query: { retry: false, queryKey: getListHomepageCatchesQueryKey() },
   });
+  const enrichmentLookup = useLookupPropertyEnrichment();
   const published = useMemo(() => catches.data ?? [], [catches.data]);
   const [value, setValue] = useState("");
   const [result, setResult] = useState<PrivateQuickCatchResult | null>(null);
+  const [enriched, setEnriched] = useState<PropertyEnrichmentResponse | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    setResult(readPrivateQuickCatchResult(window.localStorage));
-  }, []);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
+    setResult(null);
+    setEnriched(null);
     if (catches.isLoading) {
       setNotice("Gepubliceerde Catch-gegevens worden nog geladen.");
       return;
@@ -60,19 +60,31 @@ export function CatchQuickStart() {
       setError("Dit resultaat kon niet worden gemaakt. Controleer de invoer.");
       return;
     }
-    setResult(next);
+    const query = value.trim();
     setValue("");
-    if (!savePrivateQuickCatchResult(next, window.localStorage)) {
-      setNotice("Resultaat staat nu op dit scherm, maar kon niet in deze browser worden bewaard.");
-    } else {
-      setNotice("Privéresultaat bewaard in deze browser. Er is geen invoer naar de server gestuurd.");
+    if (next.match) {
+      setResult(next);
+      setNotice("Er is een exacte match met bestaande gepubliceerde Catch-data gevonden.");
+      return;
+    }
+    if (next.kind === "https_url") {
+      setResult(next);
+      setNotice("Deze link is niet opgehaald. Alleen een adres of plaats wordt naar de openbare adresdienst gestuurd.");
+      return;
+    }
+    setNotice("Adres of plaats wordt alleen voor deze controle naar PDOK gestuurd en niet door RealEstateX bewaard of gelogd.");
+    try {
+      setEnriched(await enrichmentLookup.mutateAsync({ data: { query } }));
+    } catch {
+      setResult(next);
+      setError("PDOK/BAG kon niet worden geraadpleegd. Dit is een verbindingsfout, geen lege zoekuitkomst.");
     }
   }
 
   function clearResult() {
-    clearPrivateQuickCatchResult(window.localStorage);
     setResult(null);
-    setNotice("Het privéresultaat is uit deze browser verwijderd.");
+    setEnriched(null);
+    setNotice("Het resultaat is van dit scherm verwijderd.");
   }
 
   return <section
@@ -82,9 +94,9 @@ export function CatchQuickStart() {
   >
     <div className="mx-auto max-w-5xl">
       <div>
-        <p className="mono text-[10px] font-semibold uppercase tracking-[.16em] text-[#64806d]">Zoeken op gepubliceerde brongegevens</p>
+        <p className="mono text-[10px] font-semibold uppercase tracking-[.16em] text-[#64806d]">Zoeken op bron-onderbouwde gegevens</p>
         <h2 id="quick-catch-title" className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34] sm:text-3xl">Zoek op straat, plaats of omgeving</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#637568]">Bekijk in één stap een bron-onderbouwde Catch uit de bestaande publicaties. Een ingevoerd adres, idee of link wordt niet extern opgehaald; onbekende kenmerken blijven onbekend.</p>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#637568]">Bekijk een bestaande gepubliceerde Catch of openbare adresgegevens uit PDOK/BAG. Een adres wordt alleen voor de lookup naar PDOK gestuurd; links, aanbodpagina’s en vrije ideeën worden niet als websites opgehaald.</p>
       </div>
       <form onSubmit={submit} className="mt-4 rounded-2xl border border-[#d6dfd6] bg-[#f8fbf7] p-3 sm:p-4" data-testid="form-quick-catch">
         <label htmlFor="quick-catch-input" className="sr-only">Zoek op straat, plaats of omgeving</label>
@@ -101,19 +113,21 @@ export function CatchQuickStart() {
             aria-label="Zoek op straat, plaats of omgeving"
             data-testid="input-quick-catch"
           />
-          <button type="submit" disabled={catches.isLoading} aria-busy={catches.isLoading} className="inline-flex min-h-16 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#29483a] px-6 text-sm font-bold text-[#f7f4eb] transition hover:bg-[#20392e] disabled:cursor-wait disabled:opacity-65" data-testid="button-quick-catch-submit">
-            {catches.isLoading ? <><LoaderCircle size={17} className="animate-spin" /> Gegevens laden</> : <><Search size={17} /> Zoek</>}
+          <button type="submit" disabled={catches.isLoading || enrichmentLookup.isPending} aria-busy={catches.isLoading || enrichmentLookup.isPending} className="inline-flex min-h-16 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#29483a] px-6 text-sm font-bold text-[#f7f4eb] transition hover:bg-[#20392e] disabled:cursor-wait disabled:opacity-65" data-testid="button-quick-catch-submit">
+            {catches.isLoading || enrichmentLookup.isPending ? <><LoaderCircle size={17} className="animate-spin" /> Gegevens laden</> : <><Search size={17} /> Zoek</>}
           </button>
         </div>
-        <p id="quick-catch-privacy" className="mt-2 text-[10px] leading-4 text-[#718072]">Alleen bestaande, gepubliceerde Catch-data wordt doorzocht. Invoer blijft privé in deze browser; er is geen toegestane automatische aanbodconnector actief.</p>
+        <p id="quick-catch-privacy" className="mt-2 text-[10px] leading-4 text-[#718072]">PDOK/BAG levert adres- en gebouwregistraties, geen koop- of verhuuraanbod. RealEstateX slaat de zoekinvoer niet op; er is geen aanbodconnector actief.</p>
         {catches.isLoading && <p className="mt-2 inline-flex items-center gap-1.5 text-[10px] text-[#718072]" role="status" data-testid="status-quick-catch-data"><LoaderCircle size={12} className="animate-spin" /> Gepubliceerde brongegevens laden…</p>}
         {catches.isError && <p className="mt-2 text-[10px] text-[#8a5c4f]" role="status" data-testid="error-quick-catch-data">Gepubliceerde gegevens zijn niet beschikbaar; dit resultaat blijft onbekend.</p>}
+        {enrichmentLookup.isPending && <p className="mt-2 text-xs text-[#637568]" role="status" data-testid="status-property-enrichment">PDOK/BAG wordt geraadpleegd…</p>}
         {error && <p className="mt-2 text-xs font-semibold text-[#8a5146]" role="alert" data-testid="error-quick-catch-input">{error}</p>}
       </form>
     </div>
 
     {notice && <p className="mt-3 text-[10px] text-[#637568]" role="status" data-testid="status-quick-catch-storage">{notice}</p>}
     {result && <QuickCatchResult result={result} onClear={clearResult} />}
+    {enriched && <CatchEnrichmentResults result={enriched} />}
   </section>;
 }
 
