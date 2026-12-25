@@ -9,6 +9,7 @@ const BAG_ROOT = new URL("https://api.pdok.nl/kadaster/bag/ogc/v2/");
 const MAX_RESULTS = 3;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1_000;
+const UPSTREAM_TIMEOUT_MS = 12_000;
 
 const locationResponseSchema = z.object({
   response: z.object({
@@ -17,6 +18,7 @@ const locationResponseSchema = z.object({
       gemeentenaam: z.string().min(1),
       nummeraanduiding_id: z.string().regex(/^\d{16}$/u),
       adresseerbaarobject_id: z.string().regex(/^\d{16}$/u),
+      id: z.string().optional(),
     }).passthrough()),
   }),
 });
@@ -113,6 +115,16 @@ function normalizedQuery(query: string): string {
   return query.normalize("NFKC").trim().toLocaleLowerCase("nl-NL").replace(/\s+/gu, " ");
 }
 
+function normalizedAddress(value: string): string {
+  return value.normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase("nl-NL")
+    .replace(/\b\d{4}\s?[a-z]{2}\b/gu, " ")
+    .replace(/[^\p{Letter}\p{Number}]+/gu, " ")
+    .trim()
+    .replace(/\s+/gu, " ");
+}
+
 function cacheKey(query: string): string {
   return createHash("sha256").update(normalizedQuery(query)).digest("hex");
 }
@@ -134,6 +146,13 @@ function evidence(
   citationExcerpt: string,
 ): Evidence {
   return { value, sourceName, sourceUrl, retrievedAt, citationExcerpt };
+}
+
+function locationRecordUrl(id: string | undefined): string {
+  if (!id || !/^[A-Za-z0-9_-]{1,100}$/u.test(id)) return LOCATIONSERVER_DOCUMENTATION;
+  const url = new URL("https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup");
+  url.searchParams.set("id", id);
+  return url.toString();
 }
 
 async function readJson(fetcher: Fetcher, url: URL, signal: AbortSignal): Promise<unknown> {
@@ -182,17 +201,18 @@ function itemFromLocation(
   location: z.infer<typeof locationResponseSchema>["response"]["docs"][number],
   retrievedAt: string,
 ): PropertyEnrichmentItem {
+  const sourceUrl = locationRecordUrl(location.id);
   const addressEvidence = evidence(
     location.weergavenaam,
     "PDOK Locatieserver",
-    LOCATIONSERVER_DOCUMENTATION,
+    sourceUrl,
     retrievedAt,
     `PDOK Locatieserver geeft het adres weer als: ${location.weergavenaam}.`,
   );
   const municipalityEvidence = evidence(
     location.gemeentenaam,
     "PDOK Locatieserver",
-    LOCATIONSERVER_DOCUMENTATION,
+    sourceUrl,
     retrievedAt,
     `PDOK Locatieserver noemt de gemeente ${location.gemeentenaam}.`,
   );
@@ -239,7 +259,7 @@ async function addBagEvidence(
 
   let vbo: z.infer<typeof bagFeatureCollectionSchema>;
   try {
-    const body = await readJson(fetcher, vboUrl, AbortSignal.timeout(5_000));
+    const body = await readJson(fetcher, vboUrl, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS));
     vbo = bagFeatureCollectionSchema.parse(body);
   } catch {
     return "unavailable";
@@ -278,7 +298,7 @@ async function addBagEvidence(
   const pandUrl = pandHref ? safeBagItemUrl(pandHref) : null;
   if (pandUrl) {
     try {
-      const pand = bagPandSchema.parse(await readJson(fetcher, pandUrl, AbortSignal.timeout(5_000)));
+      const pand = bagPandSchema.parse(await readJson(fetcher, pandUrl, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)));
       const pandProperties = pand.properties;
       wholeResidentialBuilding =
         usePurposes.includes("woonfunctie") &&
@@ -345,7 +365,7 @@ async function fetchEnrichment(
   let locations: z.infer<typeof locationResponseSchema>;
   try {
     locations = locationResponseSchema.parse(
-      await readJson(fetcher, searchUrl, AbortSignal.timeout(5_000)),
+      await readJson(fetcher, searchUrl, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)),
     );
   } catch {
     return {
@@ -359,7 +379,12 @@ async function fetchEnrichment(
     };
   }
 
-  const docs = locations.response.docs.slice(0, MAX_RESULTS);
+  const queryAddress = normalizedAddress(query);
+  const exactAddressMatches = locations.response.docs.filter(
+    (doc) => normalizedAddress(doc.weergavenaam) === queryAddress,
+  );
+  const docs = (exactAddressMatches.length === 1 ? exactAddressMatches : locations.response.docs)
+    .slice(0, MAX_RESULTS);
   if (docs.length === 0) {
     return {
       status: "empty",
@@ -374,9 +399,10 @@ async function fetchEnrichment(
 
   const retrievedAt = now().toISOString();
   const results = docs.map((doc) => itemFromLocation(doc, retrievedAt));
-  const bagStates = await Promise.all(
-    docs.map((doc, index) => addBagEvidence(results[index]!, doc.adresseerbaarobject_id, retrievedAt, fetcher)),
-  );
+  const bagStates: ("active" | "empty" | "unavailable" | "partial")[] = [];
+  for (const [index, doc] of docs.entries()) {
+    bagStates.push(await addBagEvidence(results[index]!, doc.adresseerbaarobject_id, retrievedAt, fetcher));
+  }
   const activeBagCount = bagStates.filter((state) => state === "active").length;
   const emptyBagCount = bagStates.filter((state) => state === "empty").length;
   const bagStatus = activeBagCount === bagStates.length
@@ -428,7 +454,10 @@ export function createPropertyEnrichmentLookup(options: {
     if (existing) cache.delete(key);
 
     const result = await fetchEnrichment(query, fetcher, now);
-    cache.set(key, { expiresAt: nowMs + cacheTtlMs, result });
+    const effectiveTtl = result.status === "unavailable"
+      ? Math.min(cacheTtlMs, 30_000)
+      : cacheTtlMs;
+    cache.set(key, { expiresAt: nowMs + effectiveTtl, result });
     if (cache.size > MAX_CACHE_ENTRIES) {
       for (const [entryKey, value] of cache) {
         if (value.expiresAt <= nowMs || cache.size > MAX_CACHE_ENTRIES) cache.delete(entryKey);

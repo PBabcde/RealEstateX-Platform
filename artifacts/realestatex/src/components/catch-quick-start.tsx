@@ -106,7 +106,7 @@ export function CatchQuickStart() {
             value={value}
             onChange={(event) => setValue(event.target.value)}
             className={inputClass}
-            maxLength={500}
+            maxLength={240}
             autoComplete="off"
             placeholder="Zoek op straat, plaats of omgeving"
             aria-describedby="quick-catch-privacy"

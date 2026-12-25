@@ -37,11 +37,12 @@ function fixtureFetcher(options = {}) {
       return Response.json({
         response: {
           docs: [{
+            id: "adr-test-langendijk-15",
             weergavenaam: "Langendijk 15, 4201CG Gorinchem",
             gemeentenaam: "Gorinchem",
     nummeraanduiding_id: "0512200000034921",
     adresseerbaarobject_id: "0512010000016309",
-          }],
+          }, ...(options.additionalLocations ?? [])],
         },
       });
     }
@@ -97,6 +98,7 @@ test("Langendijk fixture returns BAG evidence and does not invent listing, energ
   assert.equal(item.evidence.floorAreaSqm?.sourceName, "BAG · PDOK OGC API");
   assert.equal(item.evidence.floorAreaSqm?.retrievedAt, retrievedAt);
   assert.equal(item.evidence.buildYear?.sourceName, "BAG · PDOK OGC API");
+  assert.equal(new URL(item.evidence.address?.sourceUrl).searchParams.get("id"), "adr-test-langendijk-15");
   assert.equal(calls.length, 3);
   const serialized = JSON.stringify(result);
   assert.doesNotMatch(serialized, /525000|473000|80056722|https:\/\/www\.funda\.nl/u);
@@ -120,6 +122,24 @@ test("a missing address result is distinct from a provider failure", async () =>
   assert.equal(unavailable.status, "unavailable");
   assert.equal(unavailable.sourceStates[0]?.status, "unavailable");
   assert.equal(unavailable.sourceStates[1]?.status, "not_checked");
+});
+
+test("an exact address lookup enriches only the exact PDOK match", async () => {
+  const { fetcher, calls } = fixtureFetcher({
+    additionalLocations: [{
+      id: "adr-other-property",
+      weergavenaam: "Langendijk 17, 4201CG Gorinchem",
+      gemeentenaam: "Gorinchem",
+      nummeraanduiding_id: "0512200000034922",
+      adresseerbaarobject_id: "0512010000016310",
+    }],
+  });
+  const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
+  const result = await lookup("Langendijk 15 Gorinchem");
+  assert.equal(result.status, "matched");
+  assert.equal(result.results.length, 1);
+  assert.match(result.results[0]?.address ?? "", /Langendijk 15/u);
+  assert.equal(calls.filter((url) => url.pathname.endsWith("/collections/verblijfsobject/items")).length, 1);
 });
 
 test("a failed BAG detail call does not erase the resolved address or pretend the field is empty", async () => {

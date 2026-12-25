@@ -88,14 +88,14 @@ const enrichmentFixture: PropertyEnrichmentResponse = {
       address: {
         value: "Langendijk 15, 4201CG Gorinchem",
         sourceName: "PDOK Locatieserver",
-        sourceUrl: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free",
+        sourceUrl: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup?id=adr-test-langendijk-15",
         retrievedAt: "2026-12-25T12:00:00.000Z",
         citationExcerpt: "PDOK Locatieserver geeft dit testadres weer.",
       },
       municipality: {
         value: "Gorinchem",
         sourceName: "PDOK Locatieserver",
-        sourceUrl: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free",
+        sourceUrl: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup?id=adr-test-langendijk-15",
         retrievedAt: "2026-12-25T12:00:00.000Z",
         citationExcerpt: "PDOK Locatieserver noemt Gorinchem als gemeente voor dit testadres.",
       },

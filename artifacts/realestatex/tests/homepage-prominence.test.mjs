@@ -30,6 +30,10 @@ const quickStartLogic = readFileSync(
   new URL("../src/lib/catch-quick-start.ts", import.meta.url),
   "utf8",
 );
+const enrichmentResults = readFileSync(
+  new URL("../src/components/catch-enrichment-results.tsx", import.meta.url),
+  "utf8",
+);
 
 test("Catch and Golden are prominent on the public homepage", () => {
   assert.match(landing, /data-testid="button-hero-catch"/u);
@@ -112,7 +116,7 @@ test("two-click quick start stays on homepage and keeps source management under 
   assert.match(quickStart, /aria-label="Zoek op straat, plaats of omgeving"/u);
   assert.match(quickStart, /data-testid="input-quick-catch"/u);
   assert.match(quickStart, /data-testid="button-quick-catch-submit"/u);
-  assert.ok(quickStart.includes("disabled={catches.isLoading} aria-busy={catches.isLoading}"));
+  assert.ok(quickStart.includes("disabled={catches.isLoading || enrichmentLookup.isPending} aria-busy={catches.isLoading || enrichmentLookup.isPending}"));
   assert.match(quickStart, /Gepubliceerde Catch-gegevens worden nog geladen/u);
   assert.match(quickStart, /data-testid="quick-catch-result"/u);
   assert.match(quickStart, /quick-catch-unknown-fields/u);
@@ -120,10 +124,14 @@ test("two-click quick start stays on homepage and keeps source management under 
   assert.match(quickStart, /Fact label="Energielabel"/u);
   assert.match(quickStart, /Fact label="Golden-score"/u);
   assert.match(quickStart, /localStorage/u);
-  assert.match(quickStart, /geen toegestane automatische aanbodconnector actief/iu);
+  assert.doesNotMatch(quickStart, /savePrivateQuickCatchResult|readPrivateQuickCatchResult/u);
+  assert.match(quickStart, /geen aanbodconnector actief/iu);
   assert.match(quickStart, /Golden vergelijken/u);
   assert.match(quickStart, /!hasScorableGoldenFacts \|\| match\.golden\.score == null \? "Niet te scoren"/u);
   assert.match(quickStartLogic, /alle kenmerken blijven onbekend en krijgen geen punten/u);
+  assert.match(enrichmentResults, /BAG-oppervlakte VBO/u);
+  assert.match(enrichmentResults, /Vraagprijs, energielabel en WOZ zijn onbekend/u);
+  assert.match(enrichmentResults, /Geen aanbod is opgehaald/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-sources/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-manual-entry/u);
 });
