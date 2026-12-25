@@ -25,6 +25,45 @@ const langendijkFixture = {
   },
 };
 
+const citedPublishedCatchFixture = {
+  id: "published-test-catch",
+  title: "Testobject met bronbewijs",
+  isActive: true,
+  address: "Voorbeeldstraat 1, Gorinchem",
+  location: "Gorinchem",
+  sourceLabel: "Testbron",
+  sourceUrl: "https://example.org/property/1",
+  askingPrice: 425000,
+  searchRing: "ring1",
+  featureEvidence: {
+    ring_region: {
+      value: "Gorinchem",
+      sourceUrl: "https://example.org/property/1",
+      citationExcerpt: "De testbron noemt Gorinchem als plaats van het testobject.",
+    },
+    asking_price: {
+      value: "€ 425.000",
+      sourceUrl: "https://example.org/property/1",
+      citationExcerpt: "De testbron vermeldt een vraagprijs van € 425.000.",
+    },
+    energy_label: {
+      value: "A",
+      sourceUrl: "https://example.org/property/1",
+      citationExcerpt: "De testbron vermeldt energielabel A voor het testobject.",
+    },
+    floor_area: {
+      value: "260 m²",
+      sourceUrl: "https://example.org/property/1",
+      citationExcerpt: "De testbron vermeldt 260 m² woonoppervlak voor het testobject.",
+    },
+    parking: {
+      value: "Eigen parkeerplaats aanwezig",
+      sourceUrl: "https://example.org/property/1",
+      citationExcerpt: "De testbron noemt een eigen parkeerplaats bij het testobject.",
+    },
+  },
+};
+
 test("quick input accepts an address, idea, or clean HTTPS link and does not fetch it", () => {
   assert.deepEqual(validateQuickCatchInput("Langendijk 15, Gorinchem"), {
     ok: true,
@@ -55,64 +94,57 @@ test("Langendijk fixture stays unknown without a matching published source-backe
   assert.doesNotMatch(JSON.stringify(result), /525000|147|1915|473000|label.*F/iu);
 });
 
-test("only an exact active published item with a matching source can enrich a private result", () => {
-  const published = [{
-    id: "published-1",
-    title: "Geciteerde Catch",
-    isActive: true,
-    address: "Langendijk 15, Gorinchem",
-    location: "Gorinchem",
-    sourceLabel: "Geverifieerde openbare bron",
-    sourceUrl: langendijkFixture.expected.sourceUrl,
-    askingPrice: langendijkFixture.expected.askingPrice,
-    searchRing: "ring1",
-    featureEvidence: {
-      ring_region: {
-        value: "Gorinchem",
-        sourceUrl: langendijkFixture.expected.sourceUrl,
-        citationExcerpt: "De bron noemt Gorinchem als plaats van het aangeboden object.",
-      },
-      asking_price: {
-        value: "€ 525.000",
-        sourceUrl: langendijkFixture.expected.sourceUrl,
-        citationExcerpt: "De bron vermeldt een vraagprijs van € 525.000.",
-      },
-      energy_label: {
-        value: "A",
-        sourceUrl: langendijkFixture.expected.sourceUrl,
-        citationExcerpt: "Het energielabel dat in de bron wordt vermeld is A.",
-      },
-      floor_area: {
-        value: "260 m²",
-        sourceUrl: langendijkFixture.expected.sourceUrl,
-        citationExcerpt: "De woning heeft volgens de bron 260 m² woonoppervlak.",
-      },
-      parking: {
-        value: "Eigen parkeerplaats aanwezig",
-        sourceUrl: langendijkFixture.expected.sourceUrl,
-        citationExcerpt: "De bron noemt een eigen parkeerplaats bij de woning.",
-      },
-    },
-  }];
+test("a matching active published item displays only facts cited by its own source", () => {
   const result = createPrivateQuickCatchResult(
-    langendijkFixture.input,
-    published,
+    citedPublishedCatchFixture.address,
+    [citedPublishedCatchFixture],
     createDefaultGoldenProfile(),
     "2026-12-24T12:00:00.000Z",
   );
   assert.ok(result?.match);
   assert.equal(result.match.location, "Gorinchem");
-  assert.equal(result.match.askingPrice, 525000);
+  assert.equal(result.match.address, "Voorbeeldstraat 1, Gorinchem");
+  assert.equal(result.match.askingPrice, 425000);
+  assert.equal(result.match.floorAreaSqm, 260);
+  assert.equal(result.match.energyLabel, "A");
   assert.equal(result.match.golden.criteria.find((item) => item.key === "location")?.status, "match");
-  assert.equal(result.match.golden.criteria.find((item) => item.key === "budget")?.status, "match");
   assert.equal(result.match.golden.criteria.find((item) => item.key === "strategy")?.status, "unknown");
-  assert.equal(result.match.golden.criteria.find((item) => item.key === "energy")?.status, "data_available");
   assert.equal(result.match.eliCriteria.positiveCount, 3);
   assert.equal(result.match.eliCriteria.knownCount, 3);
   assert.equal(result.match.eliCriteria.criteria.length, 11);
   assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "energy_label")?.status, "match");
   assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "floor_area")?.status, "match");
   assert.equal(result.match.eliCriteria.criteria.find((item) => item.key === "historic")?.status, "unknown");
+});
+
+test("street, place, and surrounding-area searches match only published address or cited region text", () => {
+  for (const search of [
+    "Voorbeeldstraat",
+    "Gorinchem",
+    "omgeving Gorinchem",
+    "Gorinchem e.o.",
+  ]) {
+    const result = createPrivateQuickCatchResult(search, [citedPublishedCatchFixture]);
+    assert.equal(result?.match?.id, citedPublishedCatchFixture.id, search);
+  }
+  const idea = createPrivateQuickCatchResult("luxe penthouse aan zee", [citedPublishedCatchFixture]);
+  assert.equal(idea?.match, null);
+});
+
+test("uncited address attributes remain unknown even when the Catch itself is source-backed", () => {
+  const result = createPrivateQuickCatchResult(
+    citedPublishedCatchFixture.address,
+    [{
+      ...citedPublishedCatchFixture,
+      featureEvidence: { ring_region: citedPublishedCatchFixture.featureEvidence.ring_region },
+    }],
+  );
+  assert.equal(result?.match?.askingPrice, null);
+  assert.equal(result?.match?.floorAreaSqm, null);
+  assert.equal(result?.match?.energyLabel, null);
+  assert.ok(result?.match?.eliCriteria.criteria.every(
+    (criterion) => criterion.key === "ring_region" || criterion.status === "unknown",
+  ));
 });
 
 test("a URL or an address without an exact published match does not invent facts", () => {

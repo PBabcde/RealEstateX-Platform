@@ -108,9 +108,17 @@ test("homepage catch carousel uses published items and preserves reduced-motion 
 
 test("two-click quick start stays on homepage and keeps source management under advanced PIN control", () => {
   assert.match(landing, /<CatchQuickStart \/>/u);
+  assert.match(quickStart, /placeholder="Zoek op straat, plaats of omgeving"/u);
+  assert.match(quickStart, /aria-label="Zoek op straat, plaats of omgeving"/u);
   assert.match(quickStart, /data-testid="input-quick-catch"/u);
   assert.match(quickStart, /data-testid="button-quick-catch-submit"/u);
+  assert.ok(quickStart.includes("disabled={catches.isLoading} aria-busy={catches.isLoading}"));
+  assert.match(quickStart, /Gepubliceerde Catch-gegevens worden nog geladen/u);
   assert.match(quickStart, /data-testid="quick-catch-result"/u);
+  assert.match(quickStart, /quick-catch-unknown-fields/u);
+  assert.match(quickStart, /Fact label="Woonoppervlak"/u);
+  assert.match(quickStart, /Fact label="Energielabel"/u);
+  assert.match(quickStart, /Fact label="Golden-score"/u);
   assert.match(quickStart, /localStorage/u);
   assert.match(quickStart, /geen toegestane automatische aanbodconnector actief/iu);
   assert.match(quickStart, /Golden vergelijken/u);
@@ -118,4 +126,12 @@ test("two-click quick start stays on homepage and keeps source management under 
   assert.match(quickStartLogic, /alle kenmerken blijven onbekend en krijgen geen punten/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-sources/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-manual-entry/u);
+});
+
+test("daily Catch highlight and single search field appear before the hero", () => {
+  const quickSearch = landing.indexOf("<CatchQuickStart />");
+  const dailyCatch = landing.indexOf("<HomepageCatchOfTheDay />");
+  const hero = landing.indexOf('data-testid="button-hero-catch"');
+  assert.ok(quickSearch >= 0 && dailyCatch > quickSearch && hero > dailyCatch);
+  assert.equal((quickStart.match(/data-testid="input-quick-catch"/gu) ?? []).length, 1);
 });

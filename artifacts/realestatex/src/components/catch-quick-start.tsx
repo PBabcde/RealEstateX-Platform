@@ -3,7 +3,7 @@ import {
   getListHomepageCatchesQueryKey,
   useListHomepageCatches,
 } from "@workspace/api-client-react";
-import { ArrowUpRight, CheckCircle2, CircleHelp, LoaderCircle, Trash2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, CircleHelp, LoaderCircle, Search, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import {
   createPrivateQuickCatchResult,
@@ -19,7 +19,7 @@ import {
   parseGoldenProfile,
 } from "@/lib/catch-golden";
 
-const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[#d1d9d0] bg-white px-4 text-sm text-[#263b34] outline-none transition placeholder:text-[#89958b] focus:border-[#52765d] focus:ring-2 focus:ring-[#52765d]/15";
+const inputClass = "min-h-16 w-full rounded-xl border border-[#d1d9d0] bg-white px-4 text-base text-[#263b34] outline-none transition placeholder:text-[#89958b] focus:border-[#52765d] focus:ring-2 focus:ring-[#52765d]/15";
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 
 export function CatchQuickStart() {
@@ -40,6 +40,10 @@ export function CatchQuickStart() {
     event.preventDefault();
     setError("");
     setNotice("");
+    if (catches.isLoading) {
+      setNotice("Gepubliceerde Catch-gegevens worden nog geladen.");
+      return;
+    }
     const validation = validateQuickCatchInput(value);
     if (!validation.ok) {
       setError(validation.message);
@@ -72,19 +76,19 @@ export function CatchQuickStart() {
   }
 
   return <section
-    className="mx-auto mb-6 max-w-7xl rounded-2xl border border-[#cdd9cf] bg-[#e9f0e9] p-5 shadow-[0_10px_30px_rgba(41,61,53,.05)] sm:p-7"
+    className="mx-auto mb-5 max-w-7xl rounded-2xl border border-[#cdd9cf] bg-[#e9f0e9] p-5 shadow-[0_10px_30px_rgba(41,61,53,.05)] sm:p-7"
     aria-labelledby="quick-catch-title"
     data-testid="section-quick-catch-start"
   >
-    <div className="grid gap-5 lg:grid-cols-[.9fr_1.1fr] lg:items-start">
+    <div className="mx-auto max-w-5xl">
       <div>
-        <p className="mono text-[10px] font-semibold uppercase tracking-[.16em] text-[#64806d]">Twee stappen · invoer en resultaat</p>
-        <h2 id="quick-catch-title" className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34]">Laat RealEstateX het voorwerk ordenen.</h2>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-[#637568]">Vul een adres, HTTPS-link of idee in. We vergelijken alleen met bestaande, gepubliceerde Catch-gegevens met bronbewijs. We halen de link niet op en verzinnen geen ontbrekende kenmerken.</p>
+        <p className="mono text-[10px] font-semibold uppercase tracking-[.16em] text-[#64806d]">Zoeken op gepubliceerde brongegevens</p>
+        <h2 id="quick-catch-title" className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34] sm:text-3xl">Zoek op straat, plaats of omgeving</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#637568]">Bekijk in één stap een bron-onderbouwde Catch uit de bestaande publicaties. Een ingevoerd adres, idee of link wordt niet extern opgehaald; onbekende kenmerken blijven onbekend.</p>
       </div>
-      <form onSubmit={submit} className="rounded-xl border border-[#d6dfd6] bg-[#f8fbf7] p-4" data-testid="form-quick-catch">
-        <label htmlFor="quick-catch-input" className="block text-xs font-bold text-[#40584a]">Wat wil je bekijken?</label>
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+      <form onSubmit={submit} className="mt-4 rounded-2xl border border-[#d6dfd6] bg-[#f8fbf7] p-3 sm:p-4" data-testid="form-quick-catch">
+        <label htmlFor="quick-catch-input" className="sr-only">Zoek op straat, plaats of omgeving</label>
+        <div className="flex flex-col gap-2 sm:flex-row">
           <input
             id="quick-catch-input"
             value={value}
@@ -92,15 +96,16 @@ export function CatchQuickStart() {
             className={inputClass}
             maxLength={500}
             autoComplete="off"
-            placeholder="Adres, https://-link of idee"
+            placeholder="Zoek op straat, plaats of omgeving"
             aria-describedby="quick-catch-privacy"
+            aria-label="Zoek op straat, plaats of omgeving"
             data-testid="input-quick-catch"
           />
-          <button type="submit" className="mt-2 min-h-12 shrink-0 rounded-xl bg-[#29483a] px-5 text-xs font-bold text-[#f7f4eb] transition hover:bg-[#20392e] sm:mt-2" data-testid="button-quick-catch-submit">
-            Bekijk resultaat
+          <button type="submit" disabled={catches.isLoading} aria-busy={catches.isLoading} className="inline-flex min-h-16 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#29483a] px-6 text-sm font-bold text-[#f7f4eb] transition hover:bg-[#20392e] disabled:cursor-wait disabled:opacity-65" data-testid="button-quick-catch-submit">
+            {catches.isLoading ? <><LoaderCircle size={17} className="animate-spin" /> Gegevens laden</> : <><Search size={17} /> Zoek</>}
           </button>
         </div>
-        <p id="quick-catch-privacy" className="mt-2 text-[10px] leading-4 text-[#718072]">Invoer en privéresultaat blijven in deze browser. Er is geen toegestane automatische aanbodconnector actief.</p>
+        <p id="quick-catch-privacy" className="mt-2 text-[10px] leading-4 text-[#718072]">Alleen bestaande, gepubliceerde Catch-data wordt doorzocht. Invoer blijft privé in deze browser; er is geen toegestane automatische aanbodconnector actief.</p>
         {catches.isLoading && <p className="mt-2 inline-flex items-center gap-1.5 text-[10px] text-[#718072]" role="status" data-testid="status-quick-catch-data"><LoaderCircle size={12} className="animate-spin" /> Gepubliceerde brongegevens laden…</p>}
         {catches.isError && <p className="mt-2 text-[10px] text-[#8a5c4f]" role="status" data-testid="error-quick-catch-data">Gepubliceerde gegevens zijn niet beschikbaar; dit resultaat blijft onbekend.</p>}
         {error && <p className="mt-2 text-xs font-semibold text-[#8a5146]" role="alert" data-testid="error-quick-catch-input">{error}</p>}
@@ -133,11 +138,12 @@ function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult
       </button>
     </div>
     {match ? <>
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        <Fact label="Locatie" value={match.location ?? "Onbekend"} />
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <Fact label="Adres / plaats" value={match.address?.trim() || match.location || "Onbekend"} />
         <Fact label="Vraagprijs" value={match.askingPrice == null ? "Onbekend" : euro.format(match.askingPrice)} />
-        <Fact label="Zoekring" value={match.ring === "ring1" ? "Ring 1 · Gorinchem e.o." : match.ring === "ring2" ? "Ring 2 · Het Gooi" : match.region ?? "Onbekend"} />
-        <Fact label="Golden" value={!hasScorableGoldenFacts || match.golden.score == null ? "Niet te scoren" : `${match.golden.score}% · ${match.golden.earnedPoints} punten`} />
+        <Fact label="Woonoppervlak" value={match.floorAreaSqm == null ? "Onbekend" : `${new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 }).format(match.floorAreaSqm)} m²`} />
+        <Fact label="Energielabel" value={match.energyLabel ?? "Onbekend"} />
+        <Fact label="Golden-score" value={!hasScorableGoldenFacts || match.golden.score == null ? "Niet te scoren" : `${match.golden.score}% · ${match.golden.earnedPoints} punten`} />
       </div>
       <p className="mt-3 text-xs font-semibold text-[#40584a]" data-testid="quick-catch-eli-score">
         {match.eliCriteria.knownCount === 0
@@ -162,6 +168,13 @@ function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult
       </p>
       <p className="mt-2 text-[10px] text-[#66766a]">Bron: <a href={match.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline" data-testid="quick-catch-match-source">{match.sourceLabel}</a></p>
     </> : <>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5" data-testid="quick-catch-unknown-fields">
+        <Fact label="Adres / plaats" value="Onbekend" />
+        <Fact label="Vraagprijs" value="Onbekend" />
+        <Fact label="Woonoppervlak" value="Onbekend" />
+        <Fact label="Energielabel" value="Onbekend" />
+        <Fact label="Golden-score" value="Niet te scoren" />
+      </div>
       <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-[#68766b]" data-testid="quick-catch-score-explanation">
         <CircleHelp size={15} className="mt-0.5 shrink-0" />
         {result.scoreExplanation}

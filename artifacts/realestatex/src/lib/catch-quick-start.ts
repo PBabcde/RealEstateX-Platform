@@ -24,6 +24,8 @@ export interface QuickCatchMatch {
   title: string;
   address: string | null;
   location: string | null;
+  floorAreaSqm: number | null;
+  energyLabel: string | null;
   sourceLabel: string;
   sourceUrl: string;
   askingPrice: number | null;
@@ -132,6 +134,13 @@ function canonicalUrl(value: string): string | null {
   return url.toString();
 }
 
+function normalizeSearchTerm(value: string): string {
+  return normalizeExact(value)
+    .replace(/^(?:in de omgeving van|omgeving van|omgeving|regio)\s+/u, "")
+    .replace(/\s+(?:e\s+o|en omgeving)$/u, "")
+    .trim();
+}
+
 function hasCitedFeature(
   item: PublishedQuickCatch,
   key: string,
@@ -143,6 +152,22 @@ function hasCitedFeature(
     evidence.sourceUrl === item.sourceUrl &&
     safeHttpsUrl(evidence.sourceUrl),
   );
+}
+
+function citedFloorAreaSqm(item: PublishedQuickCatch): number | null {
+  if (!hasCitedFeature(item, "floor_area")) return null;
+  const match = item.featureEvidence?.floor_area?.value.match(
+    /(\d{1,5}(?:[,.]\d{1,2})?)\s*(?:m²|m2|vierkante meter)/iu,
+  );
+  if (!match) return null;
+  const area = Number(match[1].replace(",", "."));
+  return Number.isFinite(area) && area > 0 ? area : null;
+}
+
+function citedEnergyLabel(item: PublishedQuickCatch): string | null {
+  if (!hasCitedFeature(item, "energy_label")) return null;
+  const label = item.featureEvidence?.energy_label?.value.trim();
+  return label || null;
 }
 
 function verifiedFacts(item: PublishedQuickCatch): CatchCandidateFacts {
@@ -245,14 +270,25 @@ function findPublishedMatch(
   published: readonly PublishedQuickCatch[],
 ): PublishedQuickCatch | null {
   const inputUrl = input.sourceUrl ? canonicalUrl(input.sourceUrl) : null;
-  const inputText = normalizeExact(input.value);
+  const inputText = normalizeSearchTerm(input.value);
   return published.find((item) => {
     if (!item.isActive || !item.sourceLabel?.trim() || !item.sourceUrl || !safeHttpsUrl(item.sourceUrl)) {
       return false;
     }
     const itemUrl = canonicalUrl(item.sourceUrl);
     if (inputUrl && itemUrl && inputUrl === itemUrl) return true;
-    return Boolean(item.address?.trim() && normalizeExact(item.address) === inputText);
+    if (inputUrl || inputText.length < 3) return false;
+    const citedLocation = hasCitedFeature(item, "ring_region")
+      ? item.featureEvidence?.ring_region?.value
+      : null;
+    const searchableFields = [item.address, citedLocation]
+      .filter((field): field is string => Boolean(field?.trim()))
+      .map(normalizeExact);
+    return searchableFields.some((field) =>
+      field === inputText ||
+      field.includes(inputText) ||
+      (field.length >= 4 && inputText.includes(field)),
+    );
   }) ?? null;
 }
 
@@ -307,6 +343,8 @@ export function createPrivateQuickCatchResult(
       title: match.title || "Titel onbekend",
       address: match.address ?? null,
       location: locationEvidence ? match.featureEvidence?.ring_region?.value ?? null : null,
+      floorAreaSqm: citedFloorAreaSqm(match),
+      energyLabel: citedEnergyLabel(match),
       sourceLabel: match.sourceLabel!.trim(),
       sourceUrl,
       askingPrice: priceEvidence && typeof match.askingPrice === "number" ? match.askingPrice : null,

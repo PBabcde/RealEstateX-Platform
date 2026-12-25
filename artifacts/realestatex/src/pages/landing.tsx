@@ -92,6 +92,10 @@ export function Landing() {
 
       <CatchQuickStart />
 
+      <div id="catch-of-the-day" className="scroll-mt-5 pt-3">
+        <HomepageCatchOfTheDay />
+      </div>
+
       <section className="relative grid min-h-[440px] items-center gap-8 py-8 sm:py-12 lg:grid-cols-[1.1fr_.9fr] lg:py-16" aria-labelledby="hero-title">
         <div className="absolute -right-20 top-8 -z-0 hidden h-[390px] w-[390px] rounded-full border border-[#d6d9cc] lg:block" aria-hidden="true"><div className="absolute inset-8 rounded-full border border-[#d6d9cc]" /><div className="absolute inset-[68px] rounded-full border border-dashed border-[#c9d0c2]" /><div className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#b9854b]" /><span className="absolute left-[27%] top-[18%] h-2 w-2 rounded-full bg-[#64836c]" /><span className="absolute bottom-[18%] right-[24%] h-2 w-2 rounded-full bg-[#64836c]" /></div>
         <div className="relative z-[1]">
@@ -114,10 +118,6 @@ export function Landing() {
           </div>
         </aside>
       </section>
-
-      <div id="catch-of-the-day" className="scroll-mt-5 pt-3">
-        <HomepageCatchOfTheDay />
-      </div>
 
       <section className="mt-6 grid gap-4 md:grid-cols-[1fr_1.3fr]" aria-label="Zoekringen en profiel">
         <article className="rounded-2xl border border-[#d9ddd1] bg-[#e8ede3] p-5 sm:p-7" data-testid="section-search-rings">

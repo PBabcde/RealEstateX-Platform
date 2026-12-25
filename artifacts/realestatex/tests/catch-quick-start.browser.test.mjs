@@ -90,6 +90,8 @@ try {
   };
 
   await waitFor("Boolean(document.querySelector('[data-testid=\"form-quick-catch\"]'))", "Quick Catch-formulier verscheen niet.");
+  const inputPrompt = await evaluate(`document.querySelector('[data-testid="input-quick-catch"]')?.getAttribute("placeholder")`);
+  assert.equal(inputPrompt, "Zoek op straat, plaats of omgeving");
   await evaluate(`(() => {
     const input = document.querySelector('[data-testid="input-quick-catch"]');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -102,11 +104,17 @@ try {
   const result = await evaluate(`(() => ({
     input: document.querySelector('[data-testid="quick-catch-result-title"]')?.textContent,
     explanation: document.querySelector('[data-testid="quick-catch-score-explanation"]')?.textContent,
+    unknownFields: document.querySelector('[data-testid="quick-catch-unknown-fields"]')?.textContent,
     privacy: document.querySelector('[data-testid="status-quick-catch-storage"]')?.textContent,
     saved: Boolean(localStorage.getItem("realestatex-private-quick-catch-v1"))
   }))()`);
   assert.equal(result.input, "Langendijk 15 Gorinchem");
   assert.match(result.explanation, /alle kenmerken blijven onbekend/u);
+  assert.match(result.unknownFields, /Adres \/ plaatsOnbekend/u);
+  assert.match(result.unknownFields, /VraagprijsOnbekend/u);
+  assert.match(result.unknownFields, /WoonoppervlakOnbekend/u);
+  assert.match(result.unknownFields, /EnergielabelOnbekend/u);
+  assert.match(result.unknownFields, /Golden-scoreNiet te scoren/u);
   assert.match(result.privacy, /Er is geen invoer naar de server gestuurd/u);
   assert.equal(result.saved, true);
 
@@ -120,7 +128,43 @@ try {
   await waitFor("!document.querySelector('[data-testid=\"quick-catch-result\"]')", "Wissen verwijderde het privéresultaat niet.");
   const cleared = await evaluate("localStorage.getItem('realestatex-private-quick-catch-v1')");
   assert.equal(cleared, null);
-  console.log("Browserflow: invoer gaf een lokaal privéresultaat met onbekende facts; refresh behield het en wissen verwijderde het.");
+
+  await send("Page.navigate", { url: `${url}?source=published` });
+  await waitFor(
+    `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="form-quick-catch"]'))`,
+    "Testpagina met gepubliceerde bronfixture laadde niet.",
+  );
+  await waitFor(
+    "!document.querySelector('[data-testid=\"status-quick-catch-data\"]')",
+    "Gepubliceerde testbron laadde niet.",
+  );
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="input-quick-catch"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, "omgeving Gorinchem");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector('[data-testid="button-quick-catch-submit"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="quick-catch-fact-woonoppervlak"]')?.textContent.includes("260")`,
+    "Bron-onderbouwd resultaat met woonoppervlak verscheen niet.",
+  );
+  const citedFacts = await evaluate(`(() => ({
+    address: document.querySelector('[data-testid="quick-catch-fact-adres / plaats"]')?.textContent,
+    price: document.querySelector('[data-testid="quick-catch-fact-vraagprijs"]')?.textContent,
+    area: document.querySelector('[data-testid="quick-catch-fact-woonoppervlak"]')?.textContent,
+    energy: document.querySelector('[data-testid="quick-catch-fact-energielabel"]')?.textContent,
+    score: document.querySelector('[data-testid="quick-catch-fact-golden-score"]')?.textContent,
+    source: document.querySelector('[data-testid="quick-catch-match-source"]')?.getAttribute("href")
+  }))()`);
+  assert.match(citedFacts.address, /Voorbeeldstraat 1, Gorinchem/u);
+  assert.match(citedFacts.price, /425\.000/u);
+  assert.match(citedFacts.area, /260/u);
+  assert.equal(citedFacts.energy, "A");
+  assert.doesNotMatch(citedFacts.score, /Niet te scoren/u);
+  assert.equal(citedFacts.source, "https://example.org/property/1");
+  console.log("Browserflow: adres/omgeving gaf een lokaal onbekend resultaat; bronfixture gaf alleen geciteerde prijs, m², label en Golden-score.");
 } finally {
   socket?.close();
   browser?.kill("SIGTERM");
