@@ -100,34 +100,42 @@ try {
     input.dispatchEvent(new Event("change", { bubbles: true }));
     document.querySelector('[data-testid="button-quick-catch-submit"]').click();
   })()`);
-  await waitFor("Boolean(document.querySelector('[data-testid=\"quick-catch-result\"]'))", "Privéresultaat verscheen niet.");
+  await waitFor("Boolean(document.querySelector('[data-testid=\"property-enrichment-results\"]'))", "PDOK/BAG-testresultaat verscheen niet.");
   const result = await evaluate(`(() => ({
-    input: document.querySelector('[data-testid="quick-catch-result-title"]')?.textContent,
-    explanation: document.querySelector('[data-testid="quick-catch-score-explanation"]')?.textContent,
-    unknownFields: document.querySelector('[data-testid="quick-catch-unknown-fields"]')?.textContent,
-    privacy: document.querySelector('[data-testid="status-quick-catch-storage"]')?.textContent,
+    address: document.querySelector('[data-testid="enriched-property-title-0"]')?.textContent,
+    area: document.querySelector('[data-testid="enriched-fact-bag-oppervlakte-vbo"]')?.textContent,
+    year: document.querySelector('[data-testid="enriched-fact-bouwjaar"]')?.textContent,
+    price: document.querySelector('[data-testid="enriched-fact-vraagprijs"]')?.textContent,
+    energy: document.querySelector('[data-testid="enriched-fact-energielabel"]')?.textContent,
+    woz: document.querySelector('[data-testid="enriched-fact-woz"]')?.textContent,
+    score: document.querySelector('[data-testid="enriched-property-score-0"]')?.textContent,
+    evidence: document.querySelector('[data-testid="enriched-property-evidence-0"]')?.textContent,
+    sourceStates: document.querySelector('[data-testid="property-enrichment-source-states"]')?.textContent,
+    calls: (window).__propertyEnrichmentCalls,
     saved: Boolean(localStorage.getItem("realestatex-private-quick-catch-v1"))
   }))()`);
-  assert.equal(result.input, "Langendijk 15 Gorinchem");
-  assert.match(result.explanation, /alle kenmerken blijven onbekend/u);
-  assert.match(result.unknownFields, /Adres \/ plaatsOnbekend/u);
-  assert.match(result.unknownFields, /VraagprijsOnbekend/u);
-  assert.match(result.unknownFields, /WoonoppervlakOnbekend/u);
-  assert.match(result.unknownFields, /EnergielabelOnbekend/u);
-  assert.match(result.unknownFields, /Golden-scoreNiet te scoren/u);
-  assert.match(result.privacy, /Er is geen invoer naar de server gestuurd/u);
-  assert.equal(result.saved, true);
+  assert.match(result.address, /Langendijk 15/u);
+  assert.equal(result.area, "147 m²");
+  assert.equal(result.year, "1915");
+  assert.equal(result.price, "Onbekend");
+  assert.equal(result.energy, "Onbekend");
+  assert.equal(result.woz, "Onbekend");
+  assert.match(result.score, /0 pluspunten · 1\/11 bekend/u);
+  assert.match(result.evidence, /BAG · PDOK OGC API/u);
+  assert.match(result.evidence, /2026/u);
+  assert.match(result.sourceStates, /PDOK Locatieserver/u);
+  assert.match(result.sourceStates, /BAG · PDOK OGC API/u);
+  assert.deepEqual(result.calls, ["Langendijk 15 Gorinchem"]);
+  assert.equal(result.saved, false);
 
   await send("Page.reload");
   await waitFor(
     `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="form-quick-catch"]'))`,
-    "Pagina laadde niet opnieuw voor de persistentietest.",
+    "Pagina laadde niet opnieuw na de adrescontrole.",
   );
-  await waitFor("Boolean(document.querySelector('[data-testid=\"quick-catch-result\"]'))", "Privéresultaat bleef niet staan na vernieuwen.");
-  await evaluate(`document.querySelector('[data-testid="button-clear-quick-catch"]').click()`);
-  await waitFor("!document.querySelector('[data-testid=\"quick-catch-result\"]')", "Wissen verwijderde het privéresultaat niet.");
-  const cleared = await evaluate("localStorage.getItem('realestatex-private-quick-catch-v1')");
-  assert.equal(cleared, null);
+  await sleep(500);
+  const afterReload = await evaluate(`Boolean(document.querySelector('[data-testid="property-enrichment-results"]')) || Boolean(document.querySelector('[data-testid="quick-catch-result"]'))`);
+  assert.equal(afterReload, false);
 
   await send("Page.navigate", { url: `${url}?source=published` });
   await waitFor(
@@ -164,7 +172,7 @@ try {
   assert.equal(citedFacts.energy, "A");
   assert.doesNotMatch(citedFacts.score, /Niet te scoren/u);
   assert.equal(citedFacts.source, "https://example.org/property/1");
-  console.log("Browserflow: adres/omgeving gaf een lokaal onbekend resultaat; bronfixture gaf alleen geciteerde prijs, m², label en Golden-score.");
+  console.log("Browserflow: Langendijk gaf alleen BAG-onderbouwde oppervlakte/bouwjaar; prijs, energielabel en WOZ bleven onbekend en zoektekst werd niet lokaal bewaard.");
 } finally {
   socket?.close();
   browser?.kill("SIGTERM");

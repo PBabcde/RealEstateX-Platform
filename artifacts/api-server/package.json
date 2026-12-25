@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:homepage-catch": "node --experimental-strip-types --test ./tests/homepage-catch.test.mjs",
     "test:realestatex-dataflow": "node --experimental-strip-types --test ./tests/realestatex-dataflow.test.mjs",
-    "test:catch-scanner": "node --experimental-strip-types --test ./tests/catch-scanner.test.mjs"
+    "test:catch-scanner": "node --experimental-strip-types --test ./tests/catch-scanner.test.mjs",
+    "test:property-enrichment": "node --experimental-strip-types --test ./tests/property-enrichment.test.mjs"
   },
   "dependencies": {
     "@clerk/express": "^2.1.75",

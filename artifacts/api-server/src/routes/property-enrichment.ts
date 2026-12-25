@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   LookupPropertyEnrichmentBody,
-  PropertyEnrichmentResponse,
+  LookupPropertyEnrichmentResponse,
 } from "@workspace/api-zod";
 import { createRateLimiter } from "../lib/rate-limiter";
 import { lookupPropertyEnrichment, type PropertyEnrichmentResponse as EnrichmentResponse } from "../lib/property-enrichment";
@@ -19,7 +19,7 @@ export function createPropertyEnrichmentRouter(options: {
 
   router.post("/property-enrichment/lookup", async (req: Request, res: Response): Promise<void> => {
     const parsed = LookupPropertyEnrichmentBody.safeParse(req.body);
-    if (!parsed.success) {
+    if (!parsed.success || !parsed.data.query.trim()) {
       res.status(400).json({ error: "Vul een adres of plaats in." });
       return;
     }
@@ -34,7 +34,7 @@ export function createPropertyEnrichmentRouter(options: {
 
     res.setHeader("Cache-Control", "no-store");
     try {
-      res.json(PropertyEnrichmentResponse.parse(await lookup(parsed.data.query)));
+      res.json(LookupPropertyEnrichmentResponse.parse(await lookup(parsed.data.query)));
     } catch {
       // Do not log request content or upstream URLs, which may contain the address.
       res.status(503).json({

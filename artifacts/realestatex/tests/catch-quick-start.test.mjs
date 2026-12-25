@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createPrivateQuickCatchResult,
-  clearPrivateQuickCatchResult,
-  QUICK_CATCH_STORAGE_KEY,
-  readPrivateQuickCatchResult,
-  savePrivateQuickCatchResult,
   validateQuickCatchInput,
 } from "../src/lib/catch-quick-start.ts";
 import {
@@ -164,18 +160,7 @@ test("a URL or an address without an exact published match does not invent facts
   assert.match(result?.scoreExplanation ?? "", /niets opgehaald/u);
 });
 
-test("the private result is saved and cleared only in the supplied browser storage", () => {
-  const entries = new Map();
-  const storage = {
-    getItem: (key) => entries.get(key) ?? null,
-    setItem: (key, value) => entries.set(key, value),
-    removeItem: (key) => entries.delete(key),
-  };
-  const result = createPrivateQuickCatchResult("Gorinchem, nieuw idee", []);
-  assert.ok(result);
-  assert.equal(savePrivateQuickCatchResult(result, storage), true);
-  assert.deepEqual(readPrivateQuickCatchResult(storage), result);
-  assert.ok(entries.has(QUICK_CATCH_STORAGE_KEY));
-  clearPrivateQuickCatchResult(storage);
-  assert.equal(readPrivateQuickCatchResult(storage), null);
+test("quick lookup rejects text longer than the API accepts", () => {
+  assert.equal(validateQuickCatchInput("x".repeat(240)).ok, true);
+  assert.equal(validateQuickCatchInput("x".repeat(241)).ok, false);
 });

@@ -35,6 +35,7 @@ const bagFeatureCollectionSchema = z.object({
 
 const bagPandSchema = z.object({
   properties: z.object({
+    aantal_verblijfsobjecten: z.number().int().positive().nullable().optional(),
     bouwjaar: z.number().int().min(1000).max(3000).nullable().optional(),
     status: z.string().nullable().optional(),
   }).passthrough(),
@@ -145,7 +146,11 @@ function unknownCriterion(key: CriterionKey): Criterion {
   return { key, label: criterionLabels[key], status: "unknown" };
 }
 
-function buildCriteria(floorAreaSqm: number | null, floorAreaEvidence?: Evidence): Criterion[] {
+function buildCriteria(
+  floorAreaSqm: number | null,
+  floorAreaEvidence?: Evidence,
+  wholeResidentialBuilding = false,
+): Criterion[] {
   const criteria: Criterion[] = [
     unknownCriterion("energy_label"),
     unknownCriterion("a1_location"),
@@ -154,7 +159,7 @@ function buildCriteria(floorAreaSqm: number | null, floorAreaEvidence?: Evidence
     unknownCriterion("apartment_rental_sale"),
     unknownCriterion("parking"),
   ];
-  if (floorAreaSqm === null || !floorAreaEvidence) {
+  if (floorAreaSqm === null || !floorAreaEvidence || !wholeResidentialBuilding) {
     criteria.push(unknownCriterion("floor_area"));
   } else {
     criteria.push({
@@ -257,6 +262,7 @@ async function addBagEvidence(
     ? properties.gebruiksdoel.split(",").map((value) => value.trim()).filter(Boolean)
     : [];
   item.usePurposes = usePurposes;
+  let wholeResidentialBuilding = false;
   if (usePurposes.length > 0) {
     item.evidence.usePurposes = evidence(
       usePurposes.join(", "),
@@ -274,6 +280,9 @@ async function addBagEvidence(
     try {
       const pand = bagPandSchema.parse(await readJson(fetcher, pandUrl, AbortSignal.timeout(5_000)));
       const pandProperties = pand.properties;
+      wholeResidentialBuilding =
+        usePurposes.includes("woonfunctie") &&
+        pandProperties.aantal_verblijfsobjecten === 1;
       if (typeof pandProperties.bouwjaar === "number") {
         item.buildYear = pandProperties.bouwjaar;
         item.evidence.buildYear = evidence(
@@ -302,7 +311,7 @@ async function addBagEvidence(
   }
 
   const floorAreaEvidence = item.evidence.floorAreaSqm;
-  item.criteria = buildCriteria(item.floorAreaSqm, floorAreaEvidence);
+  item.criteria = buildCriteria(item.floorAreaSqm, floorAreaEvidence, wholeResidentialBuilding);
   const knownCriteria = item.criteria.filter((criterion) => criterion.status !== "unknown").length;
   const positivePoints = item.criteria.filter((criterion) => criterion.status === "match").length;
   item.score = { positivePoints, knownCriteria, totalCriteria: 11 };

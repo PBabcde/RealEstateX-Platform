@@ -48,7 +48,7 @@ function EnrichedPropertyCard({ item, index }: { item: PropertyEnrichmentItem; i
     <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
       <Fact label="Adres / plaats" value={item.address} />
       <Fact label="Vraagprijs" value={item.askingPriceEur == null ? "Onbekend" : euro.format(item.askingPriceEur)} />
-      <Fact label="Woonoppervlak" value={item.floorAreaSqm == null ? "Onbekend" : `${number.format(item.floorAreaSqm)} m²`} />
+      <Fact label="BAG-oppervlakte VBO" value={item.floorAreaSqm == null ? "Onbekend" : `${number.format(item.floorAreaSqm)} m²`} />
       <Fact label="Energielabel" value={item.energyLabel ?? "Onbekend"} />
       <Fact label="Bouwjaar" value={item.buildYear == null ? "Onbekend" : String(item.buildYear)} />
       <Fact label="WOZ" value={item.wozValueEur == null ? "Onbekend" : euro.format(item.wozValueEur)} />
