@@ -10,6 +10,8 @@ COPY . .
 RUN pnpm install --dangerously-allow-all-builds 
 RUN pnpm run build
 
+ENV NODE_ENV=production
+
 EXPOSE 3000
 LABEL coolify.traffic=internal
 
