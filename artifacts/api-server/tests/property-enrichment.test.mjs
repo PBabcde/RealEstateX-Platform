@@ -52,9 +52,13 @@ function fixtureFetcher(options = {}) {
       return Response.json({
         features: [{
           ...bagFeature,
-          properties: { ...bagFeature.properties, "pand.href": [
+          properties: {
+            ...bagFeature.properties,
+            ...(options.mixedUse ? { gebruiksdoel: "woonfunctie,winkelfunctie" } : {}),
+            "pand.href": [
             `https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/${options.pandId ?? "11111111-1111-4111-8111-111111111111"}`,
-          ] },
+            ],
+          },
         }],
       });
     }
@@ -200,6 +204,19 @@ test("a single-unit area is scored only when BAG confirms one residential unit",
   const result = await lookup("Langendijk 15 Gorinchem");
   const item = result.results[0];
   assert.equal(item?.floorAreaSqm, 147);
+  assert.equal(item?.criteria.find((criterion) => criterion.key === "floor_area")?.status, "unknown");
+  assert.equal(item?.score.positivePoints, 0);
+  assert.equal(item?.score.knownCriteria, 0);
+});
+
+test("mixed residential and commercial use does not count total VBO area as residential floor area", async () => {
+  const { fetcher } = fixtureFetcher({ mixedUse: true });
+  const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
+  const result = await lookup("Langendijk 15 Gorinchem");
+  const item = result.results[0];
+
+  assert.equal(item?.floorAreaSqm, 147);
+  assert.deepEqual(item?.usePurposes, ["woonfunctie", "winkelfunctie"]);
   assert.equal(item?.criteria.find((criterion) => criterion.key === "floor_area")?.status, "unknown");
   assert.equal(item?.score.positivePoints, 0);
   assert.equal(item?.score.knownCriteria, 0);

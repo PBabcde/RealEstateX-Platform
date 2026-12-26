@@ -10,7 +10,7 @@ import {
 
 const MAX_QUICK_INPUT_LENGTH = 240;
 
-export type QuickCatchInputKind = "https_url" | "address_or_idea";
+export type QuickCatchInputKind = "https_url" | "location";
 
 export interface QuickCatchInput {
   value: string;
@@ -101,7 +101,7 @@ function safeHttpsUrl(value: string): string | null {
 
 export function validateQuickCatchInput(value: string): QuickCatchValidation {
   const input = value.trim();
-  if (!input) return { ok: false, message: "Vul een adres, HTTPS-link of idee in." };
+  if (!input) return { ok: false, message: "Vul een adres, straat, stad of streek in." };
   if (input.length > MAX_QUICK_INPUT_LENGTH) {
     return { ok: false, message: `Houd de invoer onder ${MAX_QUICK_INPUT_LENGTH} tekens.` };
   }
@@ -112,7 +112,7 @@ export function validateQuickCatchInput(value: string): QuickCatchValidation {
     }
     return { ok: true, input: { value: input, kind: "https_url", sourceUrl } };
   }
-  return { ok: true, input: { value: input, kind: "address_or_idea", sourceUrl: null } };
+  return { ok: true, input: { value: input, kind: "location", sourceUrl: null } };
 }
 
 function normalizeExact(value: string): string {

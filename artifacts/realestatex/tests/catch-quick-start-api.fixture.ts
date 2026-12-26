@@ -9,7 +9,9 @@ export type HomepageCatch = {
   location?: string | null;
   sourceLabel?: string | null;
   sourceUrl?: string | null;
+  summary?: string | null;
   askingPrice?: number | null;
+  publishedAt?: string | null;
   searchRing?: string | null;
   featureEvidence?: Record<string, {
     value: string;
@@ -20,6 +22,14 @@ export type HomepageCatch = {
 
 export function getListHomepageCatchesQueryKey() {
   return ["/api/homepage/catches"] as const;
+}
+
+export function getListHomepageCatchArchiveQueryKey() {
+  return ["/api/homepage/catches/archive"] as const;
+}
+
+export function getGetPublicContributionLinksQueryKey() {
+  return ["/api/public/contribution-links"] as const;
 }
 
 export function useListHomepageCatches() {
@@ -34,7 +44,9 @@ export function useListHomepageCatches() {
       location: "Gorinchem",
       sourceLabel: "Testbron",
       sourceUrl: "https://example.org/property/1",
+      summary: "Kans in Gorinchem, onderbouwd door de testbron.",
       askingPrice: 425000,
+      publishedAt: "2026-12-25T12:00:00.000Z",
       searchRing: "ring1",
       featureEvidence: {
         ring_region: {
@@ -65,6 +77,58 @@ export function useListHomepageCatches() {
       },
     }] : [],
   });
+}
+
+export function useListHomepageCatchArchive() {
+  return useQuery<HomepageCatch[]>({
+    queryKey: getListHomepageCatchArchiveQueryKey(),
+    queryFn: async () => [],
+  });
+}
+
+export function useGetPublicContributionLinks() {
+  return useQuery<Array<{ amountEur: number; href: string }>>({
+    queryKey: getGetPublicContributionLinksQueryKey(),
+    queryFn: async () => [],
+  });
+}
+
+export async function customFetch<T>(url: string): Promise<T> {
+  if (url === "/api/community/posts") return [] as T;
+  if (url !== "/api/homepage/newsfeed") throw new Error("unexpected_test_endpoint");
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("feed-error")) throw new Error("fixture_newsfeed_unavailable");
+  if (params.get("source") !== "published") return [] as T;
+  return [
+    {
+      id: "news-with-source",
+      title: "Geciteerd marktbericht",
+      summary: "Een echt bronvermeld testbericht.",
+      content: "Testinhoud met bron.",
+      sourceLabel: "Testbron",
+      sourceUrl: "https://example.org/news",
+      isPublished: true,
+      publishedAt: "2026-12-25T12:00:00.000Z",
+    },
+    {
+      id: "news-without-source",
+      title: "Niet tonen zonder bron",
+      summary: "Dit testbericht heeft geen bron.",
+      content: "Ongeciteerde tekst.",
+      sourceLabel: null,
+      sourceUrl: null,
+      isPublished: true,
+    },
+    {
+      id: "news-draft",
+      title: "Niet tonen als concept",
+      summary: "Dit bericht is niet gepubliceerd.",
+      content: "Concepttekst.",
+      sourceLabel: "Testbron",
+      sourceUrl: "https://example.org/draft",
+      isPublished: false,
+    },
+  ] as T;
 }
 
 const enrichmentFixture: PropertyEnrichmentResponse = {
@@ -182,11 +246,25 @@ export function useLookupPropertyEnrichment() {
           }],
           sourceStates: [
             { provider: "PDOK Locatieserver", status: "active", message: "De woonplaats komt uit PDOK." },
-            { provider: "BAG · PDOK OGC API", status: "not_checked", message: "BAG niet geraadpleegd voor de gebiedssamenvatting." },
+            { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Bij een plaatszoekopdracht is BAG niet geraadpleegd; er zijn geen voorbeeldpanden getoond." },
           ],
           results: [],
         } satisfies PropertyEnrichmentResponse;
       }
+      if (data.query === "Het Gooi") {
+        return {
+          status: "empty",
+          message: "PDOK vond geen exacte Nederlandse plaats of straat; er zijn geen objecten verzonnen.",
+          searchScope: "area",
+          areaSummaries: [],
+          sourceStates: [
+            { provider: "PDOK Locatieserver", status: "empty", message: "Geen exacte plaatsmatch." },
+            { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Geen BAG-adres bevestigd." },
+          ],
+          results: [],
+        } satisfies PropertyEnrichmentResponse;
+      }
+      if (data.query === "PDOK-storing") throw new Error("fixture_upstream_unavailable");
       return enrichmentFixture;
     },
   });

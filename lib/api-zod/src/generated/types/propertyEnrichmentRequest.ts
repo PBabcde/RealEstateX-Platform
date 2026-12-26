@@ -8,7 +8,7 @@
 
 export interface PropertyEnrichmentRequest {
   /**
-     * Address or place text; URLs and ideas are never fetched as web pages.
+     * Dutch address, street, centre, city, or region text; URLs and ideas are never fetched as web pages.
      * @minLength 1
      * @maxLength 240
      */

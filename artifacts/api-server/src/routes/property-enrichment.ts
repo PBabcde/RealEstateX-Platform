@@ -20,7 +20,7 @@ export function createPropertyEnrichmentRouter(options: {
   router.post("/property-enrichment/lookup", async (req: Request, res: Response): Promise<void> => {
     const parsed = LookupPropertyEnrichmentBody.safeParse(req.body);
     if (!parsed.success || !parsed.data.query.trim()) {
-      res.status(400).json({ error: "Vul een adres of plaats in." });
+      res.status(400).json({ error: "Vul een adres, straat, plaats of streek in." });
       return;
     }
 

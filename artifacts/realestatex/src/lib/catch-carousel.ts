@@ -1,4 +1,5 @@
-import { getDailyCatchSelection, type GoldenCatchRecord } from "./catch-creation";
+import { getDailyCatchSelection } from "./catch-creation";
+import type { GoldenCatchRecord } from "./catch-golden";
 
 export function getPublishedCatchCarouselItems<T extends {
   isActive: boolean;

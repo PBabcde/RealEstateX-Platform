@@ -29,14 +29,14 @@ export const LookupInvestmentAddressResponse = zod.object({
 
 
 /**
- * @summary Resolve an address against public PDOK and BAG data without saving the query
+ * @summary Resolve addresses and exact streets or areas against public PDOK and BAG data without saving the query
  */
 export const lookupPropertyEnrichmentBodyQueryMax = 240;
 
 
 
 export const LookupPropertyEnrichmentBody = zod.object({
-  "query": zod.string().min(1).max(lookupPropertyEnrichmentBodyQueryMax).describe('Address or place text; URLs and ideas are never fetched as web pages.')
+  "query": zod.string().min(1).max(lookupPropertyEnrichmentBodyQueryMax).describe('Dutch address, street, centre, city, or region text; URLs and ideas are never fetched as web pages.')
 })
 
 export const lookupPropertyEnrichmentResponseResultsItemScorePositivePointsMin = 0;

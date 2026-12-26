@@ -79,7 +79,7 @@ export function CatchQuickStart() {
       setNotice("Deze link is niet opgehaald. Alleen een adres of plaats wordt naar de openbare adresdienst gestuurd.");
       return;
     }
-    setNotice("Adres of plaats wordt alleen voor deze controle naar PDOK gestuurd en niet door RealEstateX bewaard of gelogd.");
+    setNotice("De locatie wordt alleen voor deze controle naar PDOK gestuurd en niet door RealEstateX bewaard of gelogd.");
     try {
       const response = await enrichmentLookup.mutateAsync({ data: { query } });
       setEnriched(response);
@@ -107,7 +107,7 @@ export function CatchQuickStart() {
       <div>
         <p className="mono text-[10px] font-semibold uppercase tracking-[.16em] text-[#64806d]">Zoeken op bron-onderbouwde gegevens</p>
         <h2 id="quick-catch-title" className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34] sm:text-3xl">Zoek op straat, plaats of omgeving</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#637568]">Bekijk een bestaande gepubliceerde Catch of openbare adresgegevens uit PDOK/BAG. Een adres wordt alleen voor de lookup naar PDOK gestuurd; links, aanbodpagina’s en vrije ideeën worden niet als websites opgehaald.</p>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#637568]">Vul een adres, straat, centrum, stad of streek in. De zoekfunctie vergelijkt eerst gepubliceerde Catch-items en raadpleegt daarna officiële Nederlandse adres- en gebiedsgegevens via PDOK/BAG. Aanbodpagina’s worden niet opgehaald.</p>
       </div>
       <form onSubmit={submit} className="mt-4 rounded-2xl border border-[#d6dfd6] bg-[#f8fbf7] p-3 sm:p-4" data-testid="form-quick-catch">
         <label htmlFor="quick-catch-input" className="sr-only">Zoek op straat, plaats of omgeving</label>
@@ -165,7 +165,7 @@ function QuickCatchResult({ result, onClear }: { result: PrivateQuickCatchResult
         <p className="mono text-[9px] font-semibold uppercase tracking-[.15em] text-[#6b806e]">Privéresultaat · alleen deze browser</p>
         <h3 className="mt-1 text-sm font-bold text-[#33483c]" data-testid="quick-catch-result-title">{match?.title ?? result.input}</h3>
         <p className="mt-1 text-[10px] text-[#748177]">
-          {match ? "Exacte match met een gepubliceerde Catch" : result.kind === "https_url" ? "Link door jou aangeleverd · niet opgehaald of gecontroleerd" : "Adres of idee · niet aan een gepubliceerde Catch gekoppeld"}
+        {match ? "Exacte match met een gepubliceerde Catch" : result.kind === "https_url" ? "Link door jou aangeleverd · niet opgehaald of gecontroleerd" : "Locatie · niet aan een gepubliceerde Catch gekoppeld"}
         </p>
       </div>
       <button type="button" onClick={onClear} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#d7ddd5] px-3 text-[10px] font-semibold text-[#617267]" data-testid="button-clear-quick-catch">

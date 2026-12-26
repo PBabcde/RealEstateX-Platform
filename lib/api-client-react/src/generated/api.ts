@@ -269,7 +269,7 @@ export const getLookupPropertyEnrichmentUrl = () => {
 }
 
 /**
- * @summary Resolve an address against public PDOK and BAG data without saving the query
+ * @summary Resolve addresses and exact streets or areas against public PDOK and BAG data without saving the query
  */
 export const lookupPropertyEnrichment = async (propertyEnrichmentRequest: PropertyEnrichmentRequest, options?: Parameters<typeof customFetch>[1]): Promise<PropertyEnrichmentResponse> => {
 
@@ -335,7 +335,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type LookupPropertyEnrichmentMutationVariables = {data: BodyType<PropertyEnrichmentRequest>}
 
     /**
- * @summary Resolve an address against public PDOK and BAG data without saving the query
+ * @summary Resolve addresses and exact streets or areas against public PDOK and BAG data without saving the query
  */
 export const useLookupPropertyEnrichment = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof lookupPropertyEnrichment>>, TError,LookupPropertyEnrichmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

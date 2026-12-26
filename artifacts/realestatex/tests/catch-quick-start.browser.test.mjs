@@ -90,6 +90,10 @@ try {
   };
 
   await waitFor("Boolean(document.querySelector('[data-testid=\"form-quick-catch\"]'))", "Quick Catch-formulier verscheen niet.");
+  await waitFor(
+    `Boolean(document.querySelector('[data-testid="empty-newsfeed-daily-catch"]')) && Boolean(document.querySelector('[data-testid="empty-homepage-newsfeed"]'))`,
+    "De lege Catch- en nieuwsfeedstatus verscheen niet.",
+  );
   const inputPrompt = await evaluate(`document.querySelector('[data-testid="input-quick-catch"]')?.getAttribute("placeholder")`);
   assert.equal(inputPrompt, "Zoek op straat, plaats of omgeving");
   await evaluate(`(() => {
@@ -159,6 +163,38 @@ try {
   assert.match(areaResult.button, /Resultaat klaar/u);
   assert.match(areaResult.bagStatus, /geen voorbeeldpanden/u);
 
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="input-quick-catch"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, "Het Gooi");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector('[data-testid="button-quick-catch-submit"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="button-quick-catch-submit"]')?.textContent.includes("Geen match")`,
+    "Lege gebiedszoeking gaf geen zichtbare knopstatus.",
+  );
+  const emptyArea = await evaluate(`({
+    summary: document.querySelector('[data-testid="property-enrichment-summary"]')?.textContent,
+    cards: document.querySelectorAll('[data-testid^="area-summary-"], [data-testid^="enriched-property-"]').length
+  })`);
+  assert.match(emptyArea.summary, /geen exacte Nederlandse plaats/u);
+  assert.equal(emptyArea.cards, 0);
+
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="input-quick-catch"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, "PDOK-storing");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector('[data-testid="button-quick-catch-submit"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="button-quick-catch-submit"]')?.textContent.includes("Zoeken mislukt")`,
+    "Verbindingsfout gaf geen zichtbare knopstatus.",
+  );
+
   await send("Page.navigate", { url: `${url}?source=published` });
   await waitFor(
     `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="form-quick-catch"]'))`,
@@ -168,6 +204,26 @@ try {
     "!document.querySelector('[data-testid=\"status-quick-catch-data\"]')",
     "Gepubliceerde testbron laadde niet.",
   );
+  await waitFor(
+    `document.querySelector('[data-testid="newsfeed-daily-catch"] h3')?.textContent === "Geciteerd testobject"`,
+    "Dezelfde gepubliceerde dagelijkse Catch verscheen niet in de nieuwsfeed.",
+  );
+  await waitFor(
+    `Boolean(document.querySelector('[data-testid="link-newsfeed-daily-catch-source"]')) && Boolean(document.querySelector('[data-testid="link-news-source-news-with-source"]'))`,
+    "Bronverwijzingen voor Catch of nieuwsbericht ontbreken.",
+  );
+  const newsfeedResult = await evaluate(`(() => ({
+    dailyCatch: document.querySelector('[data-testid="newsfeed-daily-catch"] h3')?.textContent,
+    citedNews: document.querySelectorAll('[data-testid^="link-news-source-"]').length,
+    hiddenUncited: document.body.textContent.includes("Niet tonen zonder bron"),
+    hiddenDraft: document.body.textContent.includes("Niet tonen als concept"),
+    emptyState: Boolean(document.querySelector('[data-testid="empty-homepage-newsfeed"]'))
+  }))()`);
+  assert.equal(newsfeedResult.dailyCatch, "Geciteerd testobject");
+  assert.equal(newsfeedResult.citedNews, 1);
+  assert.equal(newsfeedResult.hiddenUncited, false);
+  assert.equal(newsfeedResult.hiddenDraft, false);
+  assert.equal(newsfeedResult.emptyState, false);
   await evaluate(`(() => {
     const input = document.querySelector('[data-testid="input-quick-catch"]');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -194,7 +250,23 @@ try {
   assert.equal(citedFacts.energy, "A");
   assert.doesNotMatch(citedFacts.score, /Niet te scoren/u);
   assert.equal(citedFacts.source, "https://example.org/property/1");
-  console.log("Browserflow: Langendijk gaf alleen BAG-onderbouwde oppervlakte/bouwjaar; prijs, energielabel en WOZ bleven onbekend en zoektekst werd niet lokaal bewaard.");
+
+  await send("Page.navigate", { url: `${url}?feed-error=1` });
+  await waitFor(
+    `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="section-homepage-newsfeed"]'))`,
+    "Homepage met foutfixture laadde niet.",
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="section-homepage-newsfeed"] [role="alert"]')?.textContent.includes("tijdelijk niet beschikbaar")`,
+    "Nieuwsfeedfout werd niet apart getoond.",
+  );
+  const feedError = await evaluate(`({
+    newsError: document.querySelector('[data-testid="section-homepage-newsfeed"] [role="alert"]')?.textContent,
+    dailyCatchEmpty: Boolean(document.querySelector('[data-testid="empty-newsfeed-daily-catch"]'))
+  })`);
+  assert.match(feedError.newsError, /De nieuwsfeed is tijdelijk niet beschikbaar/u);
+  assert.equal(feedError.dailyCatchEmpty, true);
+  console.log("Browserflow: adres en gebiedssamenvatting getoond; dagelijks Catch-nieuws volgt gepubliceerde brondata; lege en foutstatussen blijven gescheiden.");
 } finally {
   socket?.close();
   browser?.kill("SIGTERM");

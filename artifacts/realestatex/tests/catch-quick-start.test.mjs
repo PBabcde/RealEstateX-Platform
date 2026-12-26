@@ -60,14 +60,14 @@ const citedPublishedCatchFixture = {
   },
 };
 
-test("quick input accepts an address, idea, or clean HTTPS link and does not fetch it", () => {
+test("quick input accepts a location or clean HTTPS link without fetching the URL", () => {
   assert.deepEqual(validateQuickCatchInput("Langendijk 15, Gorinchem"), {
     ok: true,
-    input: { value: "Langendijk 15, Gorinchem", kind: "address_or_idea", sourceUrl: null },
+    input: { value: "Langendijk 15, Gorinchem", kind: "location", sourceUrl: null },
   });
-  assert.deepEqual(validateQuickCatchInput("Splits een groot pand"), {
+  assert.deepEqual(validateQuickCatchInput("omgeving Gorinchem"), {
     ok: true,
-    input: { value: "Splits een groot pand", kind: "address_or_idea", sourceUrl: null },
+    input: { value: "omgeving Gorinchem", kind: "location", sourceUrl: null },
   });
   assert.equal(validateQuickCatchInput("https://example.org/property").ok, true);
   assert.equal(validateQuickCatchInput("http://example.org/property").ok, false);

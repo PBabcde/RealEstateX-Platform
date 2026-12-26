@@ -400,7 +400,8 @@ async function addBagEvidence(
       const pand = bagPandSchema.parse(await readJson(fetcher, pandUrl, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)));
       const pandProperties = pand.properties;
       wholeResidentialBuilding =
-        usePurposes.includes("woonfunctie") &&
+        usePurposes.length === 1 &&
+        usePurposes[0] === "woonfunctie" &&
         pandProperties.aantal_verblijfsobjecten === 1;
       if (typeof pandProperties.bouwjaar === "number") {
         item.buildYear = pandProperties.bouwjaar;
