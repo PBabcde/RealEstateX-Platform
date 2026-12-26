@@ -153,7 +153,7 @@ test("approved first Catch seed is idempotent, source-backed, public, and preser
     const legacyCatchId = randomUUID();
     await legacyPool.query(`
       CREATE TABLE catch_scan_sources (
-        id uuid PRIMARY KEY,
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         name varchar(160) NOT NULL,
         url text NOT NULL
       )
@@ -164,21 +164,26 @@ test("approved first Catch seed is idempotent, source-backed, public, and preser
     );
     await legacyPool.query(`
       CREATE TABLE homepage_catch_of_the_day (
-        id uuid PRIMARY KEY,
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         title varchar(180) NOT NULL,
-        address varchar(240) NOT NULL DEFAULT '',
         summary varchar(1200) NOT NULL,
         location varchar(160) NOT NULL,
-        source_label varchar(120),
-        source_url text,
-        is_active boolean NOT NULL DEFAULT false
+        property_type varchar(100),
+        asking_price numeric(15, 2),
+        gross_yield_percent numeric(6, 2),
+        energy_label varchar(10),
+        detail_url text,
+        is_active boolean NOT NULL DEFAULT false,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        created_by text
       )
     `);
     await legacyPool.query(
       `INSERT INTO homepage_catch_of_the_day
-         (id, title, address, summary, location, source_label, source_url, is_active)
-       VALUES ($1, 'Legacy private draft', 'Oude straat 1', 'Bestaande data behouden.', 'Gorinchem',
-               'Legacy source', 'https://legacy.invalid/draft', false)`,
+         (id, title, summary, location, property_type, asking_price, energy_label, detail_url, is_active)
+       VALUES ($1, 'Legacy private draft', 'Bestaande data behouden.', 'Gorinchem',
+               'Woonhuis', 250000, 'D', 'https://legacy.invalid/draft', false)`,
       [legacyCatchId],
     );
 
