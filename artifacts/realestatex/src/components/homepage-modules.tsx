@@ -240,8 +240,8 @@ function PublishedCatchCarousel({
     data-testid="published-catch-carousel"
     onMouseEnter={() => setPaused(true)}
     onMouseLeave={() => setPaused(false)}
-    onFocusCapture={() => setPaused(true)}
-    onBlurCapture={(event) => {
+    onFocus={() => setPaused(true)}
+    onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
     }}
   >

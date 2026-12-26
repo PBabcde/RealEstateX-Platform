@@ -244,7 +244,7 @@ try {
     "De carrousel werd niet actief wanneer beweging is toegestaan.",
   );
   const carouselFocus = await evaluate(`(() => {
-    const carousel = document.querySelector('[data-testid="published-catch-carousel]');
+    const carousel = document.querySelector('[data-testid="published-catch-carousel"]');
     carousel?.focus();
     return {
       focused: document.activeElement === carousel,
