@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { initialiseEnterpriseCore } from "./lib/enterprise-core";
 import { initializeStartupTables, pool } from "@workspace/db";
+import { seedApprovedLangendijkFirstCatch } from "./lib/homepage-catch-seed";
 
 const rawPort = process.env["PORT"] ?? "3000";
 const port = Number(rawPort);
@@ -11,6 +12,13 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 void initializeStartupTables(pool)
+  .then(async () => {
+    if (process.env.NODE_ENV !== "production") return;
+    const result = await seedApprovedLangendijkFirstCatch(pool);
+    if (result !== "created" && result !== "already-exists") {
+      logger.warn({ result }, "Approved first Catch seed was not applied");
+    }
+  })
   .then(() => initialiseEnterpriseCore())
   .then(() => {
     app.listen(port, (err) => {
