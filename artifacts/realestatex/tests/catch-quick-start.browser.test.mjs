@@ -238,10 +238,39 @@ try {
   assert.equal(newsfeedResult.hiddenUncited, false);
   assert.equal(newsfeedResult.hiddenDraft, false);
   assert.equal(newsfeedResult.emptyState, false);
-  await evaluate(`document.querySelector('[data-testid="button-catch-carousel-next"]')?.focus()`);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await waitFor(
+    `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "false"`,
+    "De carrousel werd niet actief wanneer beweging is toegestaan.",
+  );
+  const carouselFocus = await evaluate(`(() => {
+    const carousel = document.querySelector('[data-testid="published-catch-carousel]');
+    carousel?.focus();
+    return {
+      focused: document.activeElement === carousel,
+      tabIndex: carousel?.getAttribute("tabindex"),
+      paused: document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused")
+    };
+  })()`);
+  console.log("Carousel focus check:", JSON.stringify(carouselFocus));
   await waitFor(
     `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "true"`,
     "De Catch-carrousel pauzeerde niet bij toetsenbordfocus.",
+  );
+  await evaluate(`document.querySelector('[data-testid="published-catch-carousel"]')?.blur()`);
+  await waitFor(
+    `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "false"`,
+    "De Catch-carrousel hervatte niet na focusverlies.",
+  );
+  await evaluate(`document.querySelector('[data-testid="published-catch-carousel"]')?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }))`);
+  await waitFor(
+    `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "true"`,
+    "De Catch-carrousel pauzeerde niet bij hover.",
+  );
+  await evaluate(`document.querySelector('[data-testid="published-catch-carousel"]')?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }))`);
+  await waitFor(
+    `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "false"`,
+    "De Catch-carrousel hervatte niet na hover.",
   );
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await waitFor(

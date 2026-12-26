@@ -233,6 +233,8 @@ function PublishedCatchCarousel({
 
   return <section
     className="mb-5 overflow-hidden rounded-2xl border border-[#c9d9d0] bg-[#f2f7f3]"
+    role="region"
+    tabIndex={0}
     aria-label="Gepubliceerde Catch-carrousel"
     aria-roledescription="carrousel"
     data-testid="published-catch-carousel"
