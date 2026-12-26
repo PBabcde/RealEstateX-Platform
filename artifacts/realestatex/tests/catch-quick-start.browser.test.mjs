@@ -245,14 +245,19 @@ try {
   );
   const carouselFocus = await evaluate(`(() => {
     const carousel = document.querySelector('[data-testid="published-catch-carousel"]');
+    let focusInCount = 0;
+    carousel?.addEventListener("focusin", () => { focusInCount += 1; }, { once: true });
     carousel?.focus();
     return {
       focused: document.activeElement === carousel,
       tabIndex: carousel?.getAttribute("tabindex"),
-      paused: document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused")
+      focusInCount,
+      active: document.activeElement?.getAttribute("data-testid")
     };
   })()`);
-  console.log("Carousel focus check:", JSON.stringify(carouselFocus));
+  console.log("Carousel focus event:", JSON.stringify(carouselFocus));
+  assert.equal(carouselFocus.focused, true);
+  assert.equal(carouselFocus.tabIndex, "0");
   await waitFor(
     `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "true"`,
     "De Catch-carrousel pauzeerde niet bij toetsenbordfocus.",
