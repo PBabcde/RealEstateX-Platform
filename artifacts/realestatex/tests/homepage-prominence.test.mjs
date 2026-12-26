@@ -48,7 +48,7 @@ test("Catch and Golden are prominent on the public homepage", () => {
 });
 
 test("daily Catch shows one published selection and scanner forms stay under advanced management", () => {
-  assert.match(homepageModules, /getDailyCatchSelection\(published, dailyKey, undefined, 1\)/u);
+  assert.match(homepageModules, /getDailyCatchSelection\(\[dailyCatchQuery\.data\], dailyKey, undefined, 1\)/u);
   assert.match(homepageModules, /maximaal 1 in de dagelijkse selectie/u);
   assert.match(dashboard, /data-testid="dashboard-action-coach"/u);
   assert.match(dashboard, /realestatex:open-coach/u);
@@ -105,13 +105,21 @@ test("homepage catch carousel uses published items and preserves reduced-motion 
   assert.match(homepageModules, /getPublishedCatchCarouselItems\(query\.data \?\? \[\]\)/u);
   assert.match(carousel, /!item\.isActive \|\| !item\.sourceLabel\?\.trim\(\) \|\| !item\.sourceUrl\?\.trim\(\)/u);
   assert.match(homepageModules, /prefers-reduced-motion: reduce/u);
+  assert.match(homepageModules, /data-testid="catch-scene-placeholder"/u);
+  assert.match(homepageModules, /geen echte objectfoto/u);
+  assert.match(homepageModules, /dailyCatchId=\{dailySelection/u);
   assert.match(homepageModules, /onFocusCapture/u);
   assert.match(homepageModules, /sourceLabel/u);
   assert.match(homepageModules, /published-catch-carousel-date/u);
+  assert.match(homepageModules, /aria-label="Vorige gepubliceerde Catch"/u);
+  assert.match(homepageModules, /aria-label="Volgende gepubliceerde Catch"/u);
 });
 
 test("newsfeed repeats the exact daily source-backed Catch and keeps empty separate from failure", () => {
-  assert.match(homepageModules, /getDailyPublishedCatchHighlight\(catches\.data \?\? \[\], dailyKey\)/u);
+  assert.match(homepageModules, /useGetHomepageCatchOfTheDay\(/u);
+  assert.match(homepageModules, /getGetHomepageCatchOfTheDayQueryKey\(\), dailyKey/u);
+  assert.match(homepageModules, /const dailyCatch = dailyCatchQuery\.data \?\? null/u);
+  assert.match(homepageModules, /daily-catch-highlight-title/u);
   assert.match(homepageModules, /getPublishedNewsfeedItems\(query\.data \?\? \[\]\)/u);
   assert.match(homepageModules, /data-testid="newsfeed-daily-catch"/u);
   assert.match(homepageModules, /data-testid="link-newsfeed-daily-catch-source"/u);

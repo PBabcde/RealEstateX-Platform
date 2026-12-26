@@ -481,3 +481,55 @@
 .grid-paper { background-image: linear-gradient(hsl(var(--border) / 0.45) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--border) / 0.45) 1px, transparent 1px); background-size: 28px 28px; }
 .mono { font-family: var(--app-font-mono); }
 .display { font-family: var(--app-font-serif); }
+
+.catch-scene {
+  position: relative;
+  isolation: isolate;
+  color: #f5f5e9;
+  background:
+    radial-gradient(ellipse at 78% 15%, rgba(229, 197, 132, .55), transparent 36%),
+    linear-gradient(135deg, #29483e 0%, #547b6b 54%, #91aa8c 100%);
+}
+.catch-scene[data-ring="ring2"] {
+  background:
+    radial-gradient(ellipse at 78% 15%, rgba(229, 197, 132, .55), transparent 36%),
+    linear-gradient(135deg, #344e4b 0%, #648479 54%, #a0b6a1 100%);
+}
+.catch-scene[data-ring="ring3"] {
+  background:
+    radial-gradient(ellipse at 78% 15%, rgba(238, 203, 150, .58), transparent 36%),
+    linear-gradient(135deg, #42524b 0%, #72876e 54%, #b0b795 100%);
+}
+.catch-scene::before {
+  position: absolute;
+  z-index: -1;
+  inset: -24%;
+  content: "";
+  opacity: .36;
+  background: repeating-radial-gradient(ellipse at 28% 68%, transparent 0 15px, rgba(255,255,255,.34) 16px 17px, transparent 18px 30px);
+  animation: catch-scene-drift 24s ease-in-out infinite alternate;
+}
+.catch-scene-drift {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.catch-scene-drift span {
+  position: absolute;
+  width: 8rem;
+  height: 8rem;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 50%;
+}
+.catch-scene-drift span:nth-child(1) { right: -2rem; top: -3rem; }
+.catch-scene-drift span:nth-child(2) { right: 1rem; top: -1rem; width: 5rem; height: 5rem; }
+.catch-scene-drift span:nth-child(3) { left: 24%; bottom: -5rem; width: 10rem; height: 10rem; }
+.catch-scene[data-paused="true"]::before { animation-play-state: paused; }
+@keyframes catch-scene-drift {
+  from { transform: translate3d(-1.2%, .5%, 0) scale(1); }
+  to { transform: translate3d(1.4%, -1%, 0) scale(1.07); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catch-scene::before { animation: none; }
+}

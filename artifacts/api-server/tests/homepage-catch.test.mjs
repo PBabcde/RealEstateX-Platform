@@ -5,8 +5,10 @@ import {
   buildHomepageCatchPublicationPatch,
   canKeepHomepageCatchPublished,
   canPublishHomepageCatch,
+  getAmsterdamCatchDayKey,
   isValidHomepageCatchSource,
   MAX_PUBLISHED_HOMEPAGE_CATCHES,
+  selectDailyPublishedHomepageCatch,
 } from "../src/lib/homepage-catch.ts";
 
 test("creating a Catch candidate always produces a draft", () => {
@@ -45,6 +47,32 @@ test("published Catch sources require a non-empty label and a safe HTTPS URL", (
   assert.equal(isValidHomepageCatchSource("Makelaarsbron", "http://example.invalid/object"), false);
   assert.equal(isValidHomepageCatchSource("Makelaarsbron", "not a URL"), false);
   assert.equal(isValidHomepageCatchSource("Makelaarsbron", "https://user:pass@example.invalid/object"), false);
+});
+
+test("daily Catch selection is stable within an Amsterdam date and rotates on the next day", () => {
+  const items = [
+    { id: "newer", isActive: true, sourceLabel: "Bron", sourceUrl: "https://example.invalid/newer", publishedAt: "2026-12-26T12:00:00.000Z", updatedAt: null },
+    { id: "older", isActive: true, sourceLabel: "Bron", sourceUrl: "https://example.invalid/older", publishedAt: "2026-12-25T12:00:00.000Z", updatedAt: null },
+  ];
+
+  const first = selectDailyPublishedHomepageCatch(items, "2026-12-26");
+  assert.ok(first);
+  assert.equal(selectDailyPublishedHomepageCatch([...items].reverse(), "2026-12-26")?.id, first.id);
+  assert.notEqual(selectDailyPublishedHomepageCatch(items, "2026-12-27")?.id, first.id);
+});
+
+test("daily Catch selection excludes drafts, missing citations, and unsafe source URLs", () => {
+  const items = [
+    { id: "draft", isActive: false, sourceLabel: "Bron", sourceUrl: "https://example.invalid/draft", publishedAt: null, updatedAt: null },
+    { id: "uncited", isActive: true, sourceLabel: "Bron", sourceUrl: null, publishedAt: null, updatedAt: null },
+    { id: "http", isActive: true, sourceLabel: "Bron", sourceUrl: "http://example.invalid/item", publishedAt: null, updatedAt: null },
+  ];
+  assert.equal(selectDailyPublishedHomepageCatch(items, "2026-12-26"), null);
+});
+
+test("Catch day key follows the Amsterdam calendar date across UTC midnight", () => {
+  assert.equal(getAmsterdamCatchDayKey(new Date("2026-12-25T22:59:00.000Z")), "2026-12-25");
+  assert.equal(getAmsterdamCatchDayKey(new Date("2026-12-25T23:01:00.000Z")), "2026-12-26");
 });
 
 test("publication updates validate the effective stored citation, including partial updates", () => {

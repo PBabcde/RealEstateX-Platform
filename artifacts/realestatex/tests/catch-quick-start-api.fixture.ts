@@ -28,6 +28,10 @@ export function getListHomepageCatchArchiveQueryKey() {
   return ["/api/homepage/catches/archive"] as const;
 }
 
+export function getGetHomepageCatchOfTheDayQueryKey() {
+  return ["/api/homepage/catch-of-the-day"] as const;
+}
+
 export function getGetPublicContributionLinksQueryKey() {
   return ["/api/public/contribution-links"] as const;
 }
@@ -76,6 +80,33 @@ export function useListHomepageCatches() {
         },
       },
     }] : [],
+  });
+}
+
+export function useGetHomepageCatchOfTheDay() {
+  const hasPublishedFixture = new URLSearchParams(window.location.search).get("source") === "published";
+  return useQuery<HomepageCatch | null>({
+    queryKey: getGetHomepageCatchOfTheDayQueryKey(),
+    queryFn: async () => {
+      if (new URLSearchParams(window.location.search).has("daily-error")) {
+        throw new Error("fixture_daily_catch_unavailable");
+      }
+      if (!hasPublishedFixture) return null;
+      return {
+        id: "browser-test-published-catch",
+        title: "Geciteerd testobject",
+        isActive: true,
+        address: "Voorbeeldstraat 1, Gorinchem",
+        location: "Gorinchem",
+        sourceLabel: "Testbron",
+        sourceUrl: "https://example.org/property/1",
+        summary: "Kans in Gorinchem, onderbouwd door de testbron.",
+        askingPrice: 425000,
+        publishedAt: "2026-12-25T12:00:00.000Z",
+        searchRing: "ring1",
+        featureEvidence: {},
+      };
+    },
   });
 }
 

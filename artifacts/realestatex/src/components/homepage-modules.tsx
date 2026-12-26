@@ -5,8 +5,10 @@ import {
   type ContributionLinksResponse,
   getListHomepageCatchesQueryKey,
   getListHomepageCatchArchiveQueryKey,
+  getGetHomepageCatchOfTheDayQueryKey,
   getGetPublicContributionLinksQueryKey,
   useGetPublicContributionLinks,
+  useGetHomepageCatchOfTheDay,
   useListHomepageCatches,
   useListHomepageCatchArchive,
   customFetch,
@@ -23,7 +25,6 @@ import {
 } from "@/lib/catch-golden";
 import { getAmsterdamDayKey, getDailyCatchSelection, groupCatchArchiveByDay } from "@/lib/catch-creation";
 import {
-  getDailyPublishedCatchHighlight,
   getPublishedCatchCarouselItem,
   getPublishedCatchCarouselItems,
   getPublishedNewsfeedItems,
@@ -70,6 +71,9 @@ export function HomepageCatchOfTheDay() {
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [carouselPaused, setCarouselPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(true);
+  const dailyCatchQuery = useGetHomepageCatchOfTheDay({
+    query: { retry: false, queryKey: [...getGetHomepageCatchOfTheDayQueryKey(), dailyKey] },
+  });
 
   useEffect(() => {
     const timer = window.setInterval(() => setDailyKey(getAmsterdamDayKey()), 60_000);
@@ -89,8 +93,10 @@ export function HomepageCatchOfTheDay() {
     [query.data],
   );
   const dailySelection = useMemo(() => {
-    return getDailyCatchSelection(published, dailyKey, undefined, 1);
-  }, [published, dailyKey]);
+    return dailyCatchQuery.data
+      ? getDailyCatchSelection([dailyCatchQuery.data], dailyKey, undefined, 1)
+      : [];
+  }, [dailyCatchQuery.data, dailyKey]);
   const results = useMemo(() => {
     const filtered = filterHomepageCatches(dailySelection.map(({ candidate }) => candidate), {
       search,
@@ -128,6 +134,7 @@ export function HomepageCatchOfTheDay() {
           <p className="mono flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[#71836d]"><span className="h-1.5 w-1.5 rounded-full bg-[#6f8b69]" /> Catch · dagelijkse selectie uit gepubliceerde items</p>
           <h2 id="catch-of-day-title" className="display mt-3 text-3xl font-bold tracking-[-.055em] text-[#263b34] sm:text-4xl">Elke dag één kans die de moeite waard is</h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#68766b]">De dagelijkse keuze wisselt automatisch uit items die Eli al met bron heeft gepubliceerd. De selectie publiceert niets nieuws. Wat niet is ingevuld, blijft onbekend.</p>
+          {dailyCatchQuery.isSuccess && dailyCatchQuery.data && <p className="mt-3 text-sm font-semibold text-[#40584a]" data-testid="daily-catch-highlight-title">Vandaag geselecteerd: {dailyCatchQuery.data.title || "Titel onbekend"}</p>}
         </div>
         <Link href="/golden-profiel" className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#2b493b] px-4 py-3 text-xs font-bold text-[#f7f4eb] transition hover:bg-[#20392e]" data-testid="link-catches-golden-profile">
           Vergelijk met Golden <ArrowDownRight size={14} />
@@ -135,12 +142,14 @@ export function HomepageCatchOfTheDay() {
       </div>
 
       <div className="px-5 py-5 sm:px-8">
-        {query.isSuccess && dailySelection.length > 0 && <PublishedCatchCarousel
+        {query.isSuccess && dailyCatchQuery.isSuccess && dailySelection.length > 0 && <PublishedCatchCarousel
           items={published}
           index={carouselIndex}
           onIndexChange={setCarouselIndex}
           paused={carouselPaused}
           setPaused={setCarouselPaused}
+          reducedMotion={reducedMotion}
+          dailyCatchId={dailySelection[0]?.candidate.id ?? ""}
         />}
         <details className="rounded-xl border border-[#d7d8ce] bg-[#fffefa] p-3" data-testid="details-public-catch-filters">
           <summary className="cursor-pointer text-xs font-bold text-[#40584a]">Zoeken en filters</summary>
@@ -184,10 +193,11 @@ export function HomepageCatchOfTheDay() {
           </div>
         </details>
 
-        {query.isLoading ? <div className="mt-5 grid gap-3 md:grid-cols-2" role="status" aria-label="Gepubliceerde kandidaten laden"><div className="skeleton h-72 rounded-2xl" /><div className="skeleton h-72 rounded-2xl" /></div>
-          : query.isError ? <div className="mt-5 rounded-2xl border border-[#dfc9be] bg-[#fbf2ed] p-5 text-sm text-[#805b4a]" role="alert" data-testid="error-public-catch"><p>De gepubliceerde kandidaten konden niet worden geladen. Dit is een laadfout, geen lege zoekuitkomst.</p><button onClick={() => query.refetch()} className="mt-3 rounded-lg border border-[#cba99a] px-3 py-2 text-xs font-bold" data-testid="button-retry-public-catch">Opnieuw proberen</button></div>
+        {query.isLoading || dailyCatchQuery.isLoading ? <div className="mt-5 grid gap-3 md:grid-cols-2" role="status" aria-label="Gepubliceerde kandidaten laden"><div className="skeleton h-72 rounded-2xl" /><div className="skeleton h-72 rounded-2xl" /></div>
+          : query.isError || dailyCatchQuery.isError ? <div className="mt-5 rounded-2xl border border-[#dfc9be] bg-[#fbf2ed] p-5 text-sm text-[#805b4a]" role="alert" data-testid="error-public-catch"><p>De gepubliceerde kandidaten of dagselectie konden niet worden geladen. Dit is een laadfout, geen lege zoekuitkomst.</p><button onClick={() => { void query.refetch(); void dailyCatchQuery.refetch(); }} className="mt-3 rounded-lg border border-[#cba99a] px-3 py-2 text-xs font-bold" data-testid="button-retry-public-catch">Opnieuw proberen</button></div>
             : published.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-[#d4d0c3] bg-[#fbfaf5] p-7" data-testid="empty-public-catches"><p className="mono text-[10px] uppercase tracking-[.16em] text-[#7a8878]">Handmatig beheerde shortlist</p><h3 className="display mt-2 text-xl font-bold text-[#2d4137]">Er zijn nu geen gepubliceerde kandidaten.</h3><p className="mt-2 max-w-xl text-sm leading-6 text-[#6f7b70]">Er is geen automatische aanbodfeed. Een eigenaar kan een Catch handmatig invoeren en expliciet publiceren; onbekende gegevens blijven leeg.</p><div className="mt-4 flex flex-wrap gap-4"><Link href="/control-room/homepage" className="inline-flex items-center gap-2 text-xs font-bold text-[#3d674f] underline underline-offset-4" data-testid="link-empty-catches-owner-entry">Eigenaar: open Catch-beheer met PIN <ArrowUpRight size={13} /></Link><Link href="/golden-profiel" className="inline-flex items-center gap-2 text-xs font-bold text-[#3d674f] underline underline-offset-4" data-testid="link-empty-catches-golden">Bekijk je Golden-profiel <ArrowUpRight size={13} /></Link></div></div>
-              : results.length ? <div className="mt-5 grid gap-4 xl:grid-cols-2" data-testid="list-public-catches">{results.map(({ candidate, match }) => <PublicCatchCard key={candidate.id} item={candidate} match={match} />)}</div>
+              : !dailyCatchQuery.data ? <div className="mt-5 rounded-2xl border border-dashed border-[#d4d0c3] bg-[#fbfaf5] p-6 text-sm leading-6 text-[#6f7b70]" data-testid="empty-daily-catch">Er is voor vandaag geen gepubliceerde Catch met een geldige bronselectie. Er zijn geen automatische vondsten.</div>
+                : results.length ? <div className="mt-5 grid gap-4 xl:grid-cols-2" data-testid="list-public-catches">{results.map(({ candidate, match }) => <PublicCatchCard key={candidate.id} item={candidate} match={match} />)}</div>
                  : <div className="mt-5 rounded-2xl border border-dashed border-[#d4d0c3] bg-[#fbfaf5] p-6 text-sm text-[#6f7b70]" data-testid="empty-filtered-catches"><p className="font-bold text-[#33483c]">Geen kandidaten bij deze filters.</p><p className="mt-1">Dit betekent niet dat er geen kandidaten bestaan; pas je zoekopdracht of zoekring aan.</p><button onClick={() => { setSearch(""); setRing("all"); setRegion("all"); setOwnerEnteredOnly(false); setMatchFilter("all"); setFeatureFilter("all"); }} className="mt-3 text-xs font-bold underline underline-offset-4" data-testid="button-clear-catch-filters">Wis filters</button></div>}
       </div>
       <CatchArchive groups={archiveGroups} isLoading={archive.isLoading} isError={archive.isError} onRetry={() => void archive.refetch()} />
@@ -201,12 +211,16 @@ function PublishedCatchCarousel({
   onIndexChange,
   paused,
   setPaused,
+  reducedMotion,
+  dailyCatchId,
 }: {
   items: HomepageCatch[];
   index: number;
   onIndexChange: (index: number) => void;
   paused: boolean;
   setPaused: (paused: boolean) => void;
+  reducedMotion: boolean;
+  dailyCatchId: string;
 }) {
   const item = getPublishedCatchCarouselItem(items, index);
   if (!item) return null;
@@ -220,6 +234,7 @@ function PublishedCatchCarousel({
   return <section
     className="mb-5 overflow-hidden rounded-2xl border border-[#c9d9d0] bg-[#f2f7f3]"
     aria-label="Gepubliceerde Catch-carrousel"
+    aria-roledescription="carrousel"
     data-testid="published-catch-carousel"
     onMouseEnter={() => setPaused(true)}
     onMouseLeave={() => setPaused(false)}
@@ -228,11 +243,12 @@ function PublishedCatchCarousel({
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
     }}
   >
-    <div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
+    <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(190px,.72fr)_auto] sm:items-center sm:p-5">
       <div className="min-w-0">
         <p className="mono text-[9px] font-semibold uppercase tracking-[.16em] text-[#55745e]">Echte gepubliceerde Catch · {index + 1} van {items.length}</p>
         <h3 className="display mt-2 truncate text-xl font-bold text-[#263b34]" data-testid="published-catch-carousel-title">{item.title || "Titel onbekend"}</h3>
         <p className="mt-1 text-xs text-[#68766b]">{item.address || "Adres onbekend"} · {item.location || "Plaats onbekend"}</p>
+        {item.id === dailyCatchId && <p className="mt-2 inline-flex rounded-full bg-[#e2eee5] px-2.5 py-1 text-[10px] font-bold text-[#315c4c]" data-testid="badge-daily-catch-carousel">Vandaag geselecteerd</p>}
         <dl className="mt-3 grid gap-2 text-[10px] sm:grid-cols-3">
           <div><dt className="text-[#7a887d]">Ring / land</dt><dd className="font-semibold text-[#40584a]" data-testid="published-catch-carousel-region">{ringLabel(item)}</dd></div>
           <div><dt className="text-[#7a887d]">Vraagprijs</dt><dd className="font-semibold text-[#40584a]" data-testid="published-catch-carousel-price">{item.askingPrice == null ? "Onbekend" : euro.format(item.askingPrice)}</dd></div>
@@ -241,6 +257,20 @@ function PublishedCatchCarousel({
         <p className="mt-3 text-[10px] text-[#68766b]">Bron: {sourceIsValid
           ? <a href={item.sourceUrl!} target="_blank" rel="noreferrer" className="font-semibold underline" data-testid="published-catch-carousel-source">{item.sourceLabel} ↗</a>
           : "Geen geldige bronverwijzing beschikbaar"}</p>
+      </div>
+      <div
+        className="catch-scene min-h-36 overflow-hidden rounded-xl border border-white/50"
+        data-ring={item.searchRing ?? "unknown"}
+        data-paused={paused || reducedMotion}
+        role="img"
+        aria-label={`Schematisch regiobeeld voor ${item.location || "onbekende plaats"}; geen echte objectfoto.`}
+        data-testid="catch-scene-placeholder"
+      >
+        <div className="catch-scene-drift" aria-hidden="true"><span /><span /><span /></div>
+        <div className="relative z-10 flex h-full min-h-36 flex-col justify-between p-4">
+          <p className="mono text-[9px] font-bold uppercase tracking-[.13em]">Schematisch regiobeeld</p>
+          <div><p className="text-sm font-bold">{item.location || ringLabel(item)}</p><p className="mt-1 text-[9px] font-medium opacity-80">Illustratie · geen echte objectfoto</p></div>
+        </div>
       </div>
       <div className="flex items-center gap-2 sm:justify-end">
         <button type="button" disabled={items.length < 2} onClick={() => next(-1)} aria-label="Vorige gepubliceerde Catch" className="grid h-10 w-10 place-items-center rounded-lg border border-[#c9d9d0] bg-white text-[#315c4c] disabled:opacity-40" data-testid="button-catch-carousel-previous">‹</button>
@@ -350,27 +380,24 @@ function HomepageNewsfeed() {
       sourceUrl?: string | null; isPublished: boolean; publishedAt?: string | null;
     }>>("/api/homepage/newsfeed"),
   });
-  const catches = useListHomepageCatches({
-    query: { retry: false, queryKey: getListHomepageCatchesQueryKey() },
-  });
   const [dailyKey, setDailyKey] = useState(() => getAmsterdamDayKey());
+  const dailyCatchQuery = useGetHomepageCatchOfTheDay({
+    query: { retry: false, queryKey: [...getGetHomepageCatchOfTheDayQueryKey(), dailyKey] },
+  });
   useEffect(() => {
     const timer = window.setInterval(() => setDailyKey(getAmsterdamDayKey()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
   const citedNews = useMemo(() => getPublishedNewsfeedItems(query.data ?? []), [query.data]);
-  const dailyCatch = useMemo(
-    () => getDailyPublishedCatchHighlight(catches.data ?? [], dailyKey),
-    [catches.data, dailyKey],
-  );
+  const dailyCatch = dailyCatchQuery.data ?? null;
   return (
     <section className={cardClass} aria-labelledby="homepage-news-title" data-testid="section-homepage-newsfeed">
       <div className="flex items-center gap-2 text-[#287b6a]"><Newspaper size={15} /><p className="mono text-[10px] uppercase tracking-[0.16em]">Markt & inzichten</p></div>
       <h2 id="homepage-news-title" className="display mt-3 text-xl font-bold">Nieuwsfeed</h2>
       <article className="mt-4 rounded-xl border border-[#d8e2d8] bg-[#f5f8f3] p-4" data-testid="newsfeed-daily-catch">
         <p className="mono text-[9px] font-semibold uppercase tracking-[.13em] text-[#64806d]">Dagelijkse Catch · {dailyKey}</p>
-        {catches.isLoading ? <p className="mt-2 text-xs text-muted-foreground" role="status">Gepubliceerde Catch met bron laden…</p>
-          : catches.isError ? <p className="mt-2 text-xs text-muted-foreground" role="alert">De dagelijkse Catch is tijdelijk niet beschikbaar; er zijn geen nieuwe vondsten opgehaald.</p>
+        {dailyCatchQuery.isLoading ? <p className="mt-2 text-xs text-muted-foreground" role="status">Gepubliceerde Catch met bron laden…</p>
+          : dailyCatchQuery.isError ? <p className="mt-2 text-xs text-muted-foreground" role="alert">De dagelijkse Catch is tijdelijk niet beschikbaar; er zijn geen nieuwe vondsten opgehaald.</p>
             : dailyCatch ? <>
               <h3 className="mt-1 text-sm font-bold text-[#33483c]">{dailyCatch.title}</h3>
               {dailyCatch.summary && <p className="mt-1 text-xs leading-5 text-muted-foreground">{dailyCatch.summary}</p>}

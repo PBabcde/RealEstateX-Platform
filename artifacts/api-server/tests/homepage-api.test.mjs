@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import express from "express";
 import { initializeStartupTables, pool } from "@workspace/db";
+import { getAmsterdamCatchDayKey, selectDailyPublishedHomepageCatch } from "../src/lib/homepage-catch.ts";
 
 const originalPin = process.env.ADMIN_PIN;
 const originalSecret = process.env.SESSION_SECRET;
@@ -216,6 +217,15 @@ test("PIN admin can archive idempotently and safely restore newsfeed items", asy
     assert.equal(publishedCatch.status, 200);
     const publicCatchList = await (await fetch(`${baseUrl}/homepage/catches`)).json();
     assert.ok(publicCatchList.some((item) => item.id === draft.id));
+    const dailyCatchResponse = await fetch(`${baseUrl}/homepage/catch-of-the-day`);
+    assert.equal(dailyCatchResponse.status, 200);
+    const dailyCatch = await dailyCatchResponse.json();
+    assert.ok(dailyCatch);
+    assert.ok(publicCatchList.some((item) => item.id === dailyCatch.id));
+    assert.equal(
+      dailyCatch.id,
+      selectDailyPublishedHomepageCatch(publicCatchList, getAmsterdamCatchDayKey())?.id,
+    );
 
     const createPublished = await fetch(`${baseUrl}/admin/homepage/newsfeed`, {
       method: "POST",

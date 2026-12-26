@@ -209,21 +209,50 @@ try {
     "Dezelfde gepubliceerde dagelijkse Catch verscheen niet in de nieuwsfeed.",
   );
   await waitFor(
+    `document.querySelector('[data-testid="daily-catch-highlight-title"]')?.textContent.includes("Geciteerd testobject")`,
+    "De homepage-highlight en nieuwsfeed gebruikten niet dezelfde dagselectie.",
+  );
+  await waitFor(
+    `Boolean(document.querySelector('[data-testid="catch-scene-placeholder"]'))`,
+    "Het veilige schematische Catch-beeld verscheen niet.",
+  );
+  await waitFor(
     `Boolean(document.querySelector('[data-testid="link-newsfeed-daily-catch-source"]')) && Boolean(document.querySelector('[data-testid="link-news-source-news-with-source"]'))`,
     "Bronverwijzingen voor Catch of nieuwsbericht ontbreken.",
   );
   const newsfeedResult = await evaluate(`(() => ({
     dailyCatch: document.querySelector('[data-testid="newsfeed-daily-catch"] h3')?.textContent,
+    highlight: document.querySelector('[data-testid="daily-catch-highlight-title"]')?.textContent,
+    sceneLabel: document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("aria-label"),
+    realPhotoClaim: document.querySelector('[data-testid="catch-scene-placeholder"]')?.textContent,
     citedNews: document.querySelectorAll('[data-testid^="link-news-source-"]').length,
     hiddenUncited: document.body.textContent.includes("Niet tonen zonder bron"),
     hiddenDraft: document.body.textContent.includes("Niet tonen als concept"),
     emptyState: Boolean(document.querySelector('[data-testid="empty-homepage-newsfeed"]'))
   }))()`);
   assert.equal(newsfeedResult.dailyCatch, "Geciteerd testobject");
+  assert.match(newsfeedResult.highlight, /Geciteerd testobject/u);
+  assert.match(newsfeedResult.sceneLabel, /geen echte objectfoto/u);
+  assert.match(newsfeedResult.realPhotoClaim, /geen echte objectfoto/u);
   assert.equal(newsfeedResult.citedNews, 1);
   assert.equal(newsfeedResult.hiddenUncited, false);
   assert.equal(newsfeedResult.hiddenDraft, false);
   assert.equal(newsfeedResult.emptyState, false);
+  await evaluate(`document.querySelector('[data-testid="button-catch-carousel-next"]')?.focus()`);
+  await waitFor(
+    `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "true"`,
+    "De Catch-carrousel pauzeerde niet bij toetsenbordfocus.",
+  );
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await waitFor(
+    `getComputedStyle(document.querySelector('[data-testid="catch-scene-placeholder"]'), '::before').animationName === "none"`,
+    "De Catch-placeholder respecteerde prefers-reduced-motion niet.",
+  );
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await waitFor(
+    `getComputedStyle(document.querySelector('[data-testid="catch-scene-placeholder"]'), '::before').animationName === "catch-scene-drift"`,
+    "De subtiele beweging verscheen niet wanneer beweging is toegestaan.",
+  );
   await evaluate(`(() => {
     const input = document.querySelector('[data-testid="input-quick-catch"]');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;

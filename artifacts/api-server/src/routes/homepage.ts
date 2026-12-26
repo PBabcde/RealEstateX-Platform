@@ -28,6 +28,8 @@ import {
   canPublishHomepageCatch,
   isValidHomepageCatchSource,
   MAX_PUBLISHED_HOMEPAGE_CATCHES,
+  getAmsterdamCatchDayKey,
+  selectDailyPublishedHomepageCatch,
 } from "../lib/homepage-catch";
 import {
   isCitationFromPermittedSource,
@@ -200,7 +202,10 @@ router.get("/homepage/catch-of-the-day", async (req, res): Promise<void> => {
       .orderBy(desc(homepageCatchTable.publishedAt), desc(homepageCatchTable.updatedAt))
       .limit(MAX_PUBLISHED_HOMEPAGE_CATCHES * 2), permittedSourceRecords(db)]);
     res.setHeader("Cache-Control", "no-store");
-    res.json(items.find((item) => isCitationFromPermittedSource(item.sourceLabel, item.sourceUrl, sources)) ?? null);
+    const permittedItems = items.filter((item) =>
+      isCitationFromPermittedSource(item.sourceLabel, item.sourceUrl, sources),
+    );
+    res.json(selectDailyPublishedHomepageCatch(permittedItems, getAmsterdamCatchDayKey()));
   } catch (error) {
     unavailable(req, res, error);
   }
