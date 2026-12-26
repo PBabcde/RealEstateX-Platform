@@ -27,6 +27,8 @@ test("lookup route validates the request and returns a non-persistent provider r
       return {
         status: "unsupported",
         message: "Links worden niet opgehaald.",
+        searchScope: "unsupported",
+        areaSummaries: [],
         sourceStates: [
           { provider: "PDOK Locatieserver", status: "not_checked", message: "Niet aangeroepen." },
           { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen." },
@@ -65,6 +67,8 @@ test("lookup route applies a separate rate limit without exposing the submitted 
       return {
         status: "empty",
         message: "Geen adres gevonden.",
+        searchScope: "address",
+        areaSummaries: [],
         sourceStates: [
           { provider: "PDOK Locatieserver", status: "empty", message: "Leeg." },
           { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen." },

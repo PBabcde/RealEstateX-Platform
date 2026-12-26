@@ -1,6 +1,7 @@
 import { ArrowUpRight, CircleHelp } from "lucide-react";
 import { Link } from "wouter";
 import type {
+  PropertyEnrichmentAreaSummary,
   PropertyEnrichmentFieldEvidence,
   PropertyEnrichmentItem,
   PropertyEnrichmentResponse,
@@ -24,11 +25,34 @@ export function CatchEnrichmentResults({ result }: { result: PropertyEnrichmentR
         <p className="mt-1 leading-4 text-[#68766b]">{source.message}</p>
       </div>)}
     </div>
+    {result.areaSummaries.length > 0 && <section className="rounded-xl border border-[#d2ddd2] bg-white p-4" data-testid="property-enrichment-area-summary">
+      <p className="mono text-[9px] font-semibold uppercase tracking-[.15em] text-[#6b806e]">Gebiedsinformatie · geen objectenlijst</p>
+      <p className="mt-1 text-[10px] leading-4 text-[#68766b]">Alleen officiële straat- of gebiedsvermeldingen zijn getoond. Er zijn geen panden, gebouwtotalen, koop-/verhuurstatus of prijzen uit deze streek afgeleid.</p>
+      <div className="mt-3 space-y-2">
+        {result.areaSummaries.map((summary, index) => <AreaSummaryCard key={`${summary.kind}-${summary.name}-${index}`} summary={summary} index={index} />)}
+      </div>
+    </section>}
     {result.results.map((item, index) => <EnrichedPropertyCard key={`${item.address}-${index}`} item={item} index={index} />)}
     <p className="text-[10px] leading-5 text-[#68766b]">
       Dit zijn geregistreerde BAG-adressen, geen aanbodmeldingen. Vraagprijs, energielabel en WOZ zijn onbekend zolang daar geen toegestane bron voor is gekoppeld.
     </p>
   </section>;
+}
+
+function AreaSummaryCard({ summary, index }: { summary: PropertyEnrichmentAreaSummary; index: number }) {
+  return <article className="rounded-lg border border-[#e1e7e0] bg-[#fbfcfa] p-3" data-testid={`area-summary-${index}`}>
+    <p className="text-[9px] font-semibold uppercase tracking-[.1em] text-[#829087]">{areaKindLabel(summary.kind)}</p>
+    <h3 className="mt-1 text-sm font-bold text-[#33483c]">{summary.name}</h3>
+    {(summary.municipality || summary.province) && <p className="mt-1 text-[10px] text-[#748177]">
+      {[summary.municipality, summary.province].filter(Boolean).join(" · ")}
+    </p>}
+    <p className="mt-2 text-[10px] leading-4 text-[#68766b]">
+      “{summary.citationExcerpt}” · {summary.sourceName} · {new Date(summary.retrievedAt).toLocaleString("nl-NL")}
+    </p>
+    <a href={summary.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-8 items-center text-[10px] font-semibold text-[#315c45] underline">
+      Open PDOK-bron
+    </a>
+  </article>;
 }
 
 function EnrichedPropertyCard({ item, index }: { item: PropertyEnrichmentItem; index: number }) {
@@ -104,6 +128,15 @@ function sourceStatusLabel(status: string): string {
     case "unavailable": return "tijdelijk onbereikbaar";
     case "partial": return "gedeeltelijk";
     default: return "niet geraadpleegd";
+  }
+}
+
+function areaKindLabel(kind: PropertyEnrichmentAreaSummary["kind"]): string {
+  switch (kind) {
+    case "street": return "Straat in PDOK";
+    case "place": return "Woonplaats in PDOK";
+    case "municipality": return "Gemeente in PDOK";
+    case "province": return "Provincie in PDOK";
   }
 }
 

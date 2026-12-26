@@ -33,19 +33,23 @@ export function CatchQuickStart() {
   const [enriched, setEnriched] = useState<PropertyEnrichmentResponse | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [submitState, setSubmitState] = useState<"idle" | "pending" | "ready" | "empty" | "error" | "unfetched">("idle");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSubmitState("pending");
     setError("");
     setNotice("");
     setResult(null);
     setEnriched(null);
     if (catches.isLoading) {
+      setSubmitState("error");
       setNotice("Gepubliceerde Catch-gegevens worden nog geladen.");
       return;
     }
     const validation = validateQuickCatchInput(value);
     if (!validation.ok) {
+      setSubmitState("error");
       setError(validation.message);
       return;
     }
@@ -57,6 +61,7 @@ export function CatchQuickStart() {
     }
     const next = createPrivateQuickCatchResult(value, published, profile);
     if (!next) {
+      setSubmitState("error");
       setError("Dit resultaat kon niet worden gemaakt. Controleer de invoer.");
       return;
     }
@@ -64,19 +69,24 @@ export function CatchQuickStart() {
     setValue("");
     if (next.match) {
       setResult(next);
+      setSubmitState("ready");
       setNotice("Er is een exacte match met bestaande gepubliceerde Catch-data gevonden.");
       return;
     }
     if (next.kind === "https_url") {
       setResult(next);
+      setSubmitState("unfetched");
       setNotice("Deze link is niet opgehaald. Alleen een adres of plaats wordt naar de openbare adresdienst gestuurd.");
       return;
     }
     setNotice("Adres of plaats wordt alleen voor deze controle naar PDOK gestuurd en niet door RealEstateX bewaard of gelogd.");
     try {
-      setEnriched(await enrichmentLookup.mutateAsync({ data: { query } }));
+      const response = await enrichmentLookup.mutateAsync({ data: { query } });
+      setEnriched(response);
+      setSubmitState(response.status === "unavailable" ? "error" : response.status === "empty" ? "empty" : response.status === "unsupported" ? "unfetched" : "ready");
     } catch {
       setResult(next);
+      setSubmitState("error");
       setError("PDOK/BAG kon niet worden geraadpleegd. Dit is een verbindingsfout, geen lege zoekuitkomst.");
     }
   }
@@ -84,6 +94,7 @@ export function CatchQuickStart() {
   function clearResult() {
     setResult(null);
     setEnriched(null);
+    setSubmitState("idle");
     setNotice("Het resultaat is van dit scherm verwijderd.");
   }
 
@@ -104,7 +115,7 @@ export function CatchQuickStart() {
           <input
             id="quick-catch-input"
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => { setValue(event.target.value); setSubmitState("idle"); }}
             className={inputClass}
             maxLength={240}
             autoComplete="off"
@@ -114,7 +125,17 @@ export function CatchQuickStart() {
             data-testid="input-quick-catch"
           />
           <button type="submit" disabled={catches.isLoading || enrichmentLookup.isPending} aria-busy={catches.isLoading || enrichmentLookup.isPending} className="inline-flex min-h-16 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#29483a] px-6 text-sm font-bold text-[#f7f4eb] transition hover:bg-[#20392e] disabled:cursor-wait disabled:opacity-65" data-testid="button-quick-catch-submit">
-            {catches.isLoading || enrichmentLookup.isPending ? <><LoaderCircle size={17} className="animate-spin" /> Gegevens laden</> : <><Search size={17} /> Zoek</>}
+            {catches.isLoading || enrichmentLookup.isPending || submitState === "pending"
+              ? <><LoaderCircle size={17} className="animate-spin" /> Gegevens laden</>
+              : submitState === "ready"
+                ? <><CheckCircle2 size={17} /> Resultaat klaar</>
+                : submitState === "empty"
+                  ? <><CircleHelp size={17} /> Geen match</>
+                  : submitState === "error"
+                    ? <><CircleHelp size={17} /> Zoeken mislukt</>
+                    : submitState === "unfetched"
+                      ? <><CircleHelp size={17} /> Link niet opgehaald</>
+                      : <><Search size={17} /> Zoek</>}
           </button>
         </div>
         <p id="quick-catch-privacy" className="mt-2 text-[10px] leading-4 text-[#718072]">PDOK/BAG levert adres- en gebouwregistraties, geen koop- of verhuuraanbod. RealEstateX slaat de zoekinvoer niet op; er is geen aanbodconnector actief.</p>

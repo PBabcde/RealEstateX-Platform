@@ -22,6 +22,18 @@ const locationResponseSchema = z.object({
     }).passthrough()),
   }),
 });
+const areaLocationResponseSchema = z.object({
+  response: z.object({
+    docs: z.array(z.object({
+      weergavenaam: z.string().min(1),
+      id: z.string().optional(),
+      woonplaatsnaam: z.string().nullable().optional(),
+      gemeentenaam: z.string().nullable().optional(),
+      provincienaam: z.string().nullable().optional(),
+      straatnaam: z.string().nullable().optional(),
+    }).passthrough()),
+  }),
+});
 
 const bagFeatureCollectionSchema = z.object({
   features: z.array(z.object({
@@ -85,6 +97,17 @@ export type PropertyEnrichmentItem = {
 export type PropertyEnrichmentResponse = {
   status: "matched" | "multiple" | "empty" | "unavailable" | "unsupported";
   message: string;
+  searchScope: "address" | "street" | "area" | "unsupported";
+  areaSummaries: {
+    kind: "street" | "place" | "municipality" | "province";
+    name: string;
+    municipality: string | null;
+    province: string | null;
+    sourceName: string;
+    sourceUrl: string;
+    retrievedAt: string;
+    citationExcerpt: string;
+  }[];
   sourceStates: {
     provider: string;
     status: "active" | "empty" | "unavailable" | "partial" | "not_checked";
@@ -96,6 +119,22 @@ export type PropertyEnrichmentResponse = {
 type Fetcher = typeof fetch;
 type Now = () => Date;
 type CachedResponse = { expiresAt: number; result: PropertyEnrichmentResponse };
+type AreaLookupKind = "street" | "place" | "municipality" | "province";
+
+const AREA_LOOKUPS: Array<{ kind: AreaLookupKind; pdokType: string }> = [
+  { kind: "street", pdokType: "weg" },
+  { kind: "place", pdokType: "woonplaats" },
+  { kind: "municipality", pdokType: "gemeente" },
+  { kind: "province", pdokType: "provincie" },
+];
+const NON_DUTCH_OR_CUSTOM_REGIONS = new Set([
+  "het gooi",
+  "vlaanderen",
+  "spanje",
+  "spain",
+  "portugal",
+  "panama",
+]);
 
 const criterionLabels: Record<CriterionKey, string> = {
   energy_label: "Energielabel bij voorkeur A",
@@ -123,6 +162,66 @@ function normalizedAddress(value: string): string {
     .replace(/[^\p{Letter}\p{Number}]+/gu, " ")
     .trim()
     .replace(/\s+/gu, " ");
+}
+
+function looksLikeSpecificAddress(query: string): boolean {
+  return /\b\d{1,6}[a-z]{0,2}(?:[-/]\w+)?\b/iu.test(query);
+}
+
+function normalizedAreaQuery(query: string): string {
+  return query
+    .replace(/\b(?:in\s+de\s+)?(?:omgeving(?:\s+van)?|centrum(?:\s+van)?|binnenstad|stad(?:\s+van)?|streek(?:\s+van)?|regio|gemeente|provincie)\b/giu, " ")
+    .replace(/[,\s]+/gu, " ")
+    .trim() || query.trim();
+}
+
+function areaName(doc: z.infer<typeof areaLocationResponseSchema>["response"]["docs"][number], kind: AreaLookupKind): string {
+  if (kind === "street") return doc.straatnaam?.trim() || doc.weergavenaam;
+  if (kind === "place") return doc.woonplaatsnaam?.trim() || doc.weergavenaam;
+  if (kind === "municipality") return doc.gemeentenaam?.trim() || doc.weergavenaam.replace(/^gemeente\s+/iu, "");
+  return doc.provincienaam?.trim() || doc.weergavenaam.replace(/^provincie\s+/iu, "");
+}
+
+function areaDocMatchesQuery(
+  doc: z.infer<typeof areaLocationResponseSchema>["response"]["docs"][number],
+  kind: AreaLookupKind,
+  query: string,
+): boolean {
+  const name = areaName(doc, kind);
+  const candidates = kind === "street"
+    ? [
+        name,
+        doc.weergavenaam,
+        doc.gemeentenaam && `${name} ${doc.gemeentenaam}`,
+        doc.gemeentenaam && `${doc.gemeentenaam} ${name}`,
+      ]
+    : [
+        name,
+        doc.weergavenaam,
+        doc.gemeentenaam && `${name} ${doc.gemeentenaam}`,
+        doc.provincienaam && `${name} ${doc.provincienaam}`,
+        doc.gemeentenaam && doc.provincienaam && `${doc.gemeentenaam} ${doc.provincienaam}`,
+      ];
+  const normalized = normalizedAddress(query);
+  return candidates.some((candidate) => candidate && normalizedAddress(candidate) === normalized);
+}
+
+function areaSummaryFromDoc(
+  doc: z.infer<typeof areaLocationResponseSchema>["response"]["docs"][number],
+  kind: AreaLookupKind,
+  retrievedAt: string,
+): PropertyEnrichmentResponse["areaSummaries"][number] {
+  const name = areaName(doc, kind);
+  return {
+    kind,
+    name,
+    municipality: doc.gemeentenaam ?? (kind === "municipality" ? name : null),
+    province: doc.provincienaam ?? (kind === "province" ? name : null),
+    sourceName: "PDOK Locatieserver",
+    sourceUrl: locationRecordUrl(doc.id),
+    retrievedAt,
+    citationExcerpt: `PDOK Locatieserver geeft ${kind === "street" ? "de straat" : kind === "place" ? "de woonplaats" : kind === "municipality" ? "de gemeente" : "de provincie"} weer als: ${doc.weergavenaam}.`,
+  };
 }
 
 function cacheKey(query: string): string {
@@ -342,9 +441,104 @@ function buildUnsupportedResult(): PropertyEnrichmentResponse {
   return {
     status: "unsupported",
     message: "Links worden niet opgehaald. Vul een Nederlands adres of plaats in; er wordt geen aanbodpagina bezocht.",
+    searchScope: "unsupported",
+    areaSummaries: [],
     sourceStates: [
       { provider: "PDOK Locatieserver", status: "not_checked", message: "Niet aangeroepen voor een webadres." },
       { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen zonder gevonden BAG-adres." },
+    ],
+    results: [],
+  };
+}
+
+async function fetchAreaSummary(
+  query: string,
+  fetcher: Fetcher,
+  now: Now,
+): Promise<PropertyEnrichmentResponse> {
+  const areaQuery = normalizedAreaQuery(query);
+  const lookups = await Promise.allSettled(AREA_LOOKUPS.map(async ({ kind, pdokType }) => {
+    const url = new URL(LOCATIONSERVER_DOCUMENTATION);
+    url.searchParams.set("q", areaQuery);
+    url.searchParams.set("fq", `type:${pdokType}`);
+    url.searchParams.set("rows", String(MAX_RESULTS));
+    const body = areaLocationResponseSchema.parse(
+      await readJson(fetcher, url, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)),
+    );
+    return { kind, docs: body.response.docs };
+  }));
+  const successful = lookups.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+  const failedCount = lookups.length - successful.length;
+  const exactAreaMatches = successful.flatMap(({ kind, docs }) => kind === "street"
+    ? []
+    : docs.filter((doc) => areaDocMatchesQuery(doc, kind, areaQuery)).map((doc) => ({ kind, doc })));
+
+  let matched: Array<{ kind: AreaLookupKind; doc: z.infer<typeof areaLocationResponseSchema>["response"]["docs"][number] }> = [];
+  if (exactAreaMatches.length > 0) {
+    const priority: Record<AreaLookupKind, number> = { place: 0, municipality: 1, province: 2, street: 3 };
+    const bestPriority = Math.min(...exactAreaMatches.map(({ kind }) => priority[kind]));
+    matched = exactAreaMatches.filter(({ kind }) => priority[kind] === bestPriority);
+  } else if (!NON_DUTCH_OR_CUSTOM_REGIONS.has(normalizedAddress(areaQuery))) {
+    matched = successful.flatMap(({ kind, docs }) => kind !== "street"
+      ? []
+      : docs.filter((doc) => areaDocMatchesQuery(doc, kind, areaQuery)).map((doc) => ({ kind, doc })));
+  }
+
+  const summaries = matched.slice(0, MAX_RESULTS).map(({ kind, doc }) => areaSummaryFromDoc(doc, kind, now().toISOString()));
+  const searchScope = summaries[0]?.kind === "street" ? "street" : "area";
+  const successfulQueries = successful.length > 0;
+  const pdokStatus = failedCount === 0 ? "active" : successfulQueries ? "partial" : "unavailable";
+  if (summaries.length > 0) {
+    return {
+      status: summaries.length === 1 ? "matched" : "multiple",
+      message: searchScope === "street"
+        ? "PDOK heeft straatregistraties gevonden. Er zijn geen panden, aanbiedingen of gebouwtotalen voor de straat opgehaald."
+        : "PDOK heeft een officiële woonplaats-, gemeente- of provincievermelding gevonden. Dit is geen volledig gebiedsrapport of vastgoedaanbod.",
+      searchScope,
+      areaSummaries: summaries,
+      sourceStates: [
+        {
+          provider: "PDOK Locatieserver",
+          status: pdokStatus,
+          message: failedCount === 0
+            ? "De exacte straat- of gebiedsvermelding komt uit de openbare PDOK-adresdienst."
+            : "Er is een PDOK-match, maar niet alle gebiedstypen konden worden gecontroleerd.",
+        },
+        {
+          provider: "BAG · PDOK OGC API",
+          status: "not_checked",
+          message: "Bij een straat-, plaats- of streekzoekopdracht is BAG niet geraadpleegd; er zijn geen voorbeeldpanden als gebiedssamenvatting getoond.",
+        },
+      ],
+      results: [],
+    };
+  }
+
+  const completelyUnavailable = !successfulQueries;
+  return {
+    status: completelyUnavailable || failedCount > 0 ? "unavailable" : "empty",
+    message: completelyUnavailable
+      ? "PDOK kon de straat- en gebiedsregisters niet raadplegen. Dit is geen lege zoekuitkomst."
+      : failedCount > 0
+        ? "PDOK gaf geen exacte gebiedsmatch terug en een deel van de registers was onbereikbaar; probeer later opnieuw."
+        : "PDOK vond geen exacte Nederlandse straat, woonplaats, gemeente of provincie. Er zijn geen voorbeeldobjecten of aanbiedingen verzonnen.",
+    searchScope: "area",
+    areaSummaries: [],
+    sourceStates: [
+      {
+        provider: "PDOK Locatieserver",
+        status: completelyUnavailable ? "unavailable" : failedCount > 0 ? "partial" : "empty",
+        message: completelyUnavailable
+          ? "Geen van de PDOK-registertypen kon worden geraadpleegd."
+          : failedCount > 0
+            ? "Niet alle PDOK-registertypen konden worden geraadpleegd; een lege uitkomst is niet bevestigd."
+            : "De beschikbare registertypen leverden geen exacte straat- of gebiedsmatch op.",
+      },
+      {
+        provider: "BAG · PDOK OGC API",
+        status: "not_checked",
+        message: "Geen BAG-adres is bevestigd; BAG is daarom niet geraadpleegd.",
+      },
     ],
     results: [],
   };
@@ -356,6 +550,7 @@ async function fetchEnrichment(
   now: Now,
 ): Promise<PropertyEnrichmentResponse> {
   if (isWebUrl(query.trim())) return buildUnsupportedResult();
+  if (!looksLikeSpecificAddress(query)) return fetchAreaSummary(query, fetcher, now);
 
   const searchUrl = new URL(LOCATIONSERVER_DOCUMENTATION);
   searchUrl.searchParams.set("q", query.trim());
@@ -371,6 +566,8 @@ async function fetchEnrichment(
     return {
       status: "unavailable",
       message: "PDOK Locatieserver is tijdelijk niet bereikbaar. Dit is geen lege zoekuitkomst; probeer later opnieuw.",
+      searchScope: "address",
+      areaSummaries: [],
       sourceStates: [
         { provider: "PDOK Locatieserver", status: "unavailable", message: "Openbare adresdienst gaf geen bruikbaar antwoord." },
         { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen omdat adresresolutie niet lukte." },
@@ -389,6 +586,8 @@ async function fetchEnrichment(
     return {
       status: "empty",
       message: "PDOK vond geen adresresultaat. Er is geen aanbod gezocht of bevestigd.",
+      searchScope: "address",
+      areaSummaries: [],
       sourceStates: [
         { provider: "PDOK Locatieserver", status: "empty", message: "De openbare adresdienst gaf geen adressen terug." },
         { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen omdat geen adres is gevonden." },
@@ -418,6 +617,8 @@ async function fetchEnrichment(
     message: results.length === 1
       ? "BAG-adresgegevens gevonden. Dit zijn geen te-koop- of verhuurmeldingen; onbekende gegevens tellen niet mee."
       : "Meerdere BAG-adressen gevonden. Kies een adres; dit zijn geen te-koop- of verhuurmeldingen.",
+    searchScope: "address",
+    areaSummaries: [],
     sourceStates: [
       { provider: "PDOK Locatieserver", status: "active", message: "Adres en gemeente zijn uit de openbare PDOK-adresdienst gelezen." },
       {

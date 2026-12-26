@@ -5,13 +5,17 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { PropertyEnrichmentAreaSummary } from './propertyEnrichmentAreaSummary';
 import type { PropertyEnrichmentItem } from './propertyEnrichmentItem';
+import type { PropertyEnrichmentResponseSearchScope } from './propertyEnrichmentResponseSearchScope';
 import type { PropertyEnrichmentResponseStatus } from './propertyEnrichmentResponseStatus';
 import type { PropertyEnrichmentSourceState } from './propertyEnrichmentSourceState';
 
 export interface PropertyEnrichmentResponse {
   status: PropertyEnrichmentResponseStatus;
   message: string;
+  searchScope: PropertyEnrichmentResponseSearchScope;
+  areaSummaries: PropertyEnrichmentAreaSummary[];
   sourceStates: PropertyEnrichmentSourceState[];
   results: PropertyEnrichmentItem[];
 }

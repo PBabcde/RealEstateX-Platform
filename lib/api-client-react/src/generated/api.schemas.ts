@@ -1289,6 +1289,29 @@ export interface PropertyEnrichmentSourceState {
   message: string;
 }
 
+export type PropertyEnrichmentAreaSummaryKind = typeof PropertyEnrichmentAreaSummaryKind[keyof typeof PropertyEnrichmentAreaSummaryKind];
+
+
+export const PropertyEnrichmentAreaSummaryKind = {
+  street: 'street',
+  place: 'place',
+  municipality: 'municipality',
+  province: 'province',
+} as const;
+
+export interface PropertyEnrichmentAreaSummary {
+  kind: PropertyEnrichmentAreaSummaryKind;
+  name: string;
+  /** @nullable */
+  municipality: string | null;
+  /** @nullable */
+  province: string | null;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: string;
+  citationExcerpt: string;
+}
+
 export type PropertyEnrichmentItemEvidence = {[key: string]: PropertyEnrichmentFieldEvidence};
 
 export type PropertyEnrichmentItemScore = {
@@ -1331,9 +1354,21 @@ export const PropertyEnrichmentResponseStatus = {
   unsupported: 'unsupported',
 } as const;
 
+export type PropertyEnrichmentResponseSearchScope = typeof PropertyEnrichmentResponseSearchScope[keyof typeof PropertyEnrichmentResponseSearchScope];
+
+
+export const PropertyEnrichmentResponseSearchScope = {
+  address: 'address',
+  street: 'street',
+  area: 'area',
+  unsupported: 'unsupported',
+} as const;
+
 export interface PropertyEnrichmentResponse {
   status: PropertyEnrichmentResponseStatus;
   message: string;
+  searchScope: PropertyEnrichmentResponseSearchScope;
+  areaSummaries: PropertyEnrichmentAreaSummary[];
   sourceStates: PropertyEnrichmentSourceState[];
   results: PropertyEnrichmentItem[];
 }

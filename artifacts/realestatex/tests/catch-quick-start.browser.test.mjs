@@ -137,6 +137,28 @@ try {
   const afterReload = await evaluate(`Boolean(document.querySelector('[data-testid="property-enrichment-results"]')) || Boolean(document.querySelector('[data-testid="quick-catch-result"]'))`);
   assert.equal(afterReload, false);
 
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="input-quick-catch"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, "Gorinchem");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector('[data-testid="button-quick-catch-submit"]').click();
+  })()`);
+  await waitFor("Boolean(document.querySelector('[data-testid=\"property-enrichment-area-summary\"]'))", "PDOK-gebiedssamenvatting verscheen niet.");
+  const areaResult = await evaluate(`(() => ({
+    name: document.querySelector('[data-testid="area-summary-0"] h3')?.textContent,
+    message: document.querySelector('[data-testid="property-enrichment-summary"]')?.textContent,
+    propertyCards: document.querySelectorAll('[data-testid^="enriched-property-"]').length,
+    button: document.querySelector('[data-testid="button-quick-catch-submit"]')?.textContent,
+    bagStatus: document.querySelector('[data-testid="property-enrichment-source-states"]')?.textContent
+  }))()`);
+  assert.equal(areaResult.name, "Gorinchem");
+  assert.match(areaResult.message, /officiële woonplaatsvermelding/u);
+  assert.equal(areaResult.propertyCards, 0);
+  assert.match(areaResult.button, /Resultaat klaar/u);
+  assert.match(areaResult.bagStatus, /geen voorbeeldpanden/u);
+
   await send("Page.navigate", { url: `${url}?source=published` });
   await waitFor(
     `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="form-quick-catch"]'))`,

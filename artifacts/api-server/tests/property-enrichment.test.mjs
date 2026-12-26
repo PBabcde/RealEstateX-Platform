@@ -75,6 +75,46 @@ function fixtureFetcher(options = {}) {
   return { fetcher, calls };
 }
 
+function areaFixtureFetcher() {
+  const calls = [];
+  const fetcher = async (input) => {
+    const url = new URL(String(input));
+    calls.push(url);
+    const query = url.searchParams.get("q");
+    const type = url.searchParams.get("fq")?.replace("type:", "");
+    const records = {
+      woonplaats: {
+        Gorinchem: [
+          { id: "woonplaats-gorinchem", weergavenaam: "Gorinchem, Gorinchem, Zuid-Holland", woonplaatsnaam: "Gorinchem", gemeentenaam: "Gorinchem", provincienaam: "Zuid-Holland" },
+          { id: "woonplaats-dalem", weergavenaam: "Dalem, Gorinchem, Zuid-Holland", woonplaatsnaam: "Dalem", gemeentenaam: "Gorinchem", provincienaam: "Zuid-Holland" },
+        ],
+        "Zuid-Holland": [
+          { id: "woonplaats-hoek-van-holland", weergavenaam: "Hoek van Holland, Rotterdam, Zuid-Holland", woonplaatsnaam: "Hoek van Holland", gemeentenaam: "Rotterdam", provincienaam: "Zuid-Holland" },
+        ],
+      },
+      gemeente: {
+        Gorinchem: [{ id: "gemeente-gorinchem", weergavenaam: "Gemeente Gorinchem", gemeentenaam: "Gorinchem", provincienaam: "Zuid-Holland" }],
+      },
+      provincie: {
+        "Zuid-Holland": [
+          { id: "provincie-zuid-holland", weergavenaam: "Provincie Zuid-Holland", provincienaam: "Zuid-Holland" },
+          { id: "provincie-noord-holland", weergavenaam: "Provincie Noord-Holland", provincienaam: "Noord-Holland" },
+        ],
+      },
+      weg: {
+        "Langendijk Gorinchem": [
+          { id: "weg-langendijk-gorinchem", weergavenaam: "Langendijk, Gorinchem", straatnaam: "Langendijk", gemeentenaam: "Gorinchem", provincienaam: "Zuid-Holland" },
+        ],
+        "Het Gooi": [
+          { id: "weg-gooi-hollum", weergavenaam: "Gooi Visserstraat, Hollum", straatnaam: "Gooi Visserstraat", gemeentenaam: "Ameland", provincienaam: "Fryslân" },
+        ],
+      },
+    };
+    return Response.json({ response: { docs: records[type]?.[query] ?? [] } });
+  };
+  return { fetcher, calls };
+}
+
 test("Langendijk fixture returns BAG evidence and does not invent listing, energy-label, or WOZ values", async () => {
   const { fetcher, calls } = fixtureFetcher();
   const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
@@ -187,4 +227,64 @@ test("the short cache keys normalized input without repeating provider calls", a
   await lookup("Langendijk 15 Gorinchem");
   await lookup("  LANGENDIJK 15   GORINCHEM ");
   assert.equal(calls.length, 3);
+});
+
+test("city and centre searches return only an exact official area summary, not sample properties", async () => {
+  const { fetcher, calls } = areaFixtureFetcher();
+  const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
+  const city = await lookup("Gorinchem");
+  const centre = await lookup("centrum Gorinchem");
+
+  assert.equal(city.status, "matched");
+  assert.equal(city.searchScope, "area");
+  assert.equal(city.areaSummaries.length, 1);
+  assert.equal(city.areaSummaries[0]?.kind, "place");
+  assert.equal(city.areaSummaries[0]?.name, "Gorinchem");
+  assert.equal(city.results.length, 0);
+  assert.equal(city.sourceStates[1]?.status, "not_checked");
+  assert.equal(centre.areaSummaries[0]?.name, "Gorinchem");
+  assert.equal(calls.find((url) => url.searchParams.get("q") === "Gorinchem")?.searchParams.get("fq"), "type:weg");
+  assert.equal(calls.some((url) => url.pathname.includes("/collections/")), false);
+});
+
+test("a province search excludes fuzzy neighbouring names and cites the exact PDOK record", async () => {
+  const { fetcher } = areaFixtureFetcher();
+  const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
+  const result = await lookup("Zuid-Holland");
+
+  assert.equal(result.searchScope, "area");
+  assert.equal(result.status, "matched");
+  assert.deepEqual(result.areaSummaries.map((summary) => summary.name), ["Zuid-Holland"]);
+  assert.equal(result.areaSummaries[0]?.kind, "province");
+  assert.equal(result.areaSummaries[0]?.sourceName, "PDOK Locatieserver");
+  assert.equal(result.areaSummaries[0]?.retrievedAt, retrievedAt);
+  assert.match(result.areaSummaries[0]?.citationExcerpt ?? "", /Zuid-Holland/u);
+  assert.equal(result.results.length, 0);
+});
+
+test("a street query returns cited street records without inventing building facts", async () => {
+  const { fetcher } = areaFixtureFetcher();
+  const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
+  const result = await lookup("Langendijk Gorinchem");
+
+  assert.equal(result.status, "matched");
+  assert.equal(result.searchScope, "street");
+  assert.equal(result.areaSummaries[0]?.kind, "street");
+  assert.equal(result.areaSummaries[0]?.name, "Langendijk");
+  assert.equal(result.areaSummaries[0]?.municipality, "Gorinchem");
+  assert.equal(result.results.length, 0);
+  assert.match(result.message, /geen panden/u);
+});
+
+test("a regional name without an exact Dutch PDOK match stays empty instead of becoming a similarly named street", async () => {
+  const { fetcher } = areaFixtureFetcher();
+  const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
+  const result = await lookup("Het Gooi");
+
+  assert.equal(result.status, "empty");
+  assert.equal(result.searchScope, "area");
+  assert.deepEqual(result.areaSummaries, []);
+  assert.deepEqual(result.results, []);
+  assert.equal(result.sourceStates[0]?.status, "empty");
+  assert.match(result.message, /geen voorbeeldobjecten/u);
 });

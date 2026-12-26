@@ -110,12 +110,26 @@ test("homepage catch carousel uses published items and preserves reduced-motion 
   assert.match(homepageModules, /published-catch-carousel-date/u);
 });
 
+test("newsfeed repeats the exact daily source-backed Catch and keeps empty separate from failure", () => {
+  assert.match(homepageModules, /getDailyPublishedCatchHighlight\(catches\.data \?\? \[\], dailyKey\)/u);
+  assert.match(homepageModules, /getPublishedNewsfeedItems\(query\.data \?\? \[\]\)/u);
+  assert.match(homepageModules, /data-testid="newsfeed-daily-catch"/u);
+  assert.match(homepageModules, /data-testid="link-newsfeed-daily-catch-source"/u);
+  assert.match(homepageModules, /data-testid="empty-newsfeed-daily-catch"/u);
+  assert.match(homepageModules, /data-testid="empty-homepage-newsfeed"/u);
+  assert.match(homepageModules, /De dagelijkse Catch is tijdelijk niet beschikbaar/u);
+  assert.match(homepageModules, /De nieuwsfeed is tijdelijk niet beschikbaar/u);
+});
+
 test("two-click quick start stays on homepage and keeps source management under advanced PIN control", () => {
   assert.match(landing, /<CatchQuickStart \/>/u);
   assert.match(quickStart, /placeholder="Zoek op straat, plaats of omgeving"/u);
   assert.match(quickStart, /aria-label="Zoek op straat, plaats of omgeving"/u);
   assert.match(quickStart, /data-testid="input-quick-catch"/u);
   assert.match(quickStart, /data-testid="button-quick-catch-submit"/u);
+  assert.match(quickStart, /Resultaat klaar/u);
+  assert.match(quickStart, /Geen match/u);
+  assert.match(quickStart, /Zoeken mislukt/u);
   assert.ok(quickStart.includes("disabled={catches.isLoading || enrichmentLookup.isPending} aria-busy={catches.isLoading || enrichmentLookup.isPending}"));
   assert.match(quickStart, /Gepubliceerde Catch-gegevens worden nog geladen/u);
   assert.match(quickStart, /data-testid="quick-catch-result"/u);

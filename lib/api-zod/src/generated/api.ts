@@ -48,6 +48,17 @@ export const lookupPropertyEnrichmentResponseResultsItemScoreKnownCriteriaMin = 
 export const LookupPropertyEnrichmentResponse = zod.object({
   "status": zod.enum(['matched', 'multiple', 'empty', 'unavailable', 'unsupported']),
   "message": zod.string(),
+  "searchScope": zod.enum(['address', 'street', 'area', 'unsupported']),
+  "areaSummaries": zod.array(zod.object({
+  "kind": zod.enum(['street', 'place', 'municipality', 'province']),
+  "name": zod.string(),
+  "municipality": zod.string().nullable(),
+  "province": zod.string().nullable(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "retrievedAt": zod.coerce.date(),
+  "citationExcerpt": zod.string()
+})),
   "sourceStates": zod.array(zod.object({
   "provider": zod.string(),
   "status": zod.enum(['active', 'empty', 'unavailable', 'partial', 'not_checked']),

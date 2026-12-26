@@ -70,6 +70,8 @@ export function useListHomepageCatches() {
 const enrichmentFixture: PropertyEnrichmentResponse = {
   status: "matched",
   message: "BAG-adresgegevens gevonden. Dit zijn geen te-koop- of verhuurmeldingen; onbekende gegevens tellen niet mee.",
+  searchScope: "address",
+  areaSummaries: [],
   sourceStates: [
     { provider: "PDOK Locatieserver", status: "active", message: "Adres en gemeente uit PDOK." },
     { provider: "BAG · PDOK OGC API", status: "active", message: "Oppervlakte, gebruiksdoel en pandgegevens uit BAG." },
@@ -163,6 +165,28 @@ export function useLookupPropertyEnrichment() {
       testWindow.__propertyEnrichmentCalls ??= [];
       testWindow.__propertyEnrichmentCalls.push(data.query);
       await Promise.resolve();
+      if (data.query === "Gorinchem") {
+        return {
+          status: "matched",
+          message: "PDOK heeft een officiële woonplaatsvermelding gevonden. Dit is geen vastgoedaanbod.",
+          searchScope: "area",
+          areaSummaries: [{
+            kind: "place",
+            name: "Gorinchem",
+            municipality: "Gorinchem",
+            province: "Zuid-Holland",
+            sourceName: "PDOK Locatieserver",
+            sourceUrl: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup?id=woonplaats-test-gorinchem",
+            retrievedAt: "2026-12-26T12:00:00.000Z",
+            citationExcerpt: "PDOK Locatieserver geeft de woonplaats weer als: Gorinchem, Gorinchem, Zuid-Holland.",
+          }],
+          sourceStates: [
+            { provider: "PDOK Locatieserver", status: "active", message: "De woonplaats komt uit PDOK." },
+            { provider: "BAG · PDOK OGC API", status: "not_checked", message: "BAG niet geraadpleegd voor de gebiedssamenvatting." },
+          ],
+          results: [],
+        } satisfies PropertyEnrichmentResponse;
+      }
       return enrichmentFixture;
     },
   });

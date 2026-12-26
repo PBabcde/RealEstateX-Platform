@@ -22,7 +22,12 @@ import {
   type GoldenCatchFilter,
 } from "@/lib/catch-golden";
 import { getAmsterdamDayKey, getDailyCatchSelection, groupCatchArchiveByDay } from "@/lib/catch-creation";
-import { getPublishedCatchCarouselItem, getPublishedCatchCarouselItems } from "@/lib/catch-carousel";
+import {
+  getDailyPublishedCatchHighlight,
+  getPublishedCatchCarouselItem,
+  getPublishedCatchCarouselItems,
+  getPublishedNewsfeedItems,
+} from "@/lib/catch-carousel";
 import { trackEvent } from "@/lib/measurement";
 
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -120,9 +125,9 @@ export function HomepageCatchOfTheDay() {
     <section className="overflow-hidden rounded-[1.75rem] border border-[#ded9ca] bg-[#f7f4eb] shadow-[0_16px_45px_rgba(43,58,47,.07)]" aria-labelledby="catch-of-day-title" data-testid="section-catch-of-the-day">
       <div className="grid gap-6 border-b border-[#e4dfd2] px-5 py-6 sm:px-8 sm:py-8 lg:grid-cols-[1fr_auto] lg:items-end">
         <div>
-          <p className="mono flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[#71836d]"><span className="h-1.5 w-1.5 rounded-full bg-[#6f8b69]" /> Catch · handmatig gepubliceerd</p>
+          <p className="mono flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[#71836d]"><span className="h-1.5 w-1.5 rounded-full bg-[#6f8b69]" /> Catch · dagelijkse selectie uit gepubliceerde items</p>
           <h2 id="catch-of-day-title" className="display mt-3 text-3xl font-bold tracking-[-.055em] text-[#263b34] sm:text-4xl">Elke dag één kans die de moeite waard is</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#68766b]">Handmatig ingevoerd en pas zichtbaar na expliciete publicatie. Wat niet is ingevuld, blijft onbekend. Bronnen worden alleen getoond als ze zijn opgegeven.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#68766b]">De dagelijkse keuze wisselt automatisch uit items die Eli al met bron heeft gepubliceerd. De selectie publiceert niets nieuws. Wat niet is ingevuld, blijft onbekend.</p>
         </div>
         <Link href="/golden-profiel" className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#2b493b] px-4 py-3 text-xs font-bold text-[#f7f4eb] transition hover:bg-[#20392e]" data-testid="link-catches-golden-profile">
           Vergelijk met Golden <ArrowDownRight size={14} />
@@ -345,15 +350,44 @@ function HomepageNewsfeed() {
       sourceUrl?: string | null; isPublished: boolean; publishedAt?: string | null;
     }>>("/api/homepage/newsfeed"),
   });
+  const catches = useListHomepageCatches({
+    query: { retry: false, queryKey: getListHomepageCatchesQueryKey() },
+  });
+  const [dailyKey, setDailyKey] = useState(() => getAmsterdamDayKey());
+  useEffect(() => {
+    const timer = window.setInterval(() => setDailyKey(getAmsterdamDayKey()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const citedNews = useMemo(() => getPublishedNewsfeedItems(query.data ?? []), [query.data]);
+  const dailyCatch = useMemo(
+    () => getDailyPublishedCatchHighlight(catches.data ?? [], dailyKey),
+    [catches.data, dailyKey],
+  );
   return (
     <section className={cardClass} aria-labelledby="homepage-news-title" data-testid="section-homepage-newsfeed">
       <div className="flex items-center gap-2 text-[#287b6a]"><Newspaper size={15} /><p className="mono text-[10px] uppercase tracking-[0.16em]">Markt & inzichten</p></div>
       <h2 id="homepage-news-title" className="display mt-3 text-xl font-bold">Nieuwsfeed</h2>
+      <article className="mt-4 rounded-xl border border-[#d8e2d8] bg-[#f5f8f3] p-4" data-testid="newsfeed-daily-catch">
+        <p className="mono text-[9px] font-semibold uppercase tracking-[.13em] text-[#64806d]">Dagelijkse Catch · {dailyKey}</p>
+        {catches.isLoading ? <p className="mt-2 text-xs text-muted-foreground" role="status">Gepubliceerde Catch met bron laden…</p>
+          : catches.isError ? <p className="mt-2 text-xs text-muted-foreground" role="alert">De dagelijkse Catch is tijdelijk niet beschikbaar; er zijn geen nieuwe vondsten opgehaald.</p>
+            : dailyCatch ? <>
+              <h3 className="mt-1 text-sm font-bold text-[#33483c]">{dailyCatch.title}</h3>
+              {dailyCatch.summary && <p className="mt-1 text-xs leading-5 text-muted-foreground">{dailyCatch.summary}</p>}
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px]">
+                <span>{dailyCatch.sourceLabel}</span>
+                {dailyCatch.publishedAt && <span>{dateFormatter.format(new Date(dailyCatch.publishedAt))}</span>}
+                <a href={dailyCatch.sourceUrl!} target="_blank" rel="noreferrer" className="font-semibold text-[#287b6a] underline" data-testid="link-newsfeed-daily-catch-source">Catch-bron</a>
+                <Link href="/#catch-of-the-day" className="font-semibold text-[#287b6a] underline" data-testid="link-newsfeed-daily-catch">Bekijk Catch of the Day</Link>
+              </div>
+              <p className="mt-2 text-[10px] text-muted-foreground">Dagselectie uit al door Eli gepubliceerde Catch-items; er wordt niets automatisch gepubliceerd.</p>
+            </> : <p className="mt-2 text-xs leading-5 text-muted-foreground" data-testid="empty-newsfeed-daily-catch">Er is geen actieve gepubliceerde Catch met bron; er zijn geen automatische vondsten.</p>}
+      </article>
       {query.isLoading ? <p className="mt-4 text-sm text-muted-foreground" role="status">Berichten laden…</p>
         : query.isError ? <p className="mt-4 text-sm text-muted-foreground" role="alert">De nieuwsfeed is tijdelijk niet beschikbaar.</p>
-          : query.data?.length ? (
+          : citedNews.length ? (
             <div className="mt-4 divide-y divide-border">
-              {query.data.map((post) => (
+              {citedNews.map((post) => (
                 <article key={post.id} className="py-3 first:pt-0 last:pb-0">
                   <h3 className="text-sm font-bold">{post.title}</h3>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">{post.summary}</p>
@@ -364,14 +398,12 @@ function HomepageNewsfeed() {
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
                     {post.publishedAt && <span className="inline-flex items-center gap-1"><CalendarDays size={11} />{dateFormatter.format(new Date(post.publishedAt))}</span>}
                     {post.sourceLabel && <span>{post.sourceLabel}</span>}
-                    {post.sourceLabel && isHttpsCitation(post.sourceUrl)
-                      ? <a href={post.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2" data-testid={`link-news-source-${post.id}`}>Bron openen <ArrowUpRight size={11} /></a>
-                      : <span className="text-[#8a7655]" data-testid={`status-news-source-${post.id}`}>Bronverwijzing onvolledig</span>}
+                    <a href={post.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2" data-testid={`link-news-source-${post.id}`}>Bron openen <ArrowUpRight size={11} /></a>
                   </div>
                 </article>
               ))}
             </div>
-          ) : <p className="mt-3 text-sm leading-6 text-muted-foreground">Er zijn nog geen marktberichten gepubliceerd.</p>}
+          ) : <p className="mt-3 text-sm leading-6 text-muted-foreground" data-testid="empty-homepage-newsfeed">Er zijn nog geen gepubliceerde nieuwsberichten met een volledige bronverwijzing.</p>}
     </section>
   );
 }

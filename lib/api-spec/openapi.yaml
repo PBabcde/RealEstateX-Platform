@@ -59,7 +59,7 @@ paths:
     post:
       operationId: lookupPropertyEnrichment
       tags: [enterprise]
-      summary: Resolve an address against public PDOK and BAG data without saving the query
+      summary: Resolve addresses and exact streets or areas against public PDOK and BAG data without saving the query
       requestBody:
         required: true
         content:
@@ -3650,7 +3650,7 @@ components:
           type: string
           minLength: 1
           maxLength: 240
-          description: Address or place text; URLs and ideas are never fetched as web pages.
+          description: Dutch address, street, centre, city, or region text; URLs and ideas are never fetched as web pages.
     PropertyEnrichmentFieldEvidence:
       type: object
       additionalProperties: false
@@ -3683,6 +3683,19 @@ components:
         provider: { type: string }
         status: { type: string, enum: [active, empty, unavailable, partial, not_checked] }
         message: { type: string }
+    PropertyEnrichmentAreaSummary:
+      type: object
+      additionalProperties: false
+      required: [kind, name, municipality, province, sourceName, sourceUrl, retrievedAt, citationExcerpt]
+      properties:
+        kind: { type: string, enum: [street, place, municipality, province] }
+        name: { type: string }
+        municipality: { type: [string, 'null'] }
+        province: { type: [string, 'null'] }
+        sourceName: { type: string }
+        sourceUrl: { type: string, format: uri }
+        retrievedAt: { type: string, format: date-time }
+        citationExcerpt: { type: string }
     PropertyEnrichmentItem:
       type: object
       additionalProperties: false
@@ -3717,10 +3730,14 @@ components:
     PropertyEnrichmentResponse:
       type: object
       additionalProperties: false
-      required: [status, message, sourceStates, results]
+      required: [status, message, searchScope, areaSummaries, sourceStates, results]
       properties:
         status: { type: string, enum: [matched, multiple, empty, unavailable, unsupported] }
         message: { type: string }
+        searchScope: { type: string, enum: [address, street, area, unsupported] }
+        areaSummaries:
+          type: array
+          items: { $ref: '#/components/schemas/PropertyEnrichmentAreaSummary' }
         sourceStates:
           type: array
           items: { $ref: '#/components/schemas/PropertyEnrichmentSourceState' }
