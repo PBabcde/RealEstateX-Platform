@@ -373,8 +373,11 @@ export function scoreCatchScannerCandidate(
 ): { matchScore: number; knownCriteria: number; scoreExplanation: ScannerScoreCriterion[] } {
   const criteria: ScannerScoreCriterion[] = ELI_SCORE_CRITERIA.map(({ key, label, weight }) => {
     const evidence = input.featureEvidence?.[key];
-    const status = criterionEvidenceIsTrusted(evidence, input.sourceUrl)
-      ? classifyEliCriterion(key, evidence.value)
+    const trustedEvidence = criterionEvidenceIsTrusted(evidence, input.sourceUrl)
+      ? evidence
+      : undefined;
+    const status = trustedEvidence
+      ? classifyEliCriterion(key, trustedEvidence.value)
       : "unknown";
     const points = status === "match" ? weight : 0;
     return {
@@ -383,9 +386,9 @@ export function scoreCatchScannerCandidate(
       status,
       points,
       weight,
-      explanation: status === "unknown"
+      explanation: status === "unknown" || !trustedEvidence
         ? "Onbekend of niet met een toegestane bron onderbouwd; telt niet positief mee."
-        : `${evidence.sourceName ? `Bron: ${evidence.sourceName}. ` : ""}${evidence.citationExcerpt}${evidence.retrievedAt ? ` Opgehaald: ${evidence.retrievedAt}.` : ""}`,
+        : `${trustedEvidence.sourceName ? `Bron: ${trustedEvidence.sourceName}. ` : ""}${trustedEvidence.citationExcerpt}${trustedEvidence.retrievedAt ? ` Opgehaald: ${trustedEvidence.retrievedAt}.` : ""}`,
     };
   });
   const knownCriteria = criteria.filter((criterion) => criterion.status !== "unknown").length;

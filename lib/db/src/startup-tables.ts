@@ -973,9 +973,11 @@ const STARTUP_TABLE_STATEMENTS = [
     "location" varchar(160),
     "asking_price" numeric(15, 2),
     "citation_excerpt" text NOT NULL,
+    "feature_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     "match_score" integer,
     "score_explanation" jsonb NOT NULL DEFAULT '[]'::jsonb,
     "status" varchar(24) NOT NULL DEFAULT 'concept',
+    "intake_type" varchar(24) NOT NULL DEFAULT 'scanner',
     "created_at" timestamptz NOT NULL DEFAULT now(),
     "created_by" text,
     CONSTRAINT "catch_scan_candidates_status_check" CHECK ("status" IN ('concept', 'catch_draft')),
@@ -1002,6 +1004,7 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "match_score" integer,
     ADD COLUMN IF NOT EXISTS "score_explanation" jsonb DEFAULT '[]'::jsonb,
     ADD COLUMN IF NOT EXISTS "status" varchar(24) DEFAULT 'concept',
+    ADD COLUMN IF NOT EXISTS "intake_type" varchar(24) NOT NULL DEFAULT 'scanner',
     ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
     ADD COLUMN IF NOT EXISTS "created_by" text`,
   `DO $$
@@ -1025,6 +1028,10 @@ const STARTUP_TABLE_STATEMENTS = [
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_score_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_score_check"
          CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100) NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_intake_type_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_intake_type_check"
+         CHECK ("intake_type" IN ('scanner', 'own_property', 'pasted_link', 'permitted_feed')) NOT VALID;
      END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_source_id_catch_scan_sources_id_fk' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_source_id_catch_scan_sources_id_fk"

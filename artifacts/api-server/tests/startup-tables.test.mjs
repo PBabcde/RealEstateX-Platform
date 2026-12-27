@@ -180,7 +180,15 @@ test("startup creates the application tables using repeatable DDL in one transac
       `missing additive source-register column ${column}`,
     );
   }
-  assert.ok(pool.queries.some((query) => query.includes("catch_scan_candidates") && query.includes('"feature_evidence"')));
+  assert.ok(pool.queries.some((query) =>
+    query.includes('ALTER TABLE "catch_scan_candidates"') &&
+    query.includes('ADD COLUMN IF NOT EXISTS "feature_evidence"') &&
+    query.includes('ADD COLUMN IF NOT EXISTS "intake_type"'),
+  ));
+  assert.ok(pool.queries.some((query) =>
+    query.includes("catch_scan_candidates_intake_type_check") &&
+    query.includes("'permitted_feed'"),
+  ));
   assert.ok(pool.queries.some((query) => query.includes("'spain'") && query.includes("homepage_catch_ring3_region_check")));
   assert.ok(
     pool.queries.some((query) =>

@@ -84,8 +84,11 @@ test("carousel cycles only over the supplied published list and has an honest em
   assert.equal(getPublishedCatchCarouselItem([], 0), null);
   assert.match(homepage, /getPublishedCatchCarouselItems\(query\.data \?\? \[\]\)/u);
   assert.match(homepage, /prefers-reduced-motion: reduce/u);
-  assert.match(homepage, /onMouseEnter=\{\(\) => setPaused\(true\)\}/u);
-  assert.match(homepage, /onFocusCapture=\{\(\) => setPaused\(true\)\}/u);
+  assert.match(homepage, /onMouseEnter=\{\(\) => setIsHovered\(true\)\}/u);
+  assert.match(homepage, /onMouseLeave=\{\(\) => setIsHovered\(false\)\}/u);
+  assert.match(homepage, /onFocusCapture=\{\(\) => setIsFocused\(true\)\}|addEventListener\("focusin", handleFocusIn\)/u);
+  assert.match(homepage, /onBlurCapture=|addEventListener\("focusout", handleFocusOut\)/u);
+  assert.match(homepage, /setPaused\(isHovered \|\| isFocused\)/u);
   assert.match(homepage, /published-catch-carousel-source/u);
   assert.match(homepage, /empty-public-catches/u);
 });

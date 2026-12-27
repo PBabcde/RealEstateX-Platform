@@ -223,9 +223,13 @@ function PublishedCatchCarousel({
   dailyCatchId: string;
 }) {
   const item = getPublishedCatchCarouselItem(items, index);
-  const carouselRef = useRef<HTMLElement | null>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+
+  useEffect(() => {
+    setPaused(isHovered || isFocused);
+  }, [isHovered, isFocused, setPaused]);
+
   if (!item) return null;
   const sourceIsValid = hasCompleteCatchSource(item.sourceLabel, item.sourceUrl) && isHttpsCitation(item.sourceUrl);
   const publishedDate = item.publishedAt && !Number.isNaN(Date.parse(item.publishedAt))
@@ -234,33 +238,17 @@ function PublishedCatchCarousel({
   const next = (direction: number) =>
     onIndexChange((index + direction + items.length) % items.length);
 
-  useEffect(() => {
-    const carousel = carouselRef.current;
-    if (!carousel) return;
-    const handleFocusIn = () => setIsFocused(true);
-    const handleFocusOut = (event: FocusEvent) => {
-      if (!carousel.contains(event.relatedTarget as Node | null)) setIsFocused(false);
-    };
-    carousel.addEventListener("focusin", handleFocusIn);
-    carousel.addEventListener("focusout", handleFocusOut);
-    return () => {
-      carousel.removeEventListener("focusin", handleFocusIn);
-      carousel.removeEventListener("focusout", handleFocusOut);
-    };
-  }, []);
-
-  useEffect(() => {
-    setPaused(isHovered || isFocused);
-  }, [isHovered, isFocused, setPaused]);
-
   return <section
     className="mb-5 overflow-hidden rounded-2xl border border-[#c9d9d0] bg-[#f2f7f3]"
-    ref={carouselRef}
     role="region"
     tabIndex={0}
     aria-label="Gepubliceerde Catch-carrousel"
     aria-roledescription="carrousel"
     data-testid="published-catch-carousel"
+    onFocusCapture={() => setIsFocused(true)}
+    onBlurCapture={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsFocused(false);
+    }}
     onMouseEnter={() => setIsHovered(true)}
     onMouseLeave={() => setIsHovered(false)}
   >

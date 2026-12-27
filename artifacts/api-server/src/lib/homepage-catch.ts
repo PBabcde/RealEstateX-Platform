@@ -39,7 +39,7 @@ export function selectDailyPublishedHomepageCatch<T extends DailyHomepageCatch>(
       item.isActive &&
       isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl) &&
       scoreCatchScannerCandidate({
-        sourceUrl: item.sourceUrl,
+        sourceUrl: item.sourceUrl ?? "",
         featureEvidence: item.featureEvidence,
       }).knownCriteria > 0,
     )

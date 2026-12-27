@@ -123,13 +123,14 @@ test("score awards feature points only for source-evidenced facts", () => {
     location: "Gorinchem",
     askingPrice: 500000,
   });
-  assert.equal(unknown.matchScore, null);
-  assert.equal(unknown.scoreExplanation.find((item) => item.key === "location")?.status, "unknown");
-  assert.equal(unknown.scoreExplanation.find((item) => item.key === "budget")?.points, 0);
+  assert.equal(unknown.matchScore, 0);
+  assert.equal(unknown.knownCriteria, 0);
+  assert.ok(unknown.scoreExplanation.every((item) => item.status === "unknown" && item.points === 0));
 
   const supported = scoreCatchScannerCandidate({
     location: "Gorinchem",
     askingPrice: 500000,
+    sourceUrl: "https://example.invalid/object",
     featureEvidence: {
       ring_region: {
         value: "Gorinchem",
@@ -142,15 +143,17 @@ test("score awards feature points only for source-evidenced facts", () => {
         citationExcerpt: "De vraagprijs voor dit object is vijfhonderdduizend euro.",
       },
       transformation: {
-        value: "Splitsing wordt genoemd als mogelijke indeling",
+        value: "Splitsing mogelijk",
         sourceUrl: "https://example.invalid/object",
         citationExcerpt: "De omschrijving vermeldt dat splitsing onderzocht kan worden.",
       },
     },
   });
-  assert.equal(supported.matchScore, 85);
+  assert.equal(supported.matchScore, 15);
+  assert.equal(supported.knownCriteria, 1);
   assert.equal(supported.scoreExplanation.find((item) => item.key === "transformation")?.status, "match");
   const negativeTransformation = scoreCatchScannerCandidate({
+    sourceUrl: "https://example.invalid/object",
     featureEvidence: {
       transformation: {
         value: "Geen splitsing toegestaan",
@@ -163,6 +166,7 @@ test("score awards feature points only for source-evidenced facts", () => {
   assert.equal(negativeTransformation.scoreExplanation.find((item) => item.key === "transformation")?.status, "mismatch");
   const unknownPrice = scoreCatchScannerCandidate({
     askingPrice: 500000,
+    sourceUrl: "https://example.invalid/object",
     featureEvidence: {
       asking_price: {
         value: "Onbekend",
@@ -171,7 +175,7 @@ test("score awards feature points only for source-evidenced facts", () => {
       },
     },
   });
-  assert.equal(unknownPrice.matchScore, null);
+  assert.equal(unknownPrice.matchScore, 0);
   assert.equal(CATCH_FEATURES.length >= 10, true);
 });
 

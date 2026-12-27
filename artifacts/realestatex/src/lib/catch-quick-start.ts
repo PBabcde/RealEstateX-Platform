@@ -172,6 +172,12 @@ function citedEnergyLabel(item: PublishedQuickCatch): string | null {
 function verifiedFacts(item: PublishedQuickCatch): CatchCandidateFacts {
   const facts: CatchCandidateFacts = {};
   const evidence = item.featureEvidence ?? {};
+  facts.sourceUrl = item.sourceUrl;
+  const citedEvidence: NonNullable<CatchCandidateFacts["featureEvidence"]> = {};
+  for (const { key } of ELI_CRITERIA) {
+    if (hasCitedFeature(item, key)) citedEvidence[key] = evidence[key]!;
+  }
+  facts.featureEvidence = citedEvidence;
   if (hasCitedFeature(item, "ring_region")) {
     facts.location = evidence.ring_region!.value;
   }
@@ -184,6 +190,8 @@ function verifiedFacts(item: PublishedQuickCatch): CatchCandidateFacts {
   if (hasCitedFeature(item, "energy_label")) {
     facts.energyLabel = evidence.energy_label!.value;
   }
+  const floorAreaSqm = citedFloorAreaSqm(item);
+  if (floorAreaSqm != null) facts.floorAreaSqm = floorAreaSqm;
   return facts;
 }
 

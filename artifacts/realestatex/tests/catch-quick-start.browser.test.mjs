@@ -73,8 +73,18 @@ try {
     pending.set(messageId, { method, resolve, reject });
     socket.send(JSON.stringify({ id: messageId, method, params }));
   });
-  await send("Page.navigate", { url });
   await send("Runtime.enable");
+  socket.addEventListener("message", ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.method === "Runtime.exceptionThrown") {
+      const details = message.params.exceptionDetails;
+      console.error("Browser exception:", details.exception?.description ?? details.text);
+    }
+    if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+      console.error("Browser console error:", message.params.args.map((argument) => argument.value ?? argument.description).join(" "));
+    }
+  });
+  await send("Page.navigate", { url });
   const evaluate = async (expression) => {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
@@ -86,7 +96,7 @@ try {
       if (await evaluate(expression)) return;
       await sleep(100);
     }
-    throw new Error(message);
+    throw new Error(`${message} Body: ${await evaluate("document.body.innerText")}`);
   };
 
   await waitFor("Boolean(document.querySelector('[data-testid=\"form-quick-catch\"]'))", "Quick Catch-formulier verscheen niet.");
@@ -243,26 +253,39 @@ try {
     `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "false"`,
     "De carrousel werd niet actief wanneer beweging is toegestaan.",
   );
-  const carouselFocus = await evaluate(`(() => {
+  const focusBeforeCarousel = await evaluate(`(() => {
     const carousel = document.querySelector('[data-testid="published-catch-carousel"]');
-    let focusInCount = 0;
-    carousel?.addEventListener("focusin", () => { focusInCount += 1; }, { once: true });
-    carousel?.focus();
-    return {
-      focused: document.activeElement === carousel,
-      tabIndex: carousel?.getAttribute("tabindex"),
-      focusInCount,
-      active: document.activeElement?.getAttribute("data-testid")
-    };
+    const focusables = [...document.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+      .filter((element) => element.getClientRects().length > 0 && element.tabIndex >= 0);
+    const index = focusables.indexOf(carousel);
+    const previous = focusables[index - 1];
+    previous?.focus();
+    return { found: index >= 0, previous: previous?.getAttribute("data-testid") ?? previous?.tagName ?? null };
   })()`);
-  console.log("Carousel focus event:", JSON.stringify(carouselFocus));
+  assert.equal(focusBeforeCarousel.found, true);
+  assert.ok(focusBeforeCarousel.previous);
+  const pressTab = async () => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
+  };
+  await pressTab();
+  const carouselFocus = await evaluate(`({
+    focused: document.activeElement?.getAttribute("data-testid") === "published-catch-carousel",
+    tabIndex: document.querySelector('[data-testid="published-catch-carousel"]')?.getAttribute("tabindex")
+  })`);
+  console.log("Keyboard focus reached Catch carousel:", JSON.stringify(carouselFocus));
   assert.equal(carouselFocus.focused, true);
   assert.equal(carouselFocus.tabIndex, "0");
   await waitFor(
     `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "true"`,
     "De Catch-carrousel pauzeerde niet bij toetsenbordfocus.",
   );
-  await evaluate(`document.querySelector('[data-testid="published-catch-carousel"]')?.blur()`);
+  await pressTab();
+  await waitFor(
+    `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "true"`,
+    "De Catch-carrousel hervatte terwijl toetsenbordfocus nog binnen de carrousel stond.",
+  );
+  await pressTab();
   await waitFor(
     `document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("data-paused") === "false"`,
     "De Catch-carrousel hervatte niet na focusverlies.",

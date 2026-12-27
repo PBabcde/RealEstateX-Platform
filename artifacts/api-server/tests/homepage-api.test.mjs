@@ -203,6 +203,18 @@ test("PIN admin can archive idempotently and safely restore newsfeed items", asy
         searchRing: "ring1",
         sourceLabel: "Disposable homepage test source",
         sourceUrl: approvedNewsSourceUrl,
+        featureEvidence: {
+          ring_region: {
+            value: "Gorinchem",
+            sourceUrl: approvedNewsSourceUrl,
+            citationExcerpt: "De disposable testbron noemt Gorinchem als plaats van dit testobject.",
+          },
+          energy_label: {
+            value: "F",
+            sourceUrl: approvedNewsSourceUrl,
+            citationExcerpt: "De disposable testbron noemt energielabel F voor dit testobject.",
+          },
+        },
       }),
     });
     assert.equal(catchDraft.status, 201);

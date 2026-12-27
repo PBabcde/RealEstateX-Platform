@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Router } from "wouter";
+import "../src/index.css";
 import { CatchQuickStart } from "../src/components/catch-quick-start";
 import { HomepageCatchOfTheDay, HomepageNewsAndCommunity } from "../src/components/homepage-modules";
 

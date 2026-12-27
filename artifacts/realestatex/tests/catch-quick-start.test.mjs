@@ -103,8 +103,10 @@ test("a matching active published item displays only facts cited by its own sour
   assert.equal(result.match.askingPrice, 425000);
   assert.equal(result.match.floorAreaSqm, 260);
   assert.equal(result.match.energyLabel, "A");
-  assert.equal(result.match.golden.criteria.find((item) => item.key === "location")?.status, "match");
-  assert.equal(result.match.golden.criteria.find((item) => item.key === "strategy")?.status, "unknown");
+  assert.equal(result.match.golden.score, 40);
+  assert.equal(result.match.golden.earnedPoints, 40);
+  assert.equal(result.match.golden.profileCriteria.find((item) => item.key === "location")?.status, "match");
+  assert.equal(result.match.golden.profileCriteria.find((item) => item.key === "strategy")?.status, "unknown");
   assert.equal(result.match.eliCriteria.positiveCount, 3);
   assert.equal(result.match.eliCriteria.knownCount, 3);
   assert.equal(result.match.eliCriteria.criteria.length, 11);

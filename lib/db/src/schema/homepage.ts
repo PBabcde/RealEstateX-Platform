@@ -24,7 +24,13 @@ export const homepageCatchTable = pgTable(
     location: varchar("location", { length: 160 }).notNull(),
     searchRing: varchar("search_ring", { length: 12 }),
     ring3Region: varchar("ring3_region", { length: 16 }),
-    featureEvidence: jsonb("feature_evidence").$type<Record<string, { value: string; sourceUrl: string; citationExcerpt: string }>>().notNull().default(sql`'{}'::jsonb`),
+    featureEvidence: jsonb("feature_evidence").$type<Record<string, {
+      value: string;
+      sourceUrl: string | null;
+      citationExcerpt: string;
+      sourceName?: string;
+      retrievedAt?: string;
+    }>>().notNull().default(sql`'{}'::jsonb`),
     propertyType: varchar("property_type", { length: 100 }),
     transformationPotential: varchar("transformation_potential", { length: 500 }),
     observedAt: date("observed_at", { mode: "string" }),

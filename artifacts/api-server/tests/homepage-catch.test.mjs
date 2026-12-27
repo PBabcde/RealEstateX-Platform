@@ -51,8 +51,36 @@ test("published Catch sources require a non-empty label and a safe HTTPS URL", (
 
 test("daily Catch selection is stable within an Amsterdam date and rotates on the next day", () => {
   const items = [
-    { id: "newer", isActive: true, sourceLabel: "Bron", sourceUrl: "https://example.invalid/newer", publishedAt: "2026-12-26T12:00:00.000Z", updatedAt: null },
-    { id: "older", isActive: true, sourceLabel: "Bron", sourceUrl: "https://example.invalid/older", publishedAt: "2026-12-25T12:00:00.000Z", updatedAt: null },
+    {
+      id: "newer",
+      isActive: true,
+      sourceLabel: "Bron",
+      sourceUrl: "https://example.invalid/newer",
+      publishedAt: "2026-12-26T12:00:00.000Z",
+      updatedAt: null,
+      featureEvidence: {
+        energy_label: {
+          value: "F",
+          sourceUrl: "https://example.invalid/newer",
+          citationExcerpt: "The registered source confirms energy label F for this item.",
+        },
+      },
+    },
+    {
+      id: "older",
+      isActive: true,
+      sourceLabel: "Bron",
+      sourceUrl: "https://example.invalid/older",
+      publishedAt: "2026-12-25T12:00:00.000Z",
+      updatedAt: null,
+      featureEvidence: {
+        energy_label: {
+          value: "F",
+          sourceUrl: "https://example.invalid/older",
+          citationExcerpt: "The registered source confirms energy label F for this item.",
+        },
+      },
+    },
   ];
 
   const first = selectDailyPublishedHomepageCatch(items, "2026-12-26");
@@ -66,6 +94,7 @@ test("daily Catch selection excludes drafts, missing citations, and unsafe sourc
     { id: "draft", isActive: false, sourceLabel: "Bron", sourceUrl: "https://example.invalid/draft", publishedAt: null, updatedAt: null },
     { id: "uncited", isActive: true, sourceLabel: "Bron", sourceUrl: null, publishedAt: null, updatedAt: null },
     { id: "http", isActive: true, sourceLabel: "Bron", sourceUrl: "http://example.invalid/item", publishedAt: null, updatedAt: null },
+    { id: "unscored", isActive: true, sourceLabel: "Bron", sourceUrl: "https://example.invalid/unscored", publishedAt: null, updatedAt: null },
   ];
   assert.equal(selectDailyPublishedHomepageCatch(items, "2026-12-26"), null);
 });

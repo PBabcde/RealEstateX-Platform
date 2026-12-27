@@ -108,7 +108,8 @@ test("homepage catch carousel uses published items and preserves reduced-motion 
   assert.match(homepageModules, /data-testid="catch-scene-placeholder"/u);
   assert.match(homepageModules, /geen echte objectfoto/u);
   assert.match(homepageModules, /dailyCatchId=\{dailySelection/u);
-  assert.match(homepageModules, /onFocusCapture/u);
+  assert.match(homepageModules, /onFocusCapture|addEventListener\("focusin"/u);
+  assert.match(homepageModules, /onBlurCapture|addEventListener\("focusout"/u);
   assert.match(homepageModules, /sourceLabel/u);
   assert.match(homepageModules, /published-catch-carousel-date/u);
   assert.match(homepageModules, /aria-label="Vorige gepubliceerde Catch"/u);
