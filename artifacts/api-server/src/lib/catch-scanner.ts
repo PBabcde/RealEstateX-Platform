@@ -65,8 +65,10 @@ export const CATCH_FEATURES = [
 export type CatchFeatureKey = (typeof CATCH_FEATURES)[number]["key"];
 export interface CatchFeatureEvidence {
   value: string;
-  sourceUrl: string;
+  sourceUrl: string | null;
   citationExcerpt: string;
+  sourceName?: string;
+  retrievedAt?: string;
 }
 export type CatchFeatureEvidenceMap = Partial<Record<CatchFeatureKey, CatchFeatureEvidence>>;
 
@@ -81,22 +83,26 @@ export function validateCatchFeatureEvidence(
   if (value === undefined || value === null) return true;
   if (typeof value !== "object" || Array.isArray(value)) return false;
   const parent = parseCleanHttpsUrl(parentSourceUrl);
-  if (!parent) return Object.keys(value).length === 0;
   for (const [key, rawEvidence] of Object.entries(value)) {
     if (!isCatchFeatureKey(key) || !rawEvidence || typeof rawEvidence !== "object" || Array.isArray(rawEvidence)) {
       return false;
     }
     const evidence = rawEvidence as Partial<CatchFeatureEvidence>;
     const source = parseCleanHttpsUrl(evidence.sourceUrl);
+    const ownerEntry = evidence.sourceUrl === null && evidence.sourceName === "Eigen invoer";
+    const allowedProvider = source?.hostname.toLowerCase() === "api.pdok.nl" ||
+      source?.hostname.toLowerCase() === "public.ep-online.nl";
     if (
-      !source ||
-      source.hostname.toLowerCase() !== parent.hostname.toLowerCase() ||
+      (!ownerEntry && !source) ||
+      (!ownerEntry && !allowedProvider && source?.hostname.toLowerCase() !== parent?.hostname.toLowerCase()) ||
       typeof evidence.value !== "string" ||
       evidence.value.trim().length < 1 ||
       evidence.value.length > 300 ||
       typeof evidence.citationExcerpt !== "string" ||
       evidence.citationExcerpt.trim().length < 20 ||
-      evidence.citationExcerpt.length > 1000
+      evidence.citationExcerpt.length > 1000 ||
+      (evidence.sourceName !== undefined && (typeof evidence.sourceName !== "string" || evidence.sourceName.trim().length > 120)) ||
+      (evidence.retrievedAt !== undefined && (typeof evidence.retrievedAt !== "string" || !Number.isFinite(Date.parse(evidence.retrievedAt))))
     ) return false;
   }
   return true;
@@ -281,7 +287,8 @@ export interface ScannerSourceForCandidate {
 }
 
 export type ScannerScoreCriterion = {
-  key: "location" | "budget" | "transformation" | "owner_use";
+  key: "energy_label" | "a1_location" | "transformation" | "permit_renovation" |
+    "apartment_rental_sale" | "parking" | "floor_area" | "use_restrictions";
   label: string;
   status: "match" | "mismatch" | "unknown";
   points: number;
@@ -289,73 +296,91 @@ export type ScannerScoreCriterion = {
   explanation: string;
 };
 
+const ELI_SCORE_CRITERIA = [
+  { key: "energy_label", label: "Energielabel bij voorkeur A", weight: 15 },
+  { key: "a1_location", label: "Uitstekende/A1-locatie", weight: 15 },
+  { key: "transformation", label: "Splitsen of transformeren", weight: 15 },
+  { key: "permit_renovation", label: "Gemeentelijke vergunningbereidheid", weight: 10 },
+  { key: "apartment_rental_sale", label: "Appartementen verhuurbaar/verkoopbaar", weight: 10 },
+  { key: "parking", label: "Parkeergelegenheid", weight: 10 },
+  { key: "floor_area", label: "Circa 250 m² of meer", weight: 15 },
+  { key: "use_restrictions", label: "Geen gebruiksbeperking of bijzondere regels", weight: 10 },
+] as const;
+
+function criterionEvidenceIsTrusted(
+  evidence: CatchFeatureEvidence | undefined,
+  candidateSourceUrl?: string | null,
+): evidence is CatchFeatureEvidence {
+  if (!evidence?.value.trim() || evidence.citationExcerpt.trim().length < 20) return false;
+  const evidenceUrl = parseCleanHttpsUrl(evidence.sourceUrl);
+  if (!evidenceUrl) return false;
+  const host = evidenceUrl.hostname.toLowerCase();
+  const parent = parseCleanHttpsUrl(candidateSourceUrl);
+  return host === parent?.hostname.toLowerCase() || host === "api.pdok.nl" || host === "public.ep-online.nl";
+}
+
+function classifyEliCriterion(key: string, value: string): "match" | "mismatch" | "unknown" {
+  const normalized = value.normalize("NFKD").toLocaleLowerCase("nl-NL").trim();
+  if (!isKnownEvidenceText(normalized)) return "unknown";
+  if (key === "energy_label") {
+    if (/^a(?:\+{1,3})?(?:\b|$)/iu.test(normalized)) return "match";
+    if (/^[b-g](?:\b|$)/iu.test(normalized)) return "mismatch";
+    return "unknown";
+  }
+  if (key === "floor_area") {
+    const area = normalized.match(/\b(\d{1,5}(?:[,.]\d{1,2})?)\s*(?:m2|m²|vierkante meter)/iu);
+    if (!area) return "unknown";
+    return Number(area[1].replace(",", ".")) >= 250 ? "match" : "mismatch";
+  }
+  const positivePatterns: Record<string, RegExp> = {
+    a1_location: /\b(a1|a-locatie|uitstekende locatie|toplocatie)\b/iu,
+    transformation: /\b(transformatie(?: mogelijk| haalbaar)?|transformeren|splitsing(?: mogelijk| haalbaar)?|splitsbaar|splitsen|herbestemming|herindeling)\b/iu,
+    permit_renovation: /\b(gemeente(?: is)? vergunningbereid|gemeente.{0,40}vergunning.{0,20}(?:bereid|verleend)|vergunningbereidheid bevestigd|vergunning verleend)\b/iu,
+    apartment_rental_sale: /\b(appartementen? (?:zijn )?(?:verhuur|verkoop)baar|verhuur(?:baar|baarheid)|verkoop(?:baar|baarheid))\b/iu,
+    parking: /\b(parkeerplaats aanwezig|parkeerplaatsen aanwezig|eigen parkeer(?:plaats|plaatsen)?|parkeren aanwezig)\b/iu,
+    use_restrictions: /\b(geen gebruiksbeperking|geen bijzondere gemeentelijke regels|geen bijzondere gebruiksregels|geen gebruiksrestricties)\b/iu,
+  };
+  const negativePatterns: Record<string, RegExp> = {
+    a1_location: /\b(geen a1|niet a1|b-locatie|geen toplocatie|matige locatie)\b/iu,
+    transformation: /\b(geen splitsing|niet splitsbaar|niet transformeerbaar|splitsing uitgesloten|transformatie uitgesloten)\b/iu,
+    permit_renovation: /\b(gemeente.{0,40}(?:weigert|geen vergunning|niet bereid)|vergunning geweigerd|geen vergunningbereidheid|geen toestemming)\b/iu,
+    apartment_rental_sale: /\b(niet verhuurbaar|verhuur verboden|niet verkoopbaar|verkoop verboden)\b/iu,
+    parking: /\b(geen parkeergelegenheid|geen parkeerplaats|parkeren niet mogelijk)\b/iu,
+    use_restrictions: /\b(gebruiksbeperking|bijzondere gemeentelijke regels|bijzondere gebruiksregels|gebruiksrestricties|gebruik uitgesloten)\b/iu,
+  };
+  if (negativePatterns[key]?.test(normalized)) {
+    if (key === "use_restrictions" && /\bgeen (?:gebruiksbeperking|bijzondere gemeentelijke regels|bijzondere gebruiksregels|gebruiksrestricties)\b/iu.test(normalized)) {
+      return "match";
+    }
+    return "mismatch";
+  }
+  return positivePatterns[key]?.test(normalized) ? "match" : "unknown";
+}
+
 export function scoreCatchScannerCandidate(
-  input: Pick<ScannerCandidateInput, "location" | "askingPrice" | "featureEvidence">,
-): { matchScore: number | null; scoreExplanation: ScannerScoreCriterion[] } {
-  const location = input.location?.trim();
-  const citedLocation = isKnownEvidenceText(input.featureEvidence?.ring_region?.value)
-    ? input.featureEvidence!.ring_region!.value.trim()
-    : "";
-  const locationMatches = citedLocation
-    ? /\b(gorinchem|alphen(?: aan den rijn)?)\b/iu.test(citedLocation)
-    : false;
-  const budgetKnown = typeof input.askingPrice === "number" &&
-    Number.isFinite(input.askingPrice) &&
-    isKnownEvidenceText(input.featureEvidence?.asking_price?.value);
-  const transformationStatus = getTransformationEvidenceStatus(input.featureEvidence?.transformation?.value);
-  const criteria: ScannerScoreCriterion[] = [
-    {
-      key: "location",
-      label: "Gorinchem of Alphen aan den Rijn",
-      status: citedLocation ? (locationMatches ? "match" : "mismatch") : "unknown",
-      points: locationMatches ? 30 : 0,
-      weight: 30,
-      explanation: citedLocation
-        ? locationMatches
-          ? "De opgegeven plaats komt overeen met het Golden-profiel."
-          : "De opgegeven plaats is bekend maar valt buiten de genoemde Golden-plaatsen."
-        : location
-          ? "Plaats is ingevoerd, maar heeft geen kenmerkcitaat; dit criterium blijft onbekend."
-          : "Plaats is onbekend; dit criterium krijgt geen punten.",
-    },
-    {
-      key: "budget",
-      label: "Vraagprijs binnen circa € 600.000",
-      status: budgetKnown ? (input.askingPrice! <= GOLDEN_BUDGET ? "match" : "mismatch") : "unknown",
-      points: budgetKnown && input.askingPrice! <= GOLDEN_BUDGET ? 30 : 0,
-      weight: 30,
-      explanation: budgetKnown
-        ? input.askingPrice! <= GOLDEN_BUDGET
-          ? "De bekende vraagprijs valt binnen het richtbudget."
-          : "De bekende vraagprijs ligt boven het richtbudget."
-        : "Vraagprijs zonder kenmerkcitaat blijft onbekend en krijgt geen punten.",
-    },
-    {
-      key: "transformation",
-      label: "Transformatie of splitsing",
-      status: transformationStatus,
-      points: transformationStatus === "match" ? 25 : 0,
-      weight: 25,
-      explanation: transformationStatus === "match"
-        ? "De bronvermelding noemt een mogelijke transformatie; dit is nog niet gecontroleerd."
-        : transformationStatus === "mismatch"
-          ? "De bronvermelding geeft aan dat transformatie/splitsing niet mogelijk is."
-          : "De bron geeft hierover geen controleerbare aanwijzing; onbekend krijgt geen punten.",
-    },
-    {
-      key: "owner_use",
-      label: "Deel eigen gebruik",
-      status: "unknown",
-      points: 0,
-      weight: 15,
-      explanation: input.featureEvidence?.owner_use_and_remainder?.value.trim()
-        ? "Broncitaat vastgelegd; het profiel heeft geen exacte verdeling ingesteld, dus er worden geen punten toegekend."
-        : "Eigen gebruik is niet vastgesteld en krijgt geen punten.",
-    },
-  ];
-  const known = criteria.some((criterion) => criterion.status !== "unknown");
+  input: Pick<ScannerCandidateInput, "location" | "askingPrice" | "featureEvidence" | "sourceUrl">,
+): { matchScore: number; knownCriteria: number; scoreExplanation: ScannerScoreCriterion[] } {
+  const criteria: ScannerScoreCriterion[] = ELI_SCORE_CRITERIA.map(({ key, label, weight }) => {
+    const evidence = input.featureEvidence?.[key];
+    const status = criterionEvidenceIsTrusted(evidence, input.sourceUrl)
+      ? classifyEliCriterion(key, evidence.value)
+      : "unknown";
+    const points = status === "match" ? weight : 0;
+    return {
+      key,
+      label,
+      status,
+      points,
+      weight,
+      explanation: status === "unknown"
+        ? "Onbekend of niet met een toegestane bron onderbouwd; telt niet positief mee."
+        : `${evidence.sourceName ? `Bron: ${evidence.sourceName}. ` : ""}${evidence.citationExcerpt}${evidence.retrievedAt ? ` Opgehaald: ${evidence.retrievedAt}.` : ""}`,
+    };
+  });
+  const knownCriteria = criteria.filter((criterion) => criterion.status !== "unknown").length;
   return {
-    matchScore: known ? criteria.reduce((sum, criterion) => sum + criterion.points, 0) : null,
+    matchScore: criteria.reduce((sum, criterion) => sum + criterion.points, 0),
+    knownCriteria,
     scoreExplanation: criteria,
   };
 }

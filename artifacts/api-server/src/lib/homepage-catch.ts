@@ -1,3 +1,5 @@
+import { scoreCatchScannerCandidate, type CatchFeatureEvidence } from "./catch-scanner";
+
 export const MAX_PUBLISHED_HOMEPAGE_CATCHES = 3;
 
 export function getAmsterdamCatchDayKey(value: Date = new Date()): string {
@@ -19,6 +21,7 @@ type DailyHomepageCatch = {
   sourceUrl: string | null;
   publishedAt: Date | string | null;
   updatedAt: Date | string | null;
+  featureEvidence?: Record<string, CatchFeatureEvidence>;
 };
 
 function catchTimestamp(value: Date | string | null): number {
@@ -32,7 +35,14 @@ export function selectDailyPublishedHomepageCatch<T extends DailyHomepageCatch>(
   day: string,
 ): T | null {
   const published = items
-    .filter((item) => item.isActive && isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl))
+    .filter((item) =>
+      item.isActive &&
+      isValidHomepageCatchSource(item.sourceLabel, item.sourceUrl) &&
+      scoreCatchScannerCandidate({
+        sourceUrl: item.sourceUrl,
+        featureEvidence: item.featureEvidence,
+      }).knownCriteria > 0,
+    )
     .sort((left, right) =>
       catchTimestamp(right.publishedAt) - catchTimestamp(left.publishedAt) ||
       catchTimestamp(right.updatedAt) - catchTimestamp(left.updatedAt) ||

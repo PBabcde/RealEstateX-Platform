@@ -23,6 +23,14 @@ export interface GoldenWishProfile {
 }
 
 export interface CatchCandidateFacts {
+  sourceUrl?: string | null;
+  featureEvidence?: Partial<Record<string, {
+    value: string;
+    sourceUrl: string | null;
+    citationExcerpt: string;
+    sourceName?: string;
+    retrievedAt?: string;
+  }>>;
   location?: string | null;
   address?: string | null;
   askingPrice?: number | null;
@@ -170,6 +178,10 @@ export interface MatchScore {
   earnedPoints: number;
   possiblePoints: number;
   criteria: MatchCriterion[];
+  profileScore: number | null;
+  profileEarnedPoints: number;
+  profilePossiblePoints: number;
+  profileCriteria: MatchCriterion[];
 }
 
 export const GOLDEN_PROFILE_STORAGE_KEY = "realestatex-golden-wish-profile-v1";
@@ -227,7 +239,7 @@ function optionalCriterion<T>(
   return criterion(key, label, matches ? "match" : "mismatch", weight, detail);
 }
 
-export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCandidateFacts): MatchScore {
+function scoreGoldenProfile(profile: GoldenWishProfile, candidate: CatchCandidateFacts) {
   const criteria: MatchCriterion[] = [];
 
   if (profile.preferredLocations.length === 0) {
@@ -358,6 +370,113 @@ export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCan
   };
 }
 
+const ELI_SCORE_CRITERIA = [
+  { key: "energy_label", label: "Energielabel bij voorkeur A", weight: 15 },
+  { key: "a1_location", label: "Uitstekende/A1-locatie", weight: 15 },
+  { key: "transformation", label: "Splitsen of transformeren", weight: 15 },
+  { key: "permit_renovation", label: "Gemeentelijke vergunningbereidheid", weight: 10 },
+  { key: "apartment_rental_sale", label: "Appartementen verhuurbaar/verkoopbaar", weight: 10 },
+  { key: "parking", label: "Parkeergelegenheid", weight: 10 },
+  { key: "floor_area", label: "Circa 250 m² of meer", weight: 15 },
+  { key: "use_restrictions", label: "Geen gebruiksbeperking of bijzondere regels", weight: 10 },
+] as const;
+
+function safeEvidenceUrl(value: string | null | undefined): URL | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasTrustedCriterionEvidence(
+  candidate: CatchCandidateFacts,
+  key: string,
+): boolean {
+  const item = candidate.featureEvidence?.[key];
+  const evidenceUrl = safeEvidenceUrl(item?.sourceUrl);
+  if (!item?.value.trim() || item.citationExcerpt.trim().length < 20 || !evidenceUrl) return false;
+  const parentUrl = safeEvidenceUrl(candidate.sourceUrl);
+  const hostname = evidenceUrl.hostname.toLowerCase();
+  return hostname === parentUrl?.hostname.toLowerCase() ||
+    hostname === "api.pdok.nl" ||
+    hostname === "public.ep-online.nl";
+}
+
+function classifyEliEvidence(key: string, value: string): "match" | "mismatch" | "unknown" {
+  const normalized = value.normalize("NFKD").toLocaleLowerCase("nl-NL").trim();
+  if (!normalized || /^(onbekend|unknown|n\/?a|niet bekend)$/iu.test(normalized)) return "unknown";
+  if (key === "energy_label") {
+    if (/^a(?:\+{1,3})?(?:\b|$)/iu.test(normalized)) return "match";
+    if (/^[b-g](?:\b|$)/iu.test(normalized)) return "mismatch";
+    return "unknown";
+  }
+  if (key === "floor_area") {
+    const area = normalized.match(/\b(\d{1,5}(?:[,.]\d{1,2})?)\s*(?:m2|m²|vierkante meter)/iu);
+    if (!area) return "unknown";
+    return Number(area[1].replace(",", ".")) >= 250 ? "match" : "mismatch";
+  }
+
+  const positivePatterns: Record<string, RegExp> = {
+    a1_location: /\b(a1|a-locatie|uitstekende locatie|toplocatie)\b/iu,
+    transformation: /\b(transformatie(?: mogelijk| haalbaar)?|transformeren|splitsing(?: mogelijk| haalbaar)?|splitsbaar|splitsen|herbestemming|herindeling)\b/iu,
+    permit_renovation: /\b(gemeente(?: is)? vergunningbereid|gemeente.{0,40}vergunning.{0,20}(?:bereid|verleend)|vergunningbereidheid bevestigd|vergunning verleend)\b/iu,
+    apartment_rental_sale: /\b(appartementen? (?:zijn )?(?:verhuur|verkoop)baar|verhuur(?:baar|baarheid)|verkoop(?:baar|baarheid))\b/iu,
+    parking: /\b(parkeerplaats aanwezig|parkeerplaatsen aanwezig|eigen parkeer(?:plaats|plaatsen)?|parkeren aanwezig)\b/iu,
+    use_restrictions: /\b(geen gebruiksbeperking|geen bijzondere gemeentelijke regels|geen bijzondere gebruiksregels|geen gebruiksrestricties)\b/iu,
+  };
+  const negativePatterns: Record<string, RegExp> = {
+    a1_location: /\b(geen a1|niet a1|b-locatie|geen toplocatie|matige locatie)\b/iu,
+    transformation: /\b(geen splitsing|niet splitsbaar|niet transformeerbaar|splitsing uitgesloten|transformatie uitgesloten)\b/iu,
+    permit_renovation: /\b(gemeente.{0,40}(?:weigert|geen vergunning|niet bereid)|vergunning geweigerd|geen vergunningbereidheid|geen toestemming)\b/iu,
+    apartment_rental_sale: /\b(niet verhuurbaar|verhuur verboden|niet verkoopbaar|verkoop verboden)\b/iu,
+    parking: /\b(geen parkeergelegenheid|geen parkeerplaats|parkeren niet mogelijk)\b/iu,
+    use_restrictions: /\b(gebruiksbeperking|bijzondere gemeentelijke regels|bijzondere gebruiksregels|gebruiksrestricties|gebruik uitgesloten)\b/iu,
+  };
+  if (negativePatterns[key]?.test(normalized)) {
+    if (key === "use_restrictions" && /\bgeen (?:gebruiksbeperking|bijzondere gemeentelijke regels|bijzondere gebruiksregels|gebruiksrestricties)\b/iu.test(normalized)) {
+      return "match";
+    }
+    return "mismatch";
+  }
+  return positivePatterns[key]?.test(normalized) ? "match" : "unknown";
+}
+
+export function scoreEliCriteria(candidate: CatchCandidateFacts): Pick<MatchScore, "score" | "earnedPoints" | "possiblePoints" | "criteria"> {
+  const criteria = ELI_SCORE_CRITERIA.map(({ key, label, weight }) => {
+    const evidence = candidate.featureEvidence?.[key];
+    const status = hasTrustedCriterionEvidence(candidate, key)
+      ? classifyEliEvidence(key, evidence!.value)
+      : "unknown";
+    const points = status === "match" ? weight : 0;
+    const sourceName = evidence?.sourceName?.trim();
+    const retrievedAt = evidence?.retrievedAt
+      ? ` Bron opgehaald: ${evidence.retrievedAt}.`
+      : "";
+    const detail = status === "unknown"
+      ? "Onbekend of niet met een toegestane bron onderbouwd; telt niet positief mee."
+      : `${sourceName ? `Bron: ${sourceName}. ` : ""}${evidence!.citationExcerpt}${retrievedAt}`;
+    return { key, label, status, points, weight, detail };
+  });
+  const earnedPoints = criteria.reduce((sum, item) => sum + item.points, 0);
+  const possiblePoints = ELI_SCORE_CRITERIA.reduce((sum, item) => sum + item.weight, 0);
+  return { score: earnedPoints, earnedPoints, possiblePoints, criteria };
+}
+
+export function scoreGoldenMatch(profile: GoldenWishProfile, candidate: CatchCandidateFacts): MatchScore {
+  const profileFit = scoreGoldenProfile(profile, candidate);
+  const eliFit = scoreEliCriteria(candidate);
+  return {
+    ...eliFit,
+    profileScore: profileFit.score,
+    profileEarnedPoints: profileFit.earnedPoints,
+    profilePossiblePoints: profileFit.possiblePoints,
+    profileCriteria: profileFit.criteria,
+  };
+}
+
 function publishedTime(value: string | null | undefined): number {
   if (!value) return 0;
   const time = Date.parse(value);
@@ -405,7 +524,7 @@ export function filterGoldenCatches<T extends GoldenCatchRecord>(
 }
 
 export function getTransformSplitSignal(candidate: CatchCandidateFacts): "signal" | "no_signal" | "unknown" {
-  const strategyCriterion = scoreGoldenMatch(createDefaultGoldenProfile(), candidate).criteria.find((criterion) => criterion.key === "strategy");
+  const strategyCriterion = scoreEliCriteria(candidate).criteria.find((criterion) => criterion.key === "transformation");
   if (strategyCriterion?.status === "match") return "signal";
   if (strategyCriterion?.status === "mismatch") return "no_signal";
   return "unknown";
@@ -492,7 +611,7 @@ export function filterGoldenMatches<T extends GoldenCatchRecord>(
       }
     }
     for (const [criterionKey, wanted] of activeCriteria) {
-      const actual = match.criteria.find((criterion) => criterion.key === criterionKey)?.status ?? "unknown";
+      const actual = match.profileCriteria.find((criterion) => criterion.key === criterionKey)?.status ?? "unknown";
       if (wanted === "unknown") {
         if (actual !== "unknown") return false;
       } else if (wanted === "not_configured") {
@@ -501,8 +620,8 @@ export function filterGoldenMatches<T extends GoldenCatchRecord>(
         return false;
       }
     }
-    if (positiveCriteria.some((criterionKey) => !match.criteria.some((item) => item.key === criterionKey && item.status === "match"))) {
-      if (!filters.includeUnknown || !positiveCriteria.some((criterionKey) => match.criteria.some((item) => item.key === criterionKey && item.status === "unknown"))) return false;
+    if (positiveCriteria.some((criterionKey) => !match.profileCriteria.some((item) => item.key === criterionKey && item.status === "match"))) {
+      if (!filters.includeUnknown || !positiveCriteria.some((criterionKey) => match.profileCriteria.some((item) => item.key === criterionKey && item.status === "unknown"))) return false;
     }
     return true;
   });

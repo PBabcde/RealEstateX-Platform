@@ -6,6 +6,7 @@ const LOCATIONSERVER_DOCUMENTATION =
 const BAG_COLLECTIONS =
   "https://api.pdok.nl/kadaster/bag/ogc/v2/collections";
 const BAG_ROOT = new URL("https://api.pdok.nl/kadaster/bag/ogc/v2/");
+const EP_ONLINE_ROOT = "https://public.ep-online.nl/api/v5/PandEnergielabel/AdresseerbaarObject";
 const MAX_RESULTS = 3;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1_000;
@@ -54,6 +55,10 @@ const bagPandSchema = z.object({
     status: z.string().nullable().optional(),
   }).passthrough(),
 }).passthrough();
+const epOnlineResponseSchema = z.array(z.object({
+  Energieklasse: z.string().trim().min(1).nullable().optional(),
+  Geldig_tot: z.string().nullable().optional(),
+}).passthrough());
 
 type Evidence = {
   value: string;
@@ -70,10 +75,7 @@ type CriterionKey =
   | "apartment_rental_sale"
   | "parking"
   | "floor_area"
-  | "use_restrictions"
-  | "historic"
-  | "waterfront"
-  | "view";
+  | "use_restrictions";
 type Criterion = {
   key: CriterionKey;
   label: string;
@@ -85,14 +87,14 @@ export type PropertyEnrichmentItem = {
   municipality: string;
   askingPriceEur: null;
   floorAreaSqm: number | null;
-  energyLabel: null;
+  energyLabel: string | null;
   wozValueEur: null;
   buildYear: number | null;
   usePurposes: string[];
   buildingStatus: string | null;
   evidence: Record<string, Evidence>;
   criteria: Criterion[];
-  score: { positivePoints: number; knownCriteria: number; totalCriteria: 11 };
+  score: { positivePoints: number; knownCriteria: number; totalCriteria: 8 };
 };
 export type PropertyEnrichmentResponse = {
   status: "matched" | "multiple" | "empty" | "unavailable" | "unsupported";
@@ -110,7 +112,7 @@ export type PropertyEnrichmentResponse = {
   }[];
   sourceStates: {
     provider: string;
-    status: "active" | "empty" | "unavailable" | "partial" | "not_checked";
+      status: "active" | "empty" | "unavailable" | "partial" | "not_checked" | "not_configured";
     message: string;
   }[];
   results: PropertyEnrichmentItem[];
@@ -145,9 +147,6 @@ const criterionLabels: Record<CriterionKey, string> = {
   parking: "Parkeergelegenheid",
   floor_area: "Circa 250 m² of meer",
   use_restrictions: "Geen gebruiksbeperking of bijzondere regels",
-  historic: "Historisch of monumentaal",
-  waterfront: "Aan zee, water of gracht",
-  view: "Uitzicht",
 };
 
 function normalizedQuery(query: string): string {
@@ -267,17 +266,25 @@ function unknownCriterion(key: CriterionKey): Criterion {
 function buildCriteria(
   floorAreaSqm: number | null,
   floorAreaEvidence?: Evidence,
-  wholeResidentialBuilding = false,
+  energyLabel: string | null = null,
+  energyLabelEvidence?: Evidence,
 ): Criterion[] {
   const criteria: Criterion[] = [
-    unknownCriterion("energy_label"),
+    energyLabel === null || !energyLabelEvidence
+      ? unknownCriterion("energy_label")
+      : {
+          key: "energy_label",
+          label: criterionLabels.energy_label,
+          status: /^a(?:\+{1,3})?$/iu.test(energyLabel) ? "match" : /^[b-g]$/iu.test(energyLabel) ? "mismatch" : "unknown",
+          evidence: energyLabelEvidence,
+        },
     unknownCriterion("a1_location"),
     unknownCriterion("transformation"),
     unknownCriterion("permit_renovation"),
     unknownCriterion("apartment_rental_sale"),
     unknownCriterion("parking"),
   ];
-  if (floorAreaSqm === null || !floorAreaEvidence || !wholeResidentialBuilding) {
+  if (floorAreaSqm === null || !floorAreaEvidence) {
     criteria.push(unknownCriterion("floor_area"));
   } else {
     criteria.push({
@@ -287,12 +294,7 @@ function buildCriteria(
       evidence: floorAreaEvidence,
     });
   }
-  criteria.push(
-    unknownCriterion("use_restrictions"),
-    unknownCriterion("historic"),
-    unknownCriterion("waterfront"),
-    unknownCriterion("view"),
-  );
+  criteria.push(unknownCriterion("use_restrictions"));
   return criteria;
 }
 
@@ -327,7 +329,7 @@ function itemFromLocation(
     buildingStatus: null,
     evidence: { address: addressEvidence, municipality: municipalityEvidence },
     criteria: buildCriteria(null),
-    score: { positivePoints: 0, knownCriteria: 0, totalCriteria: 11 },
+    score: { positivePoints: 0, knownCriteria: 0, totalCriteria: 8 },
   };
 }
 
@@ -381,7 +383,6 @@ async function addBagEvidence(
     ? properties.gebruiksdoel.split(",").map((value) => value.trim()).filter(Boolean)
     : [];
   item.usePurposes = usePurposes;
-  let wholeResidentialBuilding = false;
   if (usePurposes.length > 0) {
     item.evidence.usePurposes = evidence(
       usePurposes.join(", "),
@@ -399,10 +400,6 @@ async function addBagEvidence(
     try {
       const pand = bagPandSchema.parse(await readJson(fetcher, pandUrl, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)));
       const pandProperties = pand.properties;
-      wholeResidentialBuilding =
-        usePurposes.length === 1 &&
-        usePurposes[0] === "woonfunctie" &&
-        pandProperties.aantal_verblijfsobjecten === 1;
       if (typeof pandProperties.bouwjaar === "number") {
         item.buildYear = pandProperties.bouwjaar;
         item.evidence.buildYear = evidence(
@@ -431,11 +428,76 @@ async function addBagEvidence(
   }
 
   const floorAreaEvidence = item.evidence.floorAreaSqm;
-  item.criteria = buildCriteria(item.floorAreaSqm, floorAreaEvidence, wholeResidentialBuilding);
+  item.criteria = buildCriteria(item.floorAreaSqm, floorAreaEvidence, item.energyLabel, item.evidence.energyLabel);
   const knownCriteria = item.criteria.filter((criterion) => criterion.status !== "unknown").length;
   const positivePoints = item.criteria.filter((criterion) => criterion.status === "match").length;
-  item.score = { positivePoints, knownCriteria, totalCriteria: 11 };
+  item.score = { positivePoints, knownCriteria, totalCriteria: 8 };
   return bagState;
+}
+
+async function addEpOnlineEvidence(
+  item: PropertyEnrichmentItem,
+  addressableObjectId: string,
+  retrievedAt: string,
+  fetcher: Fetcher,
+  apiKey: string | null,
+  now: Now,
+): Promise<{ status: PropertyEnrichmentResponse["sourceStates"][number]["status"]; message: string }> {
+  if (!apiKey?.trim()) {
+    return {
+      status: "not_configured",
+      message: "EP-Online is niet aangeroepen: EP_ONLINE_API_KEY ontbreekt. Het energielabel blijft onbekend.",
+    };
+  }
+  if (!/^\d{16}$/u.test(addressableObjectId)) {
+    return { status: "not_checked", message: "Er is geen geldig BAG-adresseerbaar-object-ID voor EP-Online." };
+  }
+  try {
+    const url = new URL(`${EP_ONLINE_ROOT}/${encodeURIComponent(addressableObjectId)}`);
+    const response = await fetcher(url, {
+      method: "GET",
+      headers: { Authorization: apiKey },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "error",
+    });
+    if (!response.ok) {
+      return {
+        status: "unavailable",
+        message: `EP-Online gaf HTTP ${response.status}; het energielabel blijft onbekend.`,
+      };
+    }
+    const parsed = epOnlineResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return { status: "unavailable", message: "EP-Online gaf geen herkenbaar energielabelantwoord; het label blijft onbekend." };
+    }
+    const first = parsed.data.find((record) => record.Energieklasse?.trim());
+    if (!first?.Energieklasse) {
+      return { status: "empty", message: "EP-Online heeft voor dit BAG-object geen energielabel teruggegeven." };
+    }
+    if (first.Geldig_tot) {
+      const expiresAt = Date.parse(first.Geldig_tot);
+      if (Number.isFinite(expiresAt) && expiresAt < now().getTime()) {
+        return { status: "empty", message: "EP-Online-record is verlopen; het huidige energielabel blijft onbekend." };
+      }
+    }
+    const sourceUrl = url.toString();
+    const validity = first.Geldig_tot ? ` Geldig tot ${first.Geldig_tot}.` : "";
+    item.energyLabel = first.Energieklasse.trim().toUpperCase();
+    item.evidence.energyLabel = evidence(
+      item.energyLabel,
+      "EP-Online",
+      sourceUrl,
+      retrievedAt,
+      `EP-Online registreert energielabel ${item.energyLabel}.${validity}`,
+    );
+    item.criteria = buildCriteria(item.floorAreaSqm, item.evidence.floorAreaSqm, item.energyLabel, item.evidence.energyLabel);
+    const knownCriteria = item.criteria.filter((criterion) => criterion.status !== "unknown").length;
+    const positivePoints = item.criteria.filter((criterion) => criterion.status === "match").length;
+    item.score = { positivePoints, knownCriteria, totalCriteria: 8 };
+    return { status: "active", message: "EP-Online heeft een energielabel met bronbewijs teruggegeven." };
+  } catch {
+    return { status: "unavailable", message: "EP-Online is niet bereikbaar of liep vast; het energielabel blijft onbekend." };
+  }
 }
 
 function buildUnsupportedResult(): PropertyEnrichmentResponse {
@@ -447,6 +509,7 @@ function buildUnsupportedResult(): PropertyEnrichmentResponse {
     sourceStates: [
       { provider: "PDOK Locatieserver", status: "not_checked", message: "Niet aangeroepen voor een webadres." },
       { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen zonder gevonden BAG-adres." },
+      { provider: "EP-Online", status: "not_checked", message: "Niet aangeroepen voor een webadres; er is geen adresobject gekozen." },
     ],
     results: [],
   };
@@ -510,6 +573,11 @@ async function fetchAreaSummary(
           status: "not_checked",
           message: "Bij een straat-, plaats- of streekzoekopdracht is BAG niet geraadpleegd; er zijn geen voorbeeldpanden als gebiedssamenvatting getoond.",
         },
+        {
+          provider: "EP-Online",
+          status: "not_checked",
+          message: "EP-Online is niet geraadpleegd omdat een gebiedsnaam geen gekozen BAG-adresseerbaar object is.",
+        },
       ],
       results: [],
     };
@@ -539,6 +607,11 @@ async function fetchAreaSummary(
         provider: "BAG · PDOK OGC API",
         status: "not_checked",
         message: "Geen BAG-adres is bevestigd; BAG is daarom niet geraadpleegd.",
+      },
+      {
+        provider: "EP-Online",
+        status: "not_checked",
+        message: "EP-Online is niet geraadpleegd omdat geen BAG-adresseerbaar object is vastgesteld.",
       },
     ],
     results: [],
