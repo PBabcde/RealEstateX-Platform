@@ -88,7 +88,7 @@ export function validateCatchFeatureEvidence(
       return false;
     }
     const evidence = rawEvidence as Partial<CatchFeatureEvidence>;
-    const source = parseCleanHttpsUrl(evidence.sourceUrl);
+    const source = parseHttpsEvidenceUrl(evidence.sourceUrl);
     const ownerEntry = evidence.sourceUrl === null && evidence.sourceName === "Eigen invoer";
     const allowedProvider = source?.hostname.toLowerCase() === "api.pdok.nl" ||
       source?.hostname.toLowerCase() === "public.ep-online.nl";
@@ -241,6 +241,17 @@ export function parseCleanHttpsUrl(value: unknown): URL | null {
       parsed.search ||
       parsed.hash
     ) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function parseHttpsEvidenceUrl(value: unknown): URL | null {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) return null;
     return parsed;
   } catch {
     return null;
@@ -423,10 +434,12 @@ export function validateScannerCandidate(
     if (!isCatchFeatureKey(key) || !evidence || typeof evidence !== "object") {
       return { ok: false, error: "invalid_candidate" };
     }
-    const evidenceUrl = parseCleanHttpsUrl(evidence.sourceUrl);
+    const evidenceUrl = parseHttpsEvidenceUrl(evidence.sourceUrl);
     if (
       !evidenceUrl ||
-      evidenceUrl.hostname.toLowerCase() !== registeredUrl.hostname.toLowerCase() ||
+      (evidenceUrl.hostname.toLowerCase() !== registeredUrl.hostname.toLowerCase() &&
+        evidenceUrl.hostname.toLowerCase() !== "api.pdok.nl" &&
+        evidenceUrl.hostname.toLowerCase() !== "public.ep-online.nl") ||
       typeof evidence.value !== "string" ||
       evidence.value.trim().length < 1 ||
       evidence.value.length > 300 ||

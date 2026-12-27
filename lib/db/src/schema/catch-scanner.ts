@@ -140,10 +140,17 @@ export const catchScanCandidatesTable = pgTable(
     location: varchar("location", { length: 160 }),
     askingPrice: numeric("asking_price", { precision: 15, scale: 2, mode: "number" }),
     citationExcerpt: text("citation_excerpt").notNull(),
-    featureEvidence: jsonb("feature_evidence").$type<Record<string, { value: string; sourceUrl: string; citationExcerpt: string }>>().notNull().default(sql`'{}'::jsonb`),
+    featureEvidence: jsonb("feature_evidence").$type<Record<string, {
+      value: string;
+      sourceUrl: string | null;
+      citationExcerpt: string;
+      sourceName?: string;
+      retrievedAt?: string;
+    }>>().notNull().default(sql`'{}'::jsonb`),
     matchScore: integer("match_score"),
     scoreExplanation: jsonb("score_explanation").notNull().default(sql`'[]'::jsonb`),
     status: varchar("status", { length: 24 }).notNull().default("concept"),
+    intakeType: varchar("intake_type", { length: 24 }).notNull().default("scanner"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     createdBy: text("created_by"),
   },
@@ -158,6 +165,7 @@ export const catchScanCandidatesTable = pgTable(
     ),
     check("catch_scan_candidates_status_check", sql`${table.status} in ('concept', 'catch_draft')`),
     check("catch_scan_candidates_score_check", sql`${table.matchScore} is null or ${table.matchScore} between 0 and 100`),
+    check("catch_scan_candidates_intake_type_check", sql`${table.intakeType} in ('scanner', 'own_property', 'pasted_link', 'permitted_feed')`),
   ],
 );
 
