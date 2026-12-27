@@ -19,6 +19,7 @@ import {
   searchCatchRecords,
   saveGoldenProfile,
   scoreGoldenMatch,
+  scoreEliCriteria,
 } from "../src/lib/catch-golden.ts";
 
 test("default Golden profile names only the approved cities and approximate budget", () => {
@@ -55,6 +56,42 @@ test("unknown candidate facts never count as positive and are shown as unknown",
   assert.equal(result.criteria.find((item) => item.key === "budget")?.points, 0);
   assert.equal(result.criteria.find((item) => item.key === "minimum-area")?.status, "not_configured");
   assert.ok((result.score ?? 100) < 100);
+});
+
+test("Langendijk fixture scores label F and a 147 m2 listing as zero with per-criterion reasons", () => {
+  const result = scoreEliCriteria({
+    sourceUrl: "https://www.funda.nl/detail/koop/gorinchem/huis-langendijk-15/80056722/",
+    featureEvidence: {
+      energy_label: {
+        value: "F",
+        sourceName: "Testfixture · listing",
+        sourceUrl: "https://www.funda.nl/detail/koop/gorinchem/huis-langendijk-15/80056722/",
+        retrievedAt: "2026-12-25T12:00:00.000Z",
+        citationExcerpt: "Testfixture: Langendijk listing noemt energielabel F.",
+      },
+      floor_area: {
+        value: "147 m² listing-oppervlak",
+        sourceName: "Testfixture · listing",
+        sourceUrl: "https://www.funda.nl/detail/koop/gorinchem/huis-langendijk-15/80056722/",
+        retrievedAt: "2026-12-25T12:00:00.000Z",
+        citationExcerpt: "Testfixture: listing-oppervlak van Langendijk bedraagt 147 m².",
+      },
+    },
+  });
+
+  assert.equal(result.score, 0);
+  assert.equal(result.earnedPoints, 0);
+  assert.equal(result.possiblePoints, 100);
+  assert.equal(result.criteria.length, 8);
+  assert.equal(result.criteria.find((item) => item.key === "energy_label")?.status, "mismatch");
+  assert.equal(result.criteria.find((item) => item.key === "floor_area")?.status, "mismatch");
+  for (const criterion of result.criteria) {
+    assert.ok(criterion.detail.length > 0, `${criterion.key} has an explanation`);
+    if (criterion.key !== "energy_label" && criterion.key !== "floor_area") {
+      assert.equal(criterion.status, "unknown");
+      assert.equal(criterion.points, 0);
+    }
+  }
 });
 
 test("known mismatch scores zero for that configured criterion", () => {

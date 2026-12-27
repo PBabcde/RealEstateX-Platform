@@ -13,6 +13,10 @@ const LANGENDIJK_TEST_FIXTURE = {
     wozAsOf: "2025-01-01",
     sourceUrl: "https://www.funda.nl/detail/koop/gorinchem/huis-langendijk-15/80056722/",
   },
+  expectedBagFacts: {
+    floorAreaSqm: 133,
+    usePurposes: ["woonfunctie", "winkelfunctie"],
+  },
 };
 
 const retrievedAt = "2026-12-25T12:00:00.000Z";
@@ -21,8 +25,8 @@ const bagFeature = {
   id: "test-vbo",
   properties: {
     identificatie: "0512010000016309",
-    oppervlakte: LANGENDIJK_TEST_FIXTURE.expectedPrivateListingFacts.floorAreaSqm,
-    gebruiksdoel: "woonfunctie",
+    oppervlakte: LANGENDIJK_TEST_FIXTURE.expectedBagFacts.floorAreaSqm,
+    gebruiksdoel: "woonfunctie,winkelfunctie",
     status: "Verblijfsobject in gebruik",
     "pand.href": ["https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/11111111-1111-4111-8111-111111111111"],
   },
@@ -119,7 +123,7 @@ function areaFixtureFetcher() {
   return { fetcher, calls };
 }
 
-test("Langendijk fixture returns BAG evidence and does not invent listing, energy-label, or WOZ values", async () => {
+test("Langendijk fixture keeps the 147 m2 listing separate from 133 m2 mixed-use BAG evidence", async () => {
   const { fetcher, calls } = fixtureFetcher();
   const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
   const result = await lookup(LANGENDIJK_TEST_FIXTURE.query);
@@ -129,23 +133,44 @@ test("Langendijk fixture returns BAG evidence and does not invent listing, energ
   const [item] = result.results;
   assert.equal(item.address, "Langendijk 15, 4201CG Gorinchem");
   assert.equal(item.municipality, "Gorinchem");
-  assert.equal(item.floorAreaSqm, 147);
+  assert.equal(item.floorAreaSqm, 133);
   assert.equal(item.buildYear, 1915);
-  assert.deepEqual(item.usePurposes, ["woonfunctie"]);
+  assert.deepEqual(item.usePurposes, ["woonfunctie", "winkelfunctie"]);
   assert.equal(item.askingPriceEur, null);
   assert.equal(item.energyLabel, null);
   assert.equal(item.wozValueEur, null);
   assert.equal(item.score.positivePoints, 0);
   assert.equal(item.score.knownCriteria, 1);
-  assert.equal(item.criteria.find((criterion) => criterion.key === "floor_area")?.status, "mismatch");
+  assert.equal(item.criteria.find((criterion) => criterion.key === "floor_area")?.status, "unknown");
   assert.equal(item.criteria.find((criterion) => criterion.key === "energy_label")?.status, "unknown");
   assert.equal(item.evidence.floorAreaSqm?.sourceName, "BAG · PDOK OGC API");
+  assert.equal(item.evidence.floorAreaSqm?.value, "133 m²");
   assert.equal(item.evidence.floorAreaSqm?.retrievedAt, retrievedAt);
   assert.equal(item.evidence.buildYear?.sourceName, "BAG · PDOK OGC API");
   assert.equal(new URL(item.evidence.address?.sourceUrl).searchParams.get("id"), "adr-test-langendijk-15");
   assert.equal(calls.length, 3);
   const serialized = JSON.stringify(result);
   assert.doesNotMatch(serialized, /525000|473000|80056722|https:\/\/www\.funda\.nl/u);
+});
+
+test("EP-Online without a configured key stays unknown and makes no EP-Online request", async () => {
+  const { fetcher, calls } = fixtureFetcher();
+  const lookup = createPropertyEnrichmentLookup({
+    fetcher,
+    now: () => new Date(retrievedAt),
+    epOnlineApiKey: null,
+  });
+  const result = await lookup(LANGENDIJK_TEST_FIXTURE.query);
+  const item = result.results[0];
+  const epState = result.sourceStates.find((state) => state.provider === "EP-Online");
+
+  assert.equal(item?.energyLabel, null);
+  assert.equal(item?.evidence.energyLabel, undefined);
+  assert.equal(item?.criteria.find((criterion) => criterion.key === "energy_label")?.status, "unknown");
+  assert.equal(item?.score.positivePoints, 0);
+  assert.equal(epState?.status, "not_configured");
+  assert.match(epState?.message ?? "", /EP_ONLINE_API_KEY ontbreekt/u);
+  assert.equal(calls.some((url) => url.hostname === "public.ep-online.nl"), false);
 });
 
 test("a missing address result is distinct from a provider failure", async () => {
@@ -192,7 +217,7 @@ test("a failed BAG detail call does not erase the resolved address or pretend th
   const result = await lookup("Langendijk 15 Gorinchem");
   const item = result.results[0];
   assert.equal(result.status, "matched");
-  assert.equal(item?.floorAreaSqm, 147);
+  assert.equal(item?.floorAreaSqm, 133);
   assert.equal(item?.buildYear, null);
   assert.equal(item?.evidence.buildYear, undefined);
   assert.equal(result.sourceStates[1]?.status, "partial");
@@ -203,10 +228,10 @@ test("a single-unit area is scored only when BAG confirms one residential unit",
   const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
   const result = await lookup("Langendijk 15 Gorinchem");
   const item = result.results[0];
-  assert.equal(item?.floorAreaSqm, 147);
-  assert.equal(item?.criteria.find((criterion) => criterion.key === "floor_area")?.status, "unknown");
+  assert.equal(item?.floorAreaSqm, 133);
+  assert.equal(item?.criteria.find((criterion) => criterion.key === "floor_area")?.status, "mismatch");
   assert.equal(item?.score.positivePoints, 0);
-  assert.equal(item?.score.knownCriteria, 0);
+  assert.equal(item?.score.knownCriteria, 1);
 });
 
 test("mixed residential and commercial use does not count total VBO area as residential floor area", async () => {
@@ -215,9 +240,9 @@ test("mixed residential and commercial use does not count total VBO area as resi
   const result = await lookup("Langendijk 15 Gorinchem");
   const item = result.results[0];
 
-  assert.equal(item?.floorAreaSqm, 147);
+  assert.equal(item?.floorAreaSqm, 133);
   assert.deepEqual(item?.usePurposes, ["woonfunctie", "winkelfunctie"]);
-  assert.equal(item?.criteria.find((criterion) => criterion.key === "floor_area")?.status, "unknown");
+  assert.equal(item?.criteria.find((criterion) => criterion.key === "floor_area")?.status, "mismatch");
   assert.equal(item?.score.positivePoints, 0);
   assert.equal(item?.score.knownCriteria, 0);
 });

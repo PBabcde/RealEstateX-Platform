@@ -622,6 +622,7 @@ async function fetchEnrichment(
   query: string,
   fetcher: Fetcher,
   now: Now,
+  epOnlineApiKey: string | null,
 ): Promise<PropertyEnrichmentResponse> {
   if (isWebUrl(query.trim())) return buildUnsupportedResult();
   if (!looksLikeSpecificAddress(query)) return fetchAreaSummary(query, fetcher, now);
@@ -645,6 +646,7 @@ async function fetchEnrichment(
       sourceStates: [
         { provider: "PDOK Locatieserver", status: "unavailable", message: "Openbare adresdienst gaf geen bruikbaar antwoord." },
         { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen omdat adresresolutie niet lukte." },
+        { provider: "EP-Online", status: "not_checked", message: "Niet aangeroepen omdat adresresolutie niet lukte." },
       ],
       results: [],
     };
@@ -665,6 +667,7 @@ async function fetchEnrichment(
       sourceStates: [
         { provider: "PDOK Locatieserver", status: "empty", message: "De openbare adresdienst gaf geen adressen terug." },
         { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen omdat geen adres is gevonden." },
+        { provider: "EP-Online", status: "not_checked", message: "Niet aangeroepen omdat geen BAG-adresseerbaar object is gevonden." },
       ],
       results: [],
     };
@@ -676,6 +679,17 @@ async function fetchEnrichment(
   for (const [index, doc] of docs.entries()) {
     bagStates.push(await addBagEvidence(results[index]!, doc.adresseerbaarobject_id, retrievedAt, fetcher));
   }
+  const epStates: Array<Awaited<ReturnType<typeof addEpOnlineEvidence>>> = [];
+  for (const [index, doc] of docs.entries()) {
+    epStates.push(await addEpOnlineEvidence(
+      results[index]!,
+      doc.adresseerbaarobject_id,
+      retrievedAt,
+      fetcher,
+      epOnlineApiKey,
+      now,
+    ));
+  }
   const activeBagCount = bagStates.filter((state) => state === "active").length;
   const emptyBagCount = bagStates.filter((state) => state === "empty").length;
   const bagStatus = activeBagCount === bagStates.length
@@ -685,6 +699,11 @@ async function fetchEnrichment(
       : emptyBagCount === bagStates.length
         ? "empty"
         : "unavailable";
+  const epStatus = epStates.every((state) => state.status === "active")
+    ? "active"
+    : epStates.some((state) => state.status === "active")
+      ? "partial"
+      : epStates[0]?.status ?? "not_checked";
 
   return {
     status: results.length === 1 ? "matched" : "multiple",
@@ -706,6 +725,17 @@ async function fetchEnrichment(
               ? "De BAG-dienst gaf geen verblijfsobject terug voor de gevonden adressen."
               : "BAG-detailgegevens zijn tijdelijk niet beschikbaar; adresgegevens blijven apart zichtbaar.",
       },
+      {
+        provider: "EP-Online",
+        status: epStatus,
+        message: epStates.length === 1
+          ? epStates[0]!.message
+          : epStatus === "active"
+            ? "EP-Online heeft voor alle gekozen BAG-objecten labelgegevens met bronbewijs teruggegeven."
+            : epStatus === "partial"
+              ? "EP-Online heeft slechts voor een deel van de gekozen BAG-objecten labelgegevens; overige labels blijven onbekend."
+              : epStates[0]?.message ?? "EP-Online is niet geraadpleegd; energielabels blijven onbekend.",
+      },
     ],
     results,
   };
@@ -715,10 +745,14 @@ export function createPropertyEnrichmentLookup(options: {
   fetcher?: Fetcher;
   now?: Now;
   cacheTtlMs?: number;
+  epOnlineApiKey?: string | null;
 } = {}) {
   const fetcher = options.fetcher ?? fetch;
   const now = options.now ?? (() => new Date());
   const cacheTtlMs = options.cacheTtlMs ?? CACHE_TTL_MS;
+  const epOnlineApiKey = options.epOnlineApiKey === undefined
+    ? process.env.EP_ONLINE_API_KEY ?? null
+    : options.epOnlineApiKey;
   const cache = new Map<string, CachedResponse>();
 
   return async (query: string): Promise<PropertyEnrichmentResponse> => {
@@ -728,7 +762,7 @@ export function createPropertyEnrichmentLookup(options: {
     if (existing && existing.expiresAt > nowMs) return existing.result;
     if (existing) cache.delete(key);
 
-    const result = await fetchEnrichment(query, fetcher, now);
+    const result = await fetchEnrichment(query, fetcher, now, epOnlineApiKey);
     const effectiveTtl = result.status === "unavailable"
       ? Math.min(cacheTtlMs, 30_000)
       : cacheTtlMs;
