@@ -44,8 +44,8 @@ function fixtureFetcher(options = {}) {
             id: "adr-test-langendijk-15",
             weergavenaam: "Langendijk 15, 4201CG Gorinchem",
             gemeentenaam: "Gorinchem",
-    nummeraanduiding_id: "0512200000034921",
-    adresseerbaarobject_id: "0512010000016309",
+            nummeraanduiding_id: "0512200000034921",
+            adresseerbaarobject_id: "0512010000016309",
           }, ...(options.additionalLocations ?? [])],
         },
       });
@@ -141,7 +141,7 @@ test("Langendijk fixture keeps the 147 m2 listing separate from 133 m2 mixed-use
   assert.equal(item.wozValueEur, null);
   assert.equal(item.score.positivePoints, 0);
   assert.equal(item.score.knownCriteria, 1);
-  assert.equal(item.criteria.find((criterion) => criterion.key === "floor_area")?.status, "unknown");
+  assert.equal(item.criteria.find((criterion) => criterion.key === "floor_area")?.status, "mismatch");
   assert.equal(item.criteria.find((criterion) => criterion.key === "energy_label")?.status, "unknown");
   assert.equal(item.evidence.floorAreaSqm?.sourceName, "BAG · PDOK OGC API");
   assert.equal(item.evidence.floorAreaSqm?.value, "133 m²");
@@ -171,6 +171,34 @@ test("EP-Online without a configured key stays unknown and makes no EP-Online re
   assert.equal(epState?.status, "not_configured");
   assert.match(epState?.message ?? "", /EP_ONLINE_API_KEY ontbreekt/u);
   assert.equal(calls.some((url) => url.hostname === "public.ep-online.nl"), false);
+});
+
+test("EP-Online with a configured key enriches only the mocked label with source evidence", async () => {
+  const { fetcher: bagFetcher } = fixtureFetcher();
+  const fetcher = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "public.ep-online.nl") {
+      assert.equal(new Headers(init?.headers).get("Authorization"), "fixture-key");
+      return Response.json([{ Energieklasse: "F", Geldig_tot: "2027-01-01" }]);
+    }
+    return bagFetcher(input, init);
+  };
+  const lookup = createPropertyEnrichmentLookup({
+    fetcher,
+    now: () => new Date(retrievedAt),
+    epOnlineApiKey: "fixture-key",
+  });
+
+  const result = await lookup(LANGENDIJK_TEST_FIXTURE.query);
+  const item = result.results[0];
+  const epState = result.sourceStates.find((state) => state.provider === "EP-Online");
+
+  assert.equal(item?.energyLabel, "F");
+  assert.equal(item?.evidence.energyLabel?.sourceName, "EP-Online");
+  assert.equal(item?.criteria.find((criterion) => criterion.key === "energy_label")?.status, "mismatch");
+  assert.equal(item?.score.positivePoints, 0);
+  assert.equal(item?.score.knownCriteria, 2);
+  assert.equal(epState?.status, "active");
 });
 
 test("a missing address result is distinct from a provider failure", async () => {
@@ -223,7 +251,7 @@ test("a failed BAG detail call does not erase the resolved address or pretend th
   assert.equal(result.sourceStates[1]?.status, "partial");
 });
 
-test("a single-unit area is scored only when BAG confirms one residential unit", async () => {
+test("a BAG area below 250 m2 remains a known mismatch regardless of VBO count", async () => {
   const { fetcher } = fixtureFetcher({ multipleVbos: true });
   const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
   const result = await lookup("Langendijk 15 Gorinchem");
@@ -234,7 +262,7 @@ test("a single-unit area is scored only when BAG confirms one residential unit",
   assert.equal(item?.score.knownCriteria, 1);
 });
 
-test("mixed residential and commercial use does not count total VBO area as residential floor area", async () => {
+test("mixed-use BAG area below 250 m2 gives no positive floor-area points", async () => {
   const { fetcher } = fixtureFetcher({ mixedUse: true });
   const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
   const result = await lookup("Langendijk 15 Gorinchem");
@@ -244,7 +272,7 @@ test("mixed residential and commercial use does not count total VBO area as resi
   assert.deepEqual(item?.usePurposes, ["woonfunctie", "winkelfunctie"]);
   assert.equal(item?.criteria.find((criterion) => criterion.key === "floor_area")?.status, "mismatch");
   assert.equal(item?.score.positivePoints, 0);
-  assert.equal(item?.score.knownCriteria, 0);
+  assert.equal(item?.score.knownCriteria, 1);
 });
 
 test("a pasted web URL is never requested or treated as a live listing", async () => {
