@@ -801,6 +801,9 @@ const STARTUP_TABLE_STATEMENTS = [
     "url" text NOT NULL,
     "source_type" varchar(24) NOT NULL,
     "permission_status" varchar(24) NOT NULL DEFAULT 'needs_permission',
+    "permission_requested_at" timestamptz,
+    "license_terms_url" text,
+    "photo_rights_status" varchar(12) NOT NULL DEFAULT 'unknown',
     "target_ids" text[] NOT NULL DEFAULT ARRAY[]::text[],
     "last_run_at" timestamptz,
     "last_run_status" varchar(32),
@@ -812,7 +815,9 @@ const STARTUP_TABLE_STATEMENTS = [
     CONSTRAINT "catch_scan_sources_type_check"
       CHECK ("source_type" IN ('rss', 'api', 'open_data', 'manual')),
     CONSTRAINT "catch_scan_sources_permission_check"
-      CHECK ("permission_status" IN ('needs_permission', 'owner_confirmed', 'revoked'))
+      CHECK ("permission_status" IN ('needs_permission', 'permission_requested', 'owner_confirmed', 'revoked')),
+    CONSTRAINT "catch_scan_sources_photo_rights_check"
+      CHECK ("photo_rights_status" IN ('yes', 'no', 'unknown'))
   )`,
   `ALTER TABLE "catch_scan_sources"
     ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid(),
@@ -834,7 +839,10 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "credential_env_name" varchar(128),
     ADD COLUMN IF NOT EXISTS "permission_evidence_url" text,
     ADD COLUMN IF NOT EXISTS "permission_confirmed_at" timestamptz,
-    ADD COLUMN IF NOT EXISTS "permission_confirmed_by" text`,
+    ADD COLUMN IF NOT EXISTS "permission_confirmed_by" text,
+    ADD COLUMN IF NOT EXISTS "permission_requested_at" timestamptz,
+    ADD COLUMN IF NOT EXISTS "license_terms_url" text,
+    ADD COLUMN IF NOT EXISTS "photo_rights_status" varchar(12) NOT NULL DEFAULT 'unknown'`,
   `DO $$
    BEGIN
      IF NOT EXISTS (
@@ -853,9 +861,21 @@ const STARTUP_TABLE_STATEMENTS = [
        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_type_check"
          CHECK ("source_type" IN ('rss', 'api', 'open_data', 'manual')) NOT VALID;
      END IF;
+     IF EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'catch_scan_sources_permission_check'
+         AND conrelid = 'catch_scan_sources'::regclass
+         AND position('permission_requested' IN pg_get_constraintdef(oid)) = 0
+     ) THEN
+       ALTER TABLE "catch_scan_sources" DROP CONSTRAINT "catch_scan_sources_permission_check";
+     END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_permission_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_permission_check"
-         CHECK ("permission_status" IN ('needs_permission', 'owner_confirmed', 'revoked')) NOT VALID;
+         CHECK ("permission_status" IN ('needs_permission', 'permission_requested', 'owner_confirmed', 'revoked')) NOT VALID;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_photo_rights_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
+       ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_photo_rights_check"
+         CHECK ("photo_rights_status" IN ('yes', 'no', 'unknown')) NOT VALID;
      END IF;
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_connector_kind_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
         ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_connector_kind_check"

@@ -10,7 +10,11 @@ export const CATCH_SCANNER_TARGETS = [
 
 export type CatchScannerTargetId = (typeof CATCH_SCANNER_TARGETS)[number]["id"];
 export type CatchScannerSourceType = "rss" | "api" | "open_data" | "manual";
-export type CatchScannerPermission = "needs_permission" | "owner_confirmed" | "revoked";
+export type CatchScannerPermission =
+  | "needs_permission"
+  | "permission_requested"
+  | "owner_confirmed"
+  | "revoked";
 export type CatchScannerTargetState =
   | "not_linked"
   | "permission_needed"
@@ -47,19 +51,29 @@ export const CATCH_FEATURES = [
   { key: "waterfront", label: "Aan zee, water of gracht" },
   { key: "historic", label: "Historisch of monumentaal" },
   { key: "a1_location", label: "A1-locatie" },
+  { key: "location_quality", label: "Centrum of aantoonbaar sterke locatie" },
   { key: "view", label: "Uitzicht" },
   { key: "transformation", label: "Transformatie of splitsing" },
+  { key: "transformation_cost", label: "Splitsen zonder grote verbouwing" },
   { key: "asking_price", label: "Vraagprijs" },
   { key: "energy_label", label: "Energielabel" },
   { key: "build_year", label: "Bouwjaar" },
   { key: "vacancy", label: "Leegstand" },
   { key: "owner_use_and_remainder", label: "Eigen gebruik en restgebruik" },
+  { key: "owner_area", label: "Eigen woongedeelte minimaal 100 m²" },
+  { key: "unit_plan", label: "Circa drie appartementen van 50 m²" },
   { key: "ring_region", label: "Ring en regio" },
   { key: "permit_renovation", label: "Vergunningbereidheid verbouwen" },
   { key: "apartment_rental_sale", label: "Appartementen verhuurbaar/verkoopbaar" },
   { key: "parking", label: "Parkeergelegenheid" },
+  { key: "parking_norm", label: "Voldoet aan de parkeernorm" },
   { key: "floor_area", label: "Woonoppervlakte" },
   { key: "use_restrictions", label: "Gebruiksbeperkingen en gemeentelijke regels" },
+  { key: "subsidies_energy", label: "Subsidie en verduurzaming" },
+  { key: "renovation_options", label: "Onderbouwde verbouwmogelijkheden" },
+  { key: "rental_market", label: "Huurvraag en verkoopprijs per m²" },
+  { key: "risk_assessment", label: "Fundering-, monument- en VvE-risico" },
+  { key: "exit_timeline", label: "Aantoonbare exit binnen 12 maanden" },
 ] as const;
 
 export type CatchFeatureKey = (typeof CATCH_FEATURES)[number]["key"];
@@ -298,8 +312,7 @@ export interface ScannerSourceForCandidate {
 }
 
 export type ScannerScoreCriterion = {
-  key: "energy_label" | "a1_location" | "transformation" | "permit_renovation" |
-    "apartment_rental_sale" | "parking" | "floor_area" | "use_restrictions";
+  key: CatchFeatureKey;
   label: string;
   status: "match" | "mismatch" | "unknown";
   points: number;
@@ -307,15 +320,29 @@ export type ScannerScoreCriterion = {
   explanation: string;
 };
 
+export const CATCH_SCORE_VERSION = "eli-frame-2026-12-28-v2";
+
 const ELI_SCORE_CRITERIA = [
-  { key: "energy_label", label: "Energielabel bij voorkeur A", weight: 15 },
-  { key: "a1_location", label: "Uitstekende/A1-locatie", weight: 15 },
-  { key: "transformation", label: "Splitsen of transformeren", weight: 15 },
-  { key: "permit_renovation", label: "Gemeentelijke vergunningbereidheid", weight: 10 },
-  { key: "apartment_rental_sale", label: "Appartementen verhuurbaar/verkoopbaar", weight: 10 },
-  { key: "parking", label: "Parkeergelegenheid", weight: 10 },
-  { key: "floor_area", label: "Circa 250 m² of meer", weight: 15 },
-  { key: "use_restrictions", label: "Geen gebruiksbeperking of bijzondere regels", weight: 10 },
+  { key: "energy_label", label: "Energielabel A of beter", weight: 12 },
+  { key: "a1_location", label: "Aantoonbare A1-locatie", weight: 6 },
+  { key: "waterfront", label: "Aan zee, water of gracht", weight: 2 },
+  { key: "historic", label: "Historisch of monumentaal karakter", weight: 2 },
+  { key: "location_quality", label: "Aantoonbaar sterke centrumlocatie", weight: 5 },
+  { key: "transformation", label: "Splitsen of transformeren mogelijk", weight: 6 },
+  { key: "transformation_cost", label: "Splitsen zonder grote verbouwing", weight: 6 },
+  { key: "permit_renovation", label: "Gemeentelijke vergunningbereidheid", weight: 7 },
+  { key: "owner_area", label: "Eigen woongedeelte minimaal 100 m²", weight: 5 },
+  { key: "unit_plan", label: "Circa drie appartementen van 50 m²", weight: 5 },
+  { key: "apartment_rental_sale", label: "Appartementen verhuurbaar/verkoopbaar", weight: 5 },
+  { key: "parking", label: "Parkeergelegenheid aanwezig", weight: 3 },
+  { key: "parking_norm", label: "Parkeernorm aantoonbaar gehaald", weight: 2 },
+  { key: "floor_area", label: "Circa 250 m² of meer", weight: 11 },
+  { key: "subsidies_energy", label: "Subsidie en verduurzaming onderbouwd", weight: 4 },
+  { key: "renovation_options", label: "Verbouwmogelijkheden onderbouwd", weight: 4 },
+  { key: "rental_market", label: "Huurvraag en verkoopprijs per m² onderbouwd", weight: 4 },
+  { key: "risk_assessment", label: "Fundering-, monument- en VvE-risico aanvaardbaar", weight: 4 },
+  { key: "use_restrictions", label: "Geen gebruiksbeperking of bijzondere regels", weight: 4 },
+  { key: "exit_timeline", label: "Exit binnen 12 maanden onderbouwd", weight: 3 },
 ] as const;
 
 function criterionEvidenceIsTrusted(
@@ -343,21 +370,55 @@ function classifyEliCriterion(key: string, value: string): "match" | "mismatch" 
     if (!area) return "unknown";
     return Number(area[1].replace(",", ".")) >= 250 ? "match" : "mismatch";
   }
+  if (key === "owner_area") {
+    const area = normalized.match(/(?:eigen(?:\s+woon(?:gedeelte|ruimte))?)[^0-9]{0,40}(\d{1,5}(?:[,.]\d{1,2})?)\s*(?:m2|m²)/iu);
+    if (!area) return "unknown";
+    return Number(area[1].replace(",", ".")) >= 100 ? "match" : "mismatch";
+  }
+  if (key === "unit_plan") {
+    const units = normalized.match(/\b(\d{1,2})\s+(?:appartementen|woningen|units|eenheden)\b/iu);
+    const area = normalized.match(/\b(?:van|circa|ongeveer)?\s*(\d{1,3})\s*(?:m2|m²)\b/iu);
+    if (!units || !area) return "unknown";
+    return Number(units[1]) >= 3 && Number(area[1]) >= 50 ? "match" : "mismatch";
+  }
+  if (key === "rental_market") {
+    const rent = /\b(huurvraag|verhuurvraag|huurmarktgegevens|huurprijs per m2)\b/iu.test(normalized);
+    const sale = /\b(verkoopprijs per m2|transactieprijs per m2|verkoopprijs per vierkante meter)\b/iu.test(normalized);
+    return rent && sale ? "match" : "unknown";
+  }
   const positivePatterns: Record<string, RegExp> = {
     a1_location: /\b(a1|a-locatie|uitstekende locatie|toplocatie)\b/iu,
+    waterfront: /\b(aan zee|aan het water|aan de gracht|waterfront|waterkant|grachtzicht)\b/iu,
+    historic: /\b(historisch(?:e)?|rijksmonument|gemeentelijk monument|monumentaal)\b/iu,
+    location_quality: /\b(centrumlocatie|historisch centrum|winkelcentrum|hart van (?:de )?(?:stad|plaats)|uitstekende centrumlocatie)\b/iu,
     transformation: /\b(transformatie(?: mogelijk| haalbaar)?|transformeren|splitsing(?: mogelijk| haalbaar)?|splitsbaar|splitsen|herbestemming|herindeling)\b/iu,
+    transformation_cost: /\b(zonder grote verbouwing|zonder ingrijpende verbouwing|beperkte verbouwing nodig|direct splitsbaar|splitsbaar zonder grote investering)\b/iu,
     permit_renovation: /\b(gemeente(?: is)? vergunningbereid|gemeente.{0,40}vergunning.{0,20}(?:bereid|verleend)|vergunningbereidheid bevestigd|vergunning verleend)\b/iu,
     apartment_rental_sale: /\b(appartementen? (?:zijn )?(?:verhuur|verkoop)baar|verhuur(?:baar|baarheid)|verkoop(?:baar|baarheid))\b/iu,
     parking: /\b(parkeerplaats aanwezig|parkeerplaatsen aanwezig|eigen parkeer(?:plaats|plaatsen)?|parkeren aanwezig)\b/iu,
+    parking_norm: /\b(parkeernorm (?:wordt|is) gehaald|voldoet aan de parkeernorm|parkeernorm aantoonbaar gehaald)\b/iu,
     use_restrictions: /\b(geen gebruiksbeperking|geen bijzondere gemeentelijke regels|geen bijzondere gebruiksregels|geen gebruiksrestricties)\b/iu,
+    subsidies_energy: /\b(subsidie.{0,60}(?:isolatie|verduurzaming|energie|label)|(?:isolatie|verduurzaming|energie).{0,60}subsidie)\b/iu,
+    renovation_options: /\b(verbouwmogelijkheden bevestigd|verbouwing mogelijk volgens bron|constructief verbouwbaar|renovatieopties onderbouwd)\b/iu,
+    risk_assessment: /\b(geen funderingsrisico|fundering gecontroleerd.{0,40}goed|geen vve-risico|vve gecontroleerd.{0,40}geen bezwaar|risico's gecontroleerd.{0,40}aanvaardbaar)\b/iu,
+    exit_timeline: /\b(exit|verkoop|realisatie).{0,30}(?:binnen|uiterlijk binnen)\s+(?:12|twaalf)\s+maanden\b/iu,
   };
   const negativePatterns: Record<string, RegExp> = {
     a1_location: /\b(geen a1|niet a1|b-locatie|geen toplocatie|matige locatie)\b/iu,
+    waterfront: /\b(niet aan zee|niet aan het water|geen waterligging|geen gracht)\b/iu,
+    historic: /\b(niet historisch|geen monumentaal karakter|geen monument)\b/iu,
+    location_quality: /\b(buiten centrum|geen centrumlocatie|matig bereikbare locatie)\b/iu,
     transformation: /\b(geen splitsing|niet splitsbaar|niet transformeerbaar|splitsing uitgesloten|transformatie uitgesloten)\b/iu,
+    transformation_cost: /\b(grote verbouwing noodzakelijk|ingrijpende verbouwing vereist|niet splitsbaar zonder grote verbouwing)\b/iu,
     permit_renovation: /\b(gemeente.{0,40}(?:weigert|geen vergunning|niet bereid)|vergunning geweigerd|geen vergunningbereidheid|geen toestemming)\b/iu,
     apartment_rental_sale: /\b(niet verhuurbaar|verhuur verboden|niet verkoopbaar|verkoop verboden)\b/iu,
     parking: /\b(geen parkeergelegenheid|geen parkeerplaats|parkeren niet mogelijk)\b/iu,
+    parking_norm: /\b(parkeernorm niet gehaald|voldoet niet aan de parkeernorm)\b/iu,
     use_restrictions: /\b(gebruiksbeperking|bijzondere gemeentelijke regels|bijzondere gebruiksregels|gebruiksrestricties|gebruik uitgesloten)\b/iu,
+    subsidies_energy: /\b(geen subsidie|subsidie niet beschikbaar|geen energieverbetering mogelijk)\b/iu,
+    renovation_options: /\b(verbouwen uitgesloten|geen verbouwmogelijkheden|renovatie niet mogelijk)\b/iu,
+    risk_assessment: /\b(funderingsrisico|fundering slecht|vve-risico|monumentenbeperking|onaanvaardbaar risico)\b/iu,
+    exit_timeline: /\b(exit|verkoop|realisatie).{0,30}(?:niet binnen|langer dan)\s+(?:12|twaalf)\s+maanden\b/iu,
   };
   if (negativePatterns[key]?.test(normalized)) {
     if (key === "use_restrictions" && /\bgeen (?:gebruiksbeperking|bijzondere gemeentelijke regels|bijzondere gebruiksregels|gebruiksrestricties)\b/iu.test(normalized)) {
@@ -370,7 +431,7 @@ function classifyEliCriterion(key: string, value: string): "match" | "mismatch" 
 
 export function scoreCatchScannerCandidate(
   input: Pick<ScannerCandidateInput, "location" | "askingPrice" | "featureEvidence" | "sourceUrl">,
-): { matchScore: number; knownCriteria: number; scoreExplanation: ScannerScoreCriterion[] } {
+): { scoreVersion: string; matchScore: number; knownCriteria: number; scoreExplanation: ScannerScoreCriterion[] } {
   const criteria: ScannerScoreCriterion[] = ELI_SCORE_CRITERIA.map(({ key, label, weight }) => {
     const evidence = input.featureEvidence?.[key];
     const trustedEvidence = criterionEvidenceIsTrusted(evidence, input.sourceUrl)
@@ -393,6 +454,7 @@ export function scoreCatchScannerCandidate(
   });
   const knownCriteria = criteria.filter((criterion) => criterion.status !== "unknown").length;
   return {
+    scoreVersion: CATCH_SCORE_VERSION,
     matchScore: criteria.reduce((sum, criterion) => sum + criterion.points, 0),
     knownCriteria,
     scoreExplanation: criteria,
