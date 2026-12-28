@@ -12,13 +12,17 @@ export function getCatchScannerSourceOptions(sources: CatchScannerSource[]) {
       ? "toestemming bevestigd"
       : source.permissionStatus === "revoked"
         ? "toestemming ingetrokken"
-        : "toestemming nodig",
+        : source.permissionStatus === "permission_requested"
+          ? "toestemming aangevraagd"
+          : "toestemming nodig",
     connectionLabel: source.connectionStatus === "not_linked"
       ? "niet gekoppeld"
       : source.connectionStatus === "ready"
         ? "toestemming en configuratie aanwezig; endpoint nog niet bewezen"
         : source.connectionStatus === "permission_needed"
           ? "toestemmingsbewijs nodig"
+          : source.connectionStatus === "permission_requested"
+            ? "toestemming aangevraagd; bron inactief"
           : source.connectionStatus === "credential_missing"
             ? "credential ontbreekt"
             : source.connectionStatus,

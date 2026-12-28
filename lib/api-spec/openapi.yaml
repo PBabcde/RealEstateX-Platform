@@ -626,6 +626,42 @@ paths:
           $ref: "#/components/responses/Conflict"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /admin/catch-scanner/candidates/{id}/review:
+    post:
+      operationId: reviewDailyCatchCandidate
+      tags: [catch-scanner]
+      summary: Approve, reject, or skip the single daily Catch candidate
+      description: Approval publishes only after the current PIN-protected owner action; rejection and skip never publish.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatchScannerCandidateReviewInput"
+      responses:
+        "200":
+          description: Candidate review state saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchScannerCandidate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /admin/homepage/newsfeed:
     get:
       operationId: listAdminHomepageNewsfeed
@@ -3189,7 +3225,7 @@ components:
           type: [string, "null"]
         sourceTopic:
           type: [string, "null"]
-          enum: [splitting_rules, energy_prices, municipal_policy, subsidies, null]
+          enum: [splitting_rules, energy_prices, municipal_policy, subsidies, catch_selection, null]
         whyRelevant:
           type: [string, "null"]
         actionLabel:
@@ -3230,7 +3266,7 @@ components:
       enum: [needs_permission, permission_requested, owner_confirmed, revoked]
     CatchScannerTargetState:
       type: string
-      enum: [not_linked, permission_needed, connector_unavailable, in_development, empty, failed]
+      enum: [not_linked, permission_needed, permission_requested, connector_unavailable, in_development, empty, failed]
     CatchFeatureKey:
       type: string
       enum: [waterfront, historic, a1_location, location_quality, view, transformation, transformation_cost, asking_price, energy_label, build_year, vacancy, owner_use_and_remainder, owner_area, unit_plan, ring_region, permit_renovation, apartment_rental_sale, parking, parking_norm, floor_area, use_restrictions, subsidies_energy, renovation_options, rental_market, risk_assessment, exit_timeline]
@@ -3250,7 +3286,7 @@ components:
       enum: [empty, skipped, failed]
     CatchScannerCandidateState:
       type: string
-      enum: [concept, catch_draft]
+      enum: [concept, catch_draft, published]
     CatchScannerSettings:
       type: object
       required: [enabledTargetIds, dailyTargetCount]
@@ -3268,7 +3304,7 @@ components:
         - $ref: "#/components/schemas/CatchScannerSettings"
     CatchScannerSource:
       type: object
-      required: [id, sourceType, connectorKind, permissionStatus, permissionEvidenceUrl, permissionConfirmedAt, credentialConfigured, targetIds, connectionStatus, lastRunAt, lastRunStatus, lastResultCount, lastErrorCategory, createdAt, updatedAt]
+      required: [id, sourceType, connectorKind, permissionStatus, permissionEvidenceUrl, permissionRequestedAt, permissionConfirmedAt, licenseTermsUrl, photoRightsStatus, credentialConfigured, targetIds, connectionStatus, lastRunAt, lastRunStatus, lastResultCount, lastErrorCategory, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: [string, "null"] }
@@ -3280,7 +3316,10 @@ components:
         permissionStatus:
           $ref: "#/components/schemas/CatchScannerPermissionStatus"
         permissionEvidenceUrl: { type: [string, "null"], format: uri }
+        permissionRequestedAt: { type: [string, "null"], format: date-time }
         permissionConfirmedAt: { type: [string, "null"], format: date-time }
+        licenseTermsUrl: { type: [string, "null"], format: uri }
+        photoRightsStatus: { type: string, enum: [yes, no, unknown] }
         credentialConfigured: { type: boolean }
         targetIds:
           type: array
@@ -3288,7 +3327,7 @@ components:
             $ref: "#/components/schemas/CatchScannerTargetId"
         connectionStatus:
           type: string
-          enum: [not_linked, ready, permission_needed, credential_missing]
+          enum: [not_linked, ready, permission_needed, permission_requested, credential_missing]
         lastRunAt: { type: [string, "null"], format: date-time }
         lastRunStatus: { type: [string, "null"], enum: [completed, empty, skipped, partial, failed, null] }
         lastResultCount: { type: [integer, "null"] }
@@ -3319,6 +3358,12 @@ components:
         permissionEvidenceUrl:
           type: [string, "null"]
           format: uri
+        licenseTermsUrl:
+          type: [string, "null"]
+          format: uri
+        photoRightsStatus:
+          type: string
+          enum: [yes, no, unknown]
     CatchScannerSourceUpdate:
       type: object
       minProperties: 1
@@ -3333,6 +3378,12 @@ components:
         permissionEvidenceUrl:
           type: [string, "null"]
           format: uri
+        licenseTermsUrl:
+          type: [string, "null"]
+          format: uri
+        photoRightsStatus:
+          type: string
+          enum: [yes, no, unknown]
         credentialEnvName:
           type: [string, "null"]
           pattern: "^[A-Z_][A-Z0-9_]{0,127}$"
@@ -3348,7 +3399,7 @@ components:
         explanation: { type: string }
     CatchScannerCandidate:
       type: object
-      required: [id, targetId, dayKey, sourceName, sourceUrl, title, address, location, askingPrice, citationExcerpt, featureEvidence, matchScore, scoreExplanation, status, catchId, createdAt, connectorRunId]
+      required: [id, targetId, dayKey, sourceName, sourceUrl, title, address, location, askingPrice, citationExcerpt, featureEvidence, matchScore, scoreCap, scoreCapReason, scoreExplanation, scoreVersion, dailySelectionDayKey, selectionWhy, riskNotes, nextStep, reviewStatus, reviewedAt, status, catchId, createdAt, connectorRunId]
       properties:
         id: { type: string, format: uuid }
         targetId:
@@ -3370,10 +3421,23 @@ components:
           additionalProperties:
             $ref: "#/components/schemas/ConnectorFieldEvidence"
         matchScore: { type: [integer, "null"], minimum: 0, maximum: 100 }
+        scoreCap: { type: [integer, "null"], minimum: 0, maximum: 100 }
+        scoreCapReason: { type: [string, "null"], maxLength: 1000 }
         scoreExplanation:
           type: array
           items:
             $ref: "#/components/schemas/CatchScannerScoreCriterion"
+        scoreVersion: { type: [string, "null"], maxLength: 48 }
+        dailySelectionDayKey: { type: [string, "null"], format: date }
+        selectionWhy: { type: [string, "null"] }
+        riskNotes:
+          type: array
+          items: { type: string }
+        nextStep: { type: [string, "null"] }
+        reviewStatus:
+          type: string
+          enum: [not_selected, pending_approval, approved, rejected, skipped]
+        reviewedAt: { type: [string, "null"], format: date-time }
         status:
           $ref: "#/components/schemas/CatchScannerCandidateState"
         catchId: { type: [string, "null"], format: uuid }
@@ -3393,6 +3457,13 @@ components:
         askingPrice: { type: [number, "null"], minimum: 0 }
         featureEvidence:
           $ref: "#/components/schemas/CatchFeatureEvidenceMap"
+    CatchScannerCandidateReviewInput:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject, skip]
     CatchScannerTargetStatus:
       type: object
       required: [id, label, state, sourceCount, resultCount, explanation, lastRunAt, lastErrorCategory]
@@ -3409,7 +3480,7 @@ components:
         lastErrorCategory: { type: [string, "null"] }
     CatchScannerDashboard:
       type: object
-      required: [dayKey, dailyTargetIds, settings, targets, sources, dailyCandidates, archiveCandidates]
+      required: [dayKey, dailyTargetIds, settings, targets, sources, dailyCandidates, archiveCandidates, dailyTopCatch, scheduler]
       properties:
         dayKey: { type: string, format: date }
         dailyTargetIds:
@@ -3434,6 +3505,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CatchScannerCandidate"
+        dailyTopCatch:
+          oneOf:
+            - $ref: "#/components/schemas/CatchScannerCandidate"
+            - type: "null"
+        scheduler:
+          $ref: "#/components/schemas/CatchConnectorSchedulerStatus"
+    CatchConnectorSchedulerStatus:
+      type: object
+      required: [enabled, configuredTime, timeZone, tokenConfigured, state, reason]
+      properties:
+        enabled: { type: boolean }
+        configuredTime: { type: string, pattern: "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" }
+        timeZone: { type: string, enum: [Europe/Amsterdam] }
+        tokenConfigured: { type: boolean }
+        state: { type: string, enum: [disabled, misconfigured, ready] }
+        reason: { type: string }
     CatchConnectorEngineRun:
       type: object
       required: [id, runKey, trigger, status, sourceCount, candidateCount, newsCount, failureCount, safeSummary, startedAt, completedAt, sourceResults]

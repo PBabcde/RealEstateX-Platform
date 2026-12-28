@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CATCH_FEATURES,
+  CATCH_SCORE_VERSION,
   DEFAULT_CATCH_SCANNER_DAILY_TARGET_COUNT,
   DEFAULT_CATCH_SCANNER_TARGET_IDS,
   buildUnpublishedCatchDraft,
@@ -52,6 +53,10 @@ test("Portugal and Panama remain visible as development targets, not scan source
     permissionStatus: "needs_permission",
     targetIds: ["ring1"],
   }]).state, "permission_needed");
+  assert.equal(getCatchScannerTargetState("ring1", [{
+    permissionStatus: "permission_requested",
+    targetIds: ["ring1"],
+  }]).state, "permission_requested");
   assert.equal(getCatchScannerTargetState("ring1", [{
     permissionStatus: "owner_confirmed",
     targetIds: ["ring1"],
@@ -149,7 +154,9 @@ test("score awards feature points only for source-evidenced facts", () => {
       },
     },
   });
-  assert.equal(supported.matchScore, 15);
+   assert.equal(supported.matchScore, 6);
+  assert.equal(supported.scoreCap, 49);
+  assert.ok(supported.scoreCapReason?.includes("kerncriteria"));
   assert.equal(supported.knownCriteria, 1);
   assert.equal(supported.scoreExplanation.find((item) => item.key === "transformation")?.status, "match");
   const negativeTransformation = scoreCatchScannerCandidate({
@@ -177,6 +184,73 @@ test("score awards feature points only for source-evidenced facts", () => {
   });
   assert.equal(unknownPrice.matchScore, 0);
   assert.equal(CATCH_FEATURES.length >= 10, true);
+});
+
+test("Langendijk F and 147 m2 scores zero while unknown criteria stay at zero points", () => {
+  const listingUrl = "https://www.funda.nl/detail/koop/gorinchem/huis-langendijk-15/80056722/";
+  const score = scoreCatchScannerCandidate({
+    location: "Gorinchem",
+    askingPrice: 525000,
+    sourceUrl: listingUrl,
+    featureEvidence: {
+      energy_label: {
+        value: "F",
+        sourceUrl: listingUrl,
+        citationExcerpt: "De listing vermeldt energielabel F voor de woning.",
+      },
+      floor_area: {
+        value: "147 m² listing-oppervlak; BAG 133 m² woon/winkel",
+        sourceUrl: listingUrl,
+        citationExcerpt: "De Funda-listing vermeldt 147 m²; de BAG-waarde staat apart als 133 m².",
+      },
+    },
+  });
+  assert.equal(score.scoreVersion, CATCH_SCORE_VERSION);
+  assert.equal(score.matchScore, 0);
+  assert.equal(score.scoreCap, 39);
+  assert.ok(score.scoreCapReason?.includes("energielabel of oppervlakte"));
+  assert.equal(score.knownCriteria, 2);
+  assert.equal(score.scoreExplanation.length, 20);
+  assert.equal(score.scoreExplanation.find((item) => item.key === "energy_label")?.status, "mismatch");
+  assert.equal(score.scoreExplanation.find((item) => item.key === "floor_area")?.status, "mismatch");
+  assert.ok(score.scoreExplanation.filter((item) => item.status === "unknown").every((item) => item.points === 0));
+  assert.ok(score.scoreExplanation.every((item) => item.explanation.trim().length > 0));
+  assert.equal(score.scoreExplanation.reduce((sum, item) => sum + item.weight, 0), 100);
+});
+
+test("missing core evidence applies a visible ceiling even when many secondary criteria match", () => {
+  const sourceUrl = "https://example.invalid/object";
+  const evidence = Object.fromEntries([
+    ["energy_label", "A"],
+    ["a1_location", "A1-locatie"],
+    ["waterfront", "Aan het water"],
+    ["historic", "Historisch pand"],
+    ["location_quality", "Uitstekende centrumlocatie"],
+    ["transformation", "Splitsing mogelijk"],
+    ["transformation_cost", "Zonder grote verbouwing"],
+    ["owner_area", "Eigen woongedeelte 120 m²"],
+    ["unit_plan", "3 appartementen van 50 m²"],
+    ["apartment_rental_sale", "Appartementen zijn verhuurbaar en verkoopbaar"],
+    ["parking", "Eigen parkeerplaats aanwezig"],
+    ["parking_norm", "Voldoet aan de parkeernorm"],
+    ["floor_area", "300 m²"],
+    ["subsidies_energy", "Subsidie voor isolatie en verduurzaming"],
+    ["renovation_options", "Verbouwmogelijkheden bevestigd"],
+    ["rental_market", "Huurvraag onderbouwd; verkoopprijs per m² onderbouwd"],
+    ["risk_assessment", "Risico's gecontroleerd en aanvaardbaar"],
+    ["exit_timeline", "Exit binnen 12 maanden"],
+  ].map(([key, value]) => [key, {
+    value,
+    sourceUrl,
+    citationExcerpt: `Brononderbouwing voor ${key} is aanwezig en controleerbaar.`,
+  }]));
+  const score = scoreCatchScannerCandidate({ sourceUrl, featureEvidence: evidence });
+  assert.ok(score.rawScore > 49);
+  assert.equal(score.matchScore, 49);
+  assert.equal(score.scoreCap, 49);
+  assert.match(score.scoreCapReason ?? "", /permit|gebruiksbeperking/u);
+  assert.equal(score.scoreExplanation.find((item) => item.key === "permit_renovation")?.points, 0);
+  assert.equal(score.scoreExplanation.find((item) => item.key === "use_restrictions")?.points, 0);
 });
 
 test("feature evidence must cite the registered source host and cannot invent unsupported values", () => {

@@ -685,6 +685,7 @@ export const NewsfeedPostSourceTopic = {
   energy_prices: 'energy_prices',
   municipal_policy: 'municipal_policy',
   subsidies: 'subsidies',
+  catch_selection: 'catch_selection',
 } as const;
 
 export type NewsfeedPostArchiveStatus = typeof NewsfeedPostArchiveStatus[keyof typeof NewsfeedPostArchiveStatus];
@@ -762,6 +763,7 @@ export type CatchScannerPermissionStatus = typeof CatchScannerPermissionStatus[k
 
 export const CatchScannerPermissionStatus = {
   needs_permission: 'needs_permission',
+  permission_requested: 'permission_requested',
   owner_confirmed: 'owner_confirmed',
   revoked: 'revoked',
 } as const;
@@ -772,6 +774,7 @@ export type CatchScannerTargetState = typeof CatchScannerTargetState[keyof typeo
 export const CatchScannerTargetState = {
   not_linked: 'not_linked',
   permission_needed: 'permission_needed',
+  permission_requested: 'permission_requested',
   connector_unavailable: 'connector_unavailable',
   in_development: 'in_development',
   empty: 'empty',
@@ -785,19 +788,29 @@ export const CatchFeatureKey = {
   waterfront: 'waterfront',
   historic: 'historic',
   a1_location: 'a1_location',
+  location_quality: 'location_quality',
   view: 'view',
   transformation: 'transformation',
+  transformation_cost: 'transformation_cost',
   asking_price: 'asking_price',
   energy_label: 'energy_label',
   build_year: 'build_year',
   vacancy: 'vacancy',
   owner_use_and_remainder: 'owner_use_and_remainder',
+  owner_area: 'owner_area',
+  unit_plan: 'unit_plan',
   ring_region: 'ring_region',
   permit_renovation: 'permit_renovation',
   apartment_rental_sale: 'apartment_rental_sale',
   parking: 'parking',
+  parking_norm: 'parking_norm',
   floor_area: 'floor_area',
   use_restrictions: 'use_restrictions',
+  subsidies_energy: 'subsidies_energy',
+  renovation_options: 'renovation_options',
+  rental_market: 'rental_market',
+  risk_assessment: 'risk_assessment',
+  exit_timeline: 'exit_timeline',
 } as const;
 
 export type CatchScannerRunState = typeof CatchScannerRunState[keyof typeof CatchScannerRunState];
@@ -815,6 +828,7 @@ export type CatchScannerCandidateState = typeof CatchScannerCandidateState[keyof
 export const CatchScannerCandidateState = {
   concept: 'concept',
   catch_draft: 'catch_draft',
+  published: 'published',
 } as const;
 
 export interface CatchScannerSettings {
@@ -828,6 +842,15 @@ export interface CatchScannerSettings {
 
 export type CatchScannerSettingsInput = CatchScannerSettings;
 
+export type CatchScannerSourcePhotoRightsStatus = typeof CatchScannerSourcePhotoRightsStatus[keyof typeof CatchScannerSourcePhotoRightsStatus];
+
+
+export const CatchScannerSourcePhotoRightsStatus = {
+  yes: 'yes',
+  no: 'no',
+  unknown: 'unknown',
+} as const;
+
 export type CatchScannerSourceConnectionStatus = typeof CatchScannerSourceConnectionStatus[keyof typeof CatchScannerSourceConnectionStatus];
 
 
@@ -835,6 +858,7 @@ export const CatchScannerSourceConnectionStatus = {
   not_linked: 'not_linked',
   ready: 'ready',
   permission_needed: 'permission_needed',
+  permission_requested: 'permission_requested',
   credential_missing: 'credential_missing',
 } as const;
 
@@ -864,7 +888,12 @@ export interface CatchScannerSource {
   /** @nullable */
   permissionEvidenceUrl: string | null;
   /** @nullable */
+  permissionRequestedAt: string | null;
+  /** @nullable */
   permissionConfirmedAt: string | null;
+  /** @nullable */
+  licenseTermsUrl: string | null;
+  photoRightsStatus: CatchScannerSourcePhotoRightsStatus;
   credentialConfigured: boolean;
   targetIds: CatchScannerTargetId[];
   connectionStatus: CatchScannerSourceConnectionStatus;
@@ -879,6 +908,15 @@ export interface CatchScannerSource {
   createdAt: string;
   updatedAt: string;
 }
+
+export type CatchScannerSourceInputPhotoRightsStatus = typeof CatchScannerSourceInputPhotoRightsStatus[keyof typeof CatchScannerSourceInputPhotoRightsStatus];
+
+
+export const CatchScannerSourceInputPhotoRightsStatus = {
+  yes: 'yes',
+  no: 'no',
+  unknown: 'unknown',
+} as const;
 
 export interface CatchScannerSourceInput {
   /**
@@ -900,7 +938,19 @@ export interface CatchScannerSourceInput {
   credentialEnvName?: string | null;
   /** @nullable */
   permissionEvidenceUrl?: string | null;
+  /** @nullable */
+  licenseTermsUrl?: string | null;
+  photoRightsStatus?: CatchScannerSourceInputPhotoRightsStatus;
 }
+
+export type CatchScannerSourceUpdatePhotoRightsStatus = typeof CatchScannerSourceUpdatePhotoRightsStatus[keyof typeof CatchScannerSourceUpdatePhotoRightsStatus];
+
+
+export const CatchScannerSourceUpdatePhotoRightsStatus = {
+  yes: 'yes',
+  no: 'no',
+  unknown: 'unknown',
+} as const;
 
 export interface CatchScannerSourceUpdate {
   permissionStatus?: CatchScannerPermissionStatus;
@@ -908,6 +958,9 @@ export interface CatchScannerSourceUpdate {
   targetIds?: CatchScannerTargetId[];
   /** @nullable */
   permissionEvidenceUrl?: string | null;
+  /** @nullable */
+  licenseTermsUrl?: string | null;
+  photoRightsStatus?: CatchScannerSourceUpdatePhotoRightsStatus;
   /**
      * @nullable
      * @pattern ^[A-Z_][A-Z0-9_]{0,127}$
@@ -945,6 +998,17 @@ export interface ConnectorFieldEvidence {
 
 export type CatchScannerCandidateEnrichmentEvidence = {[key: string]: ConnectorFieldEvidence};
 
+export type CatchScannerCandidateReviewStatus = typeof CatchScannerCandidateReviewStatus[keyof typeof CatchScannerCandidateReviewStatus];
+
+
+export const CatchScannerCandidateReviewStatus = {
+  not_selected: 'not_selected',
+  pending_approval: 'pending_approval',
+  approved: 'approved',
+  rejected: 'rejected',
+  skipped: 'skipped',
+} as const;
+
 export interface CatchScannerCandidate {
   id: string;
   targetId: CatchScannerTargetId;
@@ -971,7 +1035,33 @@ export interface CatchScannerCandidate {
      * @nullable
      */
   matchScore: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  scoreCap: number | null;
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  scoreCapReason: string | null;
   scoreExplanation: CatchScannerScoreCriterion[];
+  /**
+     * @maxLength 48
+     * @nullable
+     */
+  scoreVersion: string | null;
+  /** @nullable */
+  dailySelectionDayKey: string | null;
+  /** @nullable */
+  selectionWhy: string | null;
+  riskNotes: string[];
+  /** @nullable */
+  nextStep: string | null;
+  reviewStatus: CatchScannerCandidateReviewStatus;
+  /** @nullable */
+  reviewedAt: string | null;
   status: CatchScannerCandidateState;
   /** @nullable */
   catchId: string | null;
@@ -1010,6 +1100,19 @@ export interface CatchScannerCandidateInput {
   featureEvidence?: CatchFeatureEvidenceMap;
 }
 
+export type CatchScannerCandidateReviewInputDecision = typeof CatchScannerCandidateReviewInputDecision[keyof typeof CatchScannerCandidateReviewInputDecision];
+
+
+export const CatchScannerCandidateReviewInputDecision = {
+  approve: 'approve',
+  reject: 'reject',
+  skip: 'skip',
+} as const;
+
+export interface CatchScannerCandidateReviewInput {
+  decision: CatchScannerCandidateReviewInputDecision;
+}
+
 export interface CatchScannerTargetStatus {
   id: CatchScannerTargetId;
   label: string;
@@ -1025,6 +1128,32 @@ export interface CatchScannerTargetStatus {
   lastErrorCategory: string | null;
 }
 
+export type CatchConnectorSchedulerStatusTimeZone = typeof CatchConnectorSchedulerStatusTimeZone[keyof typeof CatchConnectorSchedulerStatusTimeZone];
+
+
+export const CatchConnectorSchedulerStatusTimeZone = {
+  'Europe/Amsterdam': 'Europe/Amsterdam',
+} as const;
+
+export type CatchConnectorSchedulerStatusState = typeof CatchConnectorSchedulerStatusState[keyof typeof CatchConnectorSchedulerStatusState];
+
+
+export const CatchConnectorSchedulerStatusState = {
+  disabled: 'disabled',
+  misconfigured: 'misconfigured',
+  ready: 'ready',
+} as const;
+
+export interface CatchConnectorSchedulerStatus {
+  enabled: boolean;
+  /** @pattern ^(?:[01][0-9]|2[0-3]):[0-5][0-9]$ */
+  configuredTime: string;
+  timeZone: CatchConnectorSchedulerStatusTimeZone;
+  tokenConfigured: boolean;
+  state: CatchConnectorSchedulerStatusState;
+  reason: string;
+}
+
 export interface CatchScannerDashboard {
   dayKey: string;
   dailyTargetIds: CatchScannerTargetId[];
@@ -1033,6 +1162,8 @@ export interface CatchScannerDashboard {
   sources: CatchScannerSource[];
   dailyCandidates: CatchScannerCandidate[];
   archiveCandidates: CatchScannerCandidate[];
+  dailyTopCatch: CatchScannerCandidate | null;
+  scheduler: CatchConnectorSchedulerStatus;
 }
 
 export type CatchConnectorEngineRunTrigger = typeof CatchConnectorEngineRunTrigger[keyof typeof CatchConnectorEngineRunTrigger];

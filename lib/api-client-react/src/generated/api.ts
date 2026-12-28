@@ -36,6 +36,7 @@ import type {
   CatchConnectorEngineRun,
   CatchScannerCandidate,
   CatchScannerCandidateInput,
+  CatchScannerCandidateReviewInput,
   CatchScannerDashboard,
   CatchScannerSettings,
   CatchScannerSettingsInput,
@@ -2535,6 +2536,96 @@ export const useCreateCatchDraftFromScannerCandidate = <TError = ErrorType<Forbi
         TContext
       > => {
       return useMutation(getCreateCatchDraftFromScannerCandidateMutationOptions(options));
+    }
+
+export const getReviewDailyCatchCandidateUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/catch-scanner/candidates/${id}/review`
+}
+
+/**
+ * Approval publishes only after the current PIN-protected owner action; rejection and skip never publish.
+ * @summary Approve, reject, or skip the single daily Catch candidate
+ */
+export const reviewDailyCatchCandidate = async (id: string,
+    catchScannerCandidateReviewInput: CatchScannerCandidateReviewInput, options?: Parameters<typeof customFetch>[1]): Promise<CatchScannerCandidate> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CatchScannerCandidate>(getReviewDailyCatchCandidateUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catchScannerCandidateReviewInput)
+  }
+);}
+
+
+
+
+
+export const getReviewDailyCatchCandidateMutationKey = () => ['reviewDailyCatchCandidate'] as const;
+
+export const getReviewDailyCatchCandidateMutationOptions = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewDailyCatchCandidate>>, TError,ReviewDailyCatchCandidateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewDailyCatchCandidate>>, TError,ReviewDailyCatchCandidateMutationVariables, TContext> => {
+
+const mutationKey = getReviewDailyCatchCandidateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewDailyCatchCandidate>>, ReviewDailyCatchCandidateMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reviewDailyCatchCandidate(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewDailyCatchCandidateMutationResult = NonNullable<Awaited<ReturnType<typeof reviewDailyCatchCandidate>>>
+    export type ReviewDailyCatchCandidateMutationBody = BodyType<CatchScannerCandidateReviewInput>
+    export type ReviewDailyCatchCandidateMutationError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>
+    export type ReviewDailyCatchCandidateMutationVariables = {id: string;data: BodyType<CatchScannerCandidateReviewInput>}
+
+    /**
+ * @summary Approve, reject, or skip the single daily Catch candidate
+ */
+export const useReviewDailyCatchCandidate = <TError = ErrorType<BadRequestResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewDailyCatchCandidate>>, TError,ReviewDailyCatchCandidateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewDailyCatchCandidate>>,
+        TError,
+        ReviewDailyCatchCandidateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviewDailyCatchCandidateMutationOptions(options));
     }
 
 export const getListAdminHomepageNewsfeedUrl = () => {

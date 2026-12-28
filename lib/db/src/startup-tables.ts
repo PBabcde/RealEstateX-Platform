@@ -1064,13 +1064,24 @@ const STARTUP_TABLE_STATEMENTS = [
     "feature_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     "enrichment_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     "match_score" integer,
+    "score_cap" integer,
+    "score_cap_reason" text,
     "score_explanation" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "score_version" varchar(48),
+    "daily_selection_day_key" date,
+    "selection_why" text,
+    "risk_notes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "next_step" text,
+    "review_status" varchar(24) NOT NULL DEFAULT 'not_selected',
+    "reviewed_at" timestamptz,
+    "reviewed_by" text,
     "status" varchar(24) NOT NULL DEFAULT 'concept',
     "intake_type" varchar(24) NOT NULL DEFAULT 'scanner',
     "created_at" timestamptz NOT NULL DEFAULT now(),
     "created_by" text,
-    CONSTRAINT "catch_scan_candidates_status_check" CHECK ("status" IN ('concept', 'catch_draft')),
-    CONSTRAINT "catch_scan_candidates_score_check" CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100)
+    CONSTRAINT "catch_scan_candidates_status_check" CHECK ("status" IN ('concept', 'catch_draft', 'published')),
+    CONSTRAINT "catch_scan_candidates_score_check" CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100),
+    CONSTRAINT "catch_scan_candidates_score_cap_check" CHECK ("score_cap" IS NULL OR "score_cap" BETWEEN 0 AND 100)
   )`,
   `ALTER TABLE "catch_scan_candidates"
     ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid(),
@@ -1094,7 +1105,17 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "feature_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     ADD COLUMN IF NOT EXISTS "enrichment_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     ADD COLUMN IF NOT EXISTS "match_score" integer,
+    ADD COLUMN IF NOT EXISTS "score_cap" integer,
+    ADD COLUMN IF NOT EXISTS "score_cap_reason" text,
     ADD COLUMN IF NOT EXISTS "score_explanation" jsonb DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS "score_version" varchar(48),
+    ADD COLUMN IF NOT EXISTS "daily_selection_day_key" date,
+    ADD COLUMN IF NOT EXISTS "selection_why" text,
+    ADD COLUMN IF NOT EXISTS "risk_notes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS "next_step" text,
+    ADD COLUMN IF NOT EXISTS "review_status" varchar(24) NOT NULL DEFAULT 'not_selected',
+    ADD COLUMN IF NOT EXISTS "reviewed_at" timestamptz,
+    ADD COLUMN IF NOT EXISTS "reviewed_by" text,
     ADD COLUMN IF NOT EXISTS "status" varchar(24) DEFAULT 'concept',
     ADD COLUMN IF NOT EXISTS "intake_type" varchar(24) NOT NULL DEFAULT 'scanner',
     ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
@@ -1113,13 +1134,29 @@ const STARTUP_TABLE_STATEMENTS = [
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_tenant_id_tenants_id_fk"
          FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE NOT VALID;
      END IF;
+     IF EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'catch_scan_candidates_status_check'
+         AND conrelid = 'catch_scan_candidates'::regclass
+         AND position('published' IN pg_get_constraintdef(oid)) = 0
+     ) THEN
+       ALTER TABLE "catch_scan_candidates" DROP CONSTRAINT "catch_scan_candidates_status_check";
+     END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_status_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_status_check"
-         CHECK ("status" IN ('concept', 'catch_draft')) NOT VALID;
+         CHECK ("status" IN ('concept', 'catch_draft', 'published')) NOT VALID;
      END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_score_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_score_check"
          CHECK ("match_score" IS NULL OR "match_score" BETWEEN 0 AND 100) NOT VALID;
+     END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_score_cap_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
+        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_score_cap_check"
+          CHECK ("score_cap" IS NULL OR "score_cap" BETWEEN 0 AND 100) NOT VALID;
+      END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_review_status_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
+       ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_review_status_check"
+         CHECK ("review_status" IN ('not_selected', 'pending_approval', 'approved', 'rejected', 'skipped')) NOT VALID;
      END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_intake_type_check' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_intake_type_check"
@@ -1152,6 +1189,9 @@ const STARTUP_TABLE_STATEMENTS = [
     WHERE "external_id" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "catch_scan_candidates_connector_run_idx"
     ON "catch_scan_candidates" ("tenant_id", "connector_run_id")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_daily_selection_key"
+    ON "catch_scan_candidates" ("tenant_id", "daily_selection_day_key")
+    WHERE "daily_selection_day_key" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_day_status_score_idx"
     ON "catch_scan_candidates" ("tenant_id", "day_key", "status", "match_score")`,
 ] as const;

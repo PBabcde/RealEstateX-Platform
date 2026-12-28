@@ -5,6 +5,7 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { CatchConnectorSchedulerStatus } from './catchConnectorSchedulerStatus';
 import type { CatchScannerCandidate } from './catchScannerCandidate';
 import type { CatchScannerSettings } from './catchScannerSettings';
 import type { CatchScannerSource } from './catchScannerSource';
@@ -19,4 +20,6 @@ export interface CatchScannerDashboard {
   sources: CatchScannerSource[];
   dailyCandidates: CatchScannerCandidate[];
   archiveCandidates: CatchScannerCandidate[];
+  dailyTopCatch: CatchScannerCandidate | null;
+  scheduler: CatchConnectorSchedulerStatus;
 }

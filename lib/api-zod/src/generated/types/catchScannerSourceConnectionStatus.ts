@@ -13,5 +13,6 @@ export const CatchScannerSourceConnectionStatus = {
   not_linked: 'not_linked',
   ready: 'ready',
   permission_needed: 'permission_needed',
+  permission_requested: 'permission_requested',
   credential_missing: 'credential_missing',
 } as const;

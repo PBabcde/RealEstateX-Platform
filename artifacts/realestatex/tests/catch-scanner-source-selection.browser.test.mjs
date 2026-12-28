@@ -97,6 +97,10 @@ try {
   };
 
   await waitFor("Boolean(document.querySelector('[data-testid=\"form-create-scanner-source\"]'))", "Bronregistratieformulier verscheen niet.");
+  const defaultPermission = await evaluate(`document.querySelector('[data-testid="select-scanner-source-permission"]')?.value`);
+  if (defaultPermission !== "needs_permission") {
+    throw new Error(`Nieuwe bron moet standaard inactief zijn: ${defaultPermission}`);
+  }
   await evaluate(`(() => {
     const set = (selector, value) => {
       const node = document.querySelector(selector);
@@ -107,6 +111,13 @@ try {
     };
     set('[data-testid="input-scanner-source-name"]', "Funda");
     set('[data-testid="input-scanner-source-url"]', "https://www.funda.nl/");
+    const permission = document.querySelector('[data-testid="select-scanner-source-permission"]');
+    permission.value = "permission_requested";
+    permission.dispatchEvent(new Event("change", { bubbles: true }));
+    set('[data-testid="input-create-source-license-terms"]', "https://www.funda.nl/voorwaarden");
+    const photoRights = document.querySelector('[data-testid="select-create-source-photo-rights"]');
+    photoRights.value = "unknown";
+    photoRights.dispatchEvent(new Event("change", { bubbles: true }));
     const target = document.querySelector('[data-testid="checkbox-source-target-ring1"]');
     target.click();
     document.querySelector('[data-testid="button-create-scanner-source"]').click();
@@ -122,7 +133,7 @@ try {
     permissionRequired: Boolean(document.querySelector('[data-testid="source-permission-required"]')),
     saveDisabled: document.querySelector('[data-testid="button-save-scanner-candidate"]').disabled
   }))()`);
-  if (!/Funda.*toestemming nodig.*niet gekoppeld/u.test(immediate.option) || immediate.target !== "ring1" || !immediate.permissionRequired || !immediate.saveDisabled) {
+   if (!/Funda.*toestemming aangevraagd.*niet gekoppeld/u.test(immediate.option) || immediate.target !== "ring1" || !immediate.permissionRequired || !immediate.saveDisabled) {
     throw new Error(`Onverwachte directe bronkeuze: ${JSON.stringify(immediate)}`);
   }
 
@@ -146,7 +157,7 @@ try {
     permissionRequired: Boolean(document.querySelector('[data-testid="source-permission-required"]')),
     saveDisabled: document.querySelector('[data-testid="button-save-scanner-candidate"]').disabled
   }))()`);
-  if (!/Funda.*toestemming nodig.*niet gekoppeld/u.test(refreshed.option) || refreshed.target !== "ring1" || !refreshed.permissionRequired || !refreshed.saveDisabled) {
+   if (!/Funda.*toestemming aangevraagd.*niet gekoppeld/u.test(refreshed.option) || refreshed.target !== "ring1" || !refreshed.permissionRequired || !refreshed.saveDisabled) {
     throw new Error(`Onverwachte bronkeuze na vernieuwen: ${JSON.stringify(refreshed)}`);
   }
   await evaluate(`(() => {
@@ -171,6 +182,11 @@ try {
     set('[data-testid="input-candidate-address"]', "Teststraat 1");
     set('[data-testid="input-candidate-location"]', "Gorinchem");
     set('[data-testid="textarea-candidate-citation"]', "De bron vermeldt deze testomschrijving voor de integratiecontrole.");
+    document.querySelector('[data-testid="details-candidate-feature-evidence"]').open = true;
+    set('[data-testid="input-evidence-value-energy_label"]', "A");
+    set('[data-testid="textarea-evidence-citation-energy_label"]', "De toegestane bron vermeldt energielabel A voor dit pand.");
+    set('[data-testid="input-evidence-value-floor_area"]', "300 m²");
+    set('[data-testid="textarea-evidence-citation-floor_area"]', "De toegestane bron vermeldt een gebruiksoppervlakte van 300 m².");
     document.querySelector('[data-testid="button-save-scanner-candidate"]').click();
   })()`);
   await waitFor(
@@ -189,6 +205,37 @@ try {
   if (savedConcept.title !== "Testobject uit Funda" || !savedConcept.status || !savedConcept.unpublished || !savedConcept.target) {
     throw new Error(`Concept werd niet als ongepubliceerd Ring 1-concept bewaard: ${JSON.stringify(savedConcept)}`);
   }
+  await waitFor(
+    `Boolean(document.querySelector('[data-testid="button-approve-daily-catch"]'))`,
+    "Een positieve brongebonden kandidaat werd niet klaargezet voor Eli.",
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="daily-catch-score-cap"]')?.textContent?.includes("Plafond 49/100")`,
+    "Het scoreplafond en de ontbrekende kerncriteria waren niet zichtbaar.",
+  );
+  await evaluate(`(() => {
+    window.sessionStorage.setItem("daily-catch-review-test-failure", "yes");
+    document.querySelector('[data-testid="button-approve-daily-catch"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="error-daily-catch-review"]')?.textContent?.includes("bleef ongewijzigd")`,
+    "De afwijzing liet geen zichtbare foutfeedback zien.",
+  );
+  const afterReviewFailure = await evaluate(`(() => ({
+    reviewStatus: JSON.parse(window.localStorage.getItem("catch-scanner-source-selection-browser-fixture-candidates"))?.[0]?.reviewStatus,
+    stillPending: Boolean(document.querySelector('[data-testid="button-approve-daily-catch"]'))
+  }))()`);
+  if (afterReviewFailure.reviewStatus !== "pending_approval" || !afterReviewFailure.stillPending) {
+    throw new Error(`Mislukte review veranderde de kandidaatstatus: ${JSON.stringify(afterReviewFailure)}`);
+  }
+  await evaluate(`(() => {
+    window.sessionStorage.removeItem("daily-catch-review-test-failure");
+    document.querySelector('[data-testid="button-approve-daily-catch"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="status-daily-catch-review"]')?.textContent?.includes("Catch gepubliceerd")`,
+    "Goedgekeurde Catch gaf geen zichtbare succesmelding.",
+  );
   const beforeConnectorRun = await evaluate(`document.querySelectorAll('[data-testid^="card-private-scanner-candidate-"]').length`);
   await evaluate(`document.querySelector('[data-testid="button-run-connector-engine"]').click()`);
   await waitFor(

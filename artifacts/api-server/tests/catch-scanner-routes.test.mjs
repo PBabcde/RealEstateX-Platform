@@ -25,6 +25,14 @@ test("scanner management routes reject requests without the existing PIN session
     });
     assert.equal(source.status, 403);
     assert.deepEqual(await source.json(), { error: "PIN-beheerdersessie vereist." });
+
+    const review = await fetch(`${base}/admin/catch-scanner/candidates/11111111-1111-4111-8111-111111111111/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision: "approve" }),
+    });
+    assert.equal(review.status, 403);
+    assert.deepEqual(await review.json(), { error: "PIN-beheerdersessie vereist." });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

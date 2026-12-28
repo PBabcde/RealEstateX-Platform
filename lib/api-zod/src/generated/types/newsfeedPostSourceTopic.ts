@@ -17,4 +17,5 @@ export const NewsfeedPostSourceTopic = {
   energy_prices: 'energy_prices',
   municipal_policy: 'municipal_policy',
   subsidies: 'subsidies',
+  catch_selection: 'catch_selection',
 } as const;

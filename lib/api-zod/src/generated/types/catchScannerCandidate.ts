@@ -7,6 +7,7 @@
  */
 import type { CatchFeatureEvidenceMap } from './catchFeatureEvidenceMap';
 import type { CatchScannerCandidateEnrichmentEvidence } from './catchScannerCandidateEnrichmentEvidence';
+import type { CatchScannerCandidateReviewStatus } from './catchScannerCandidateReviewStatus';
 import type { CatchScannerCandidateState } from './catchScannerCandidateState';
 import type { CatchScannerScoreCriterion } from './catchScannerScoreCriterion';
 import type { CatchScannerTargetId } from './catchScannerTargetId';
@@ -37,7 +38,33 @@ export interface CatchScannerCandidate {
      * @nullable
      */
   matchScore: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  scoreCap: number | null;
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  scoreCapReason: string | null;
   scoreExplanation: CatchScannerScoreCriterion[];
+  /**
+     * @maxLength 48
+     * @nullable
+     */
+  scoreVersion: string | null;
+  /** @nullable */
+  dailySelectionDayKey: Date | null;
+  /** @nullable */
+  selectionWhy: string | null;
+  riskNotes: string[];
+  /** @nullable */
+  nextStep: string | null;
+  reviewStatus: CatchScannerCandidateReviewStatus;
+  /** @nullable */
+  reviewedAt: Date | null;
   status: CatchScannerCandidateState;
   /** @nullable */
   catchId: string | null;

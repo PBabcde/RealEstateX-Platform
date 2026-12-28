@@ -18,6 +18,7 @@ export type CatchScannerPermission =
 export type CatchScannerTargetState =
   | "not_linked"
   | "permission_needed"
+  | "permission_requested"
   | "connector_unavailable"
   | "in_development"
   | "empty"
@@ -136,7 +137,8 @@ export function isCatchScannerSourceType(value: unknown): value is CatchScannerS
 }
 
 export function isCatchScannerPermission(value: unknown): value is CatchScannerPermission {
-  return value === "needs_permission" || value === "owner_confirmed" || value === "revoked";
+  return value === "needs_permission" || value === "permission_requested" ||
+    value === "owner_confirmed" || value === "revoked";
 }
 
 export function getAmsterdamDayKey(date: Date = new Date()): string {
@@ -206,6 +208,12 @@ export function getCatchScannerTargetState(
     };
   }
   if (!matching.some((source) => source.permissionStatus === "owner_confirmed")) {
+    if (matching.some((source) => source.permissionStatus === "permission_requested")) {
+      return {
+        state: "permission_requested",
+        explanation: "Toestemming is aangevraagd maar nog niet verleend; er wordt niets opgehaald.",
+      };
+    }
     return {
       state: "permission_needed",
       explanation: "Een bron is geregistreerd, maar toestemming of licentie is nog niet bevestigd.",
@@ -320,7 +328,7 @@ export type ScannerScoreCriterion = {
   explanation: string;
 };
 
-export const CATCH_SCORE_VERSION = "eli-frame-2026-12-28-v2";
+export const CATCH_SCORE_VERSION = "eli-frame-2026-12-28-v3";
 
 const ELI_SCORE_CRITERIA = [
   { key: "energy_label", label: "Energielabel A of beter", weight: 12 },
@@ -431,7 +439,15 @@ function classifyEliCriterion(key: string, value: string): "match" | "mismatch" 
 
 export function scoreCatchScannerCandidate(
   input: Pick<ScannerCandidateInput, "location" | "askingPrice" | "featureEvidence" | "sourceUrl">,
-): { scoreVersion: string; matchScore: number; knownCriteria: number; scoreExplanation: ScannerScoreCriterion[] } {
+): {
+  scoreVersion: string;
+  matchScore: number;
+  rawScore: number;
+  scoreCap: number;
+  scoreCapReason: string | null;
+  knownCriteria: number;
+  scoreExplanation: ScannerScoreCriterion[];
+} {
   const criteria: ScannerScoreCriterion[] = ELI_SCORE_CRITERIA.map(({ key, label, weight }) => {
     const evidence = input.featureEvidence?.[key];
     const trustedEvidence = criterionEvidenceIsTrusted(evidence, input.sourceUrl)
@@ -453,9 +469,28 @@ export function scoreCatchScannerCandidate(
     };
   });
   const knownCriteria = criteria.filter((criterion) => criterion.status !== "unknown").length;
+  const rawScore = criteria.reduce((sum, criterion) => sum + criterion.points, 0);
+  const hardMismatch = criteria.some((criterion) =>
+    (criterion.key === "energy_label" || criterion.key === "floor_area") &&
+    criterion.status === "mismatch"
+  );
+  const unresolvedCore = criteria.filter((criterion) =>
+    ["energy_label", "floor_area", "location_quality", "transformation", "permit_renovation", "use_restrictions"]
+      .includes(criterion.key) &&
+    criterion.status !== "match"
+  );
+  const scoreCap = hardMismatch ? 39 : unresolvedCore.length > 0 ? 49 : 100;
+  const scoreCapReason = scoreCap === 100
+    ? null
+    : hardMismatch
+      ? "Plafond 39/100: energielabel of oppervlakte voldoet aantoonbaar niet aan het kernprofiel."
+      : `Plafond 49/100: kerncriteria zijn niet allemaal met toegestane broninformatie bevestigd (${unresolvedCore.map((criterion) => criterion.label).join(", ")}).`;
   return {
     scoreVersion: CATCH_SCORE_VERSION,
-    matchScore: criteria.reduce((sum, criterion) => sum + criterion.points, 0),
+    matchScore: Math.min(rawScore, scoreCap),
+    rawScore,
+    scoreCap,
+    scoreCapReason,
     knownCriteria,
     scoreExplanation: criteria,
   };

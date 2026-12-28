@@ -13,6 +13,7 @@ import {
 import {
   CreateCatchScannerCandidateBody,
   CreateCatchScannerSourceBody,
+  ReviewDailyCatchCandidateBody,
   UpdateCatchScannerSourceBody,
   UpdateCatchScannerSourceParams,
   UpdateCatchScannerSettingsBody,
@@ -37,6 +38,8 @@ import {
   validateCatchFeatureEvidence,
   validateScannerCandidate,
 } from "../lib/catch-scanner";
+import { prepareDailyCatchApproval, reviewDailyCatchCandidate } from "../lib/catch-approval-queue";
+import { getConnectorSchedulerStatus } from "../lib/connector-scheduler";
 
 const router: IRouter = Router();
 const SETTINGS_ID = "default";
@@ -80,7 +83,9 @@ function sourceResponse(source: typeof catchScanSourcesTable.$inferSelect) {
   const connectionStatus = source.connectorKind === "manual"
     ? "not_linked"
     : !permissionReady
-      ? "permission_needed"
+      ? source.permissionStatus === "permission_requested"
+        ? "permission_requested"
+        : "permission_needed"
       : source.sourceType === "api" && !credentialConfigured
         ? "credential_missing"
         : "ready";
@@ -96,7 +101,12 @@ function sourceResponse(source: typeof catchScanSourcesTable.$inferSelect) {
       ? source.permissionStatus
       : "needs_permission",
     permissionEvidenceUrl: source.permissionEvidenceUrl ?? null,
+    permissionRequestedAt: source.permissionRequestedAt?.toISOString() ?? null,
     permissionConfirmedAt: source.permissionConfirmedAt?.toISOString() ?? null,
+    licenseTermsUrl: source.licenseTermsUrl ?? null,
+    photoRightsStatus: source.photoRightsStatus === "yes" || source.photoRightsStatus === "no"
+      ? source.photoRightsStatus
+      : "unknown",
     credentialConfigured,
     targetIds: (source.targetIds ?? []).filter(isCatchScannerTargetId),
     connectionStatus,
@@ -135,8 +145,21 @@ function candidateResponse(candidate: typeof catchScanCandidatesTable.$inferSele
       ? candidate.enrichmentEvidence
       : {},
     matchScore: candidate.matchScore ?? null,
+    scoreCap: candidate.scoreCap ?? null,
+    scoreCapReason: candidate.scoreCapReason ?? null,
     scoreExplanation: Array.isArray(candidate.scoreExplanation) ? candidate.scoreExplanation : [],
-    status: candidate.status === "catch_draft" ? "catch_draft" as const : "concept" as const,
+    scoreVersion: candidate.scoreVersion ?? null,
+    dailySelectionDayKey: candidate.dailySelectionDayKey ?? null,
+    selectionWhy: candidate.selectionWhy ?? null,
+    riskNotes: Array.isArray(candidate.riskNotes) ? candidate.riskNotes : [],
+    nextStep: candidate.nextStep ?? null,
+    reviewStatus: candidate.reviewStatus as "not_selected" | "pending_approval" | "approved" | "rejected" | "skipped",
+    reviewedAt: candidate.reviewedAt?.toISOString() ?? null,
+    status: candidate.status === "published"
+      ? "published" as const
+      : candidate.status === "catch_draft"
+        ? "catch_draft" as const
+        : "concept" as const,
     catchId: candidate.catchId ?? null,
     createdAt: candidate.createdAt.toISOString(),
   };
@@ -146,7 +169,8 @@ async function loadDashboard(req: Request, res: Response): Promise<void> {
   try {
     const { db } = requireDb();
     const dayKey = getAmsterdamDayKey();
-    const [settingsRows, sources, runs, candidates, archiveCandidates] = await Promise.all([
+    await prepareDailyCatchApproval(dayKey);
+    const [settingsRows, sources, runs, candidates, archiveCandidates, dailySelection] = await Promise.all([
       db.select().from(catchScanSettingsTable).where(
         and(
           eq(catchScanSettingsTable.id, SETTINGS_ID),
@@ -173,6 +197,13 @@ async function loadDashboard(req: Request, res: Response): Promise<void> {
         ))
         .orderBy(desc(catchScanCandidatesTable.createdAt))
         .limit(250),
+      db.select().from(catchScanCandidatesTable)
+        .where(and(
+          eq(catchScanCandidatesTable.tenantId, DEFAULT_TENANT_ID),
+          eq(catchScanCandidatesTable.dailySelectionDayKey, dayKey),
+          eq(catchScanCandidatesTable.reviewStatus, "pending_approval"),
+        ))
+        .limit(1),
     ]);
 
     const settings = settingsRows[0];
@@ -217,6 +248,7 @@ async function loadDashboard(req: Request, res: Response): Promise<void> {
       .filter((candidate) => candidate.status === "concept" || candidate.status === "catch_draft")
       .sort(byScoreAndFreshness)
       .slice(0, 3);
+    const dailyTopCatch = dailySelection[0] ?? null;
 
     res.json({
       dayKey,
@@ -226,6 +258,8 @@ async function loadDashboard(req: Request, res: Response): Promise<void> {
       sources: sources.map(sourceResponse),
       dailyCandidates: today.map(candidateResponse),
       archiveCandidates: archiveCandidates.map(candidateResponse),
+      dailyTopCatch: dailyTopCatch ? candidateResponse(dailyTopCatch) : null,
+      scheduler: getConnectorSchedulerStatus(),
     });
   } catch (error) {
     scannerUnavailable(req, res, error, "catch-scanner.dashboard");
@@ -294,6 +328,8 @@ router.post("/admin/catch-scanner/sources", async (req, res): Promise<void> => {
     (connectorKind === "realworks_json" && parsed.data.sourceType !== "api") ||
     (parsed.data.permissionStatus === "owner_confirmed" && connectorKind !== "manual" &&
       !safeSourceUrl(parsed.data.permissionEvidenceUrl)) ||
+    (parsed.data.licenseTermsUrl !== undefined && parsed.data.licenseTermsUrl !== null &&
+      !safeSourceUrl(parsed.data.licenseTermsUrl)) ||
     (parsed.data.sourceType === "api" && !parsed.data.credentialEnvName?.trim())
   ) {
     res.status(400).json({ error: "Controleer connector-type, toestemmingsbewijs en de naam van de credential-omgevingsvariabele." });
@@ -311,6 +347,11 @@ router.post("/admin/catch-scanner/sources", async (req, res): Promise<void> => {
       permissionEvidenceUrl: parsed.data.permissionEvidenceUrl
         ? new URL(parsed.data.permissionEvidenceUrl).toString()
         : null,
+      licenseTermsUrl: parsed.data.licenseTermsUrl
+        ? new URL(parsed.data.licenseTermsUrl).toString()
+        : null,
+      photoRightsStatus: parsed.data.photoRightsStatus ?? "unknown",
+      permissionRequestedAt: parsed.data.permissionStatus === "permission_requested" ? new Date() : null,
       permissionConfirmedAt: parsed.data.permissionStatus === "owner_confirmed" ? new Date() : null,
       permissionConfirmedBy: parsed.data.permissionStatus === "owner_confirmed" ? actorId : null,
       permissionStatus: parsed.data.permissionStatus,
@@ -363,6 +404,21 @@ router.patch("/admin/catch-scanner/sources/:id", async (req, res): Promise<void>
     res.status(400).json({ error: "Vul alleen de naam van een omgevingsvariabele in, nooit de geheime waarde." });
     return;
   }
+  if (
+    parsed.data.licenseTermsUrl !== undefined &&
+    parsed.data.licenseTermsUrl !== null &&
+    !safeSourceUrl(parsed.data.licenseTermsUrl)
+  ) {
+    res.status(400).json({ error: "Licentie- en voorwaardenlinks moeten geldige HTTPS-links zijn." });
+    return;
+  }
+  if (
+    parsed.data.photoRightsStatus !== undefined &&
+    !["yes", "no", "unknown"].includes(parsed.data.photoRightsStatus)
+  ) {
+    res.status(400).json({ error: "Kies ja, nee of onbekend voor fotorechten." });
+    return;
+  }
   try {
     const { db } = requireDb();
     const [existingSource] = await db.select().from(catchScanSourcesTable).where(and(
@@ -386,11 +442,23 @@ router.patch("/admin/catch-scanner/sources/:id", async (req, res): Promise<void>
       ...(parsed.data.permissionEvidenceUrl !== undefined
         ? { permissionEvidenceUrl: parsed.data.permissionEvidenceUrl ? new URL(parsed.data.permissionEvidenceUrl).toString() : null }
         : {}),
+      ...(parsed.data.licenseTermsUrl !== undefined
+        ? { licenseTermsUrl: parsed.data.licenseTermsUrl ? new URL(parsed.data.licenseTermsUrl).toString() : null }
+        : {}),
+      ...(parsed.data.photoRightsStatus !== undefined
+        ? { photoRightsStatus: parsed.data.photoRightsStatus }
+        : {}),
       ...(parsed.data.credentialEnvName !== undefined
         ? { credentialEnvName: parsed.data.credentialEnvName?.trim() || null }
         : {}),
       ...(parsed.data.permissionStatus === "owner_confirmed"
         ? { permissionConfirmedAt: new Date(), permissionConfirmedBy: actorId }
+        : {}),
+      ...(parsed.data.permissionStatus === "permission_requested"
+        ? { permissionRequestedAt: new Date() }
+        : {}),
+      ...(parsed.data.permissionStatus === "revoked"
+        ? { permissionConfirmedAt: null, permissionConfirmedBy: null }
         : {}),
       ...(parsed.data.targetIds ? { targetIds: [...new Set(parsed.data.targetIds)] } : {}),
       updatedAt: new Date(),
@@ -560,7 +628,10 @@ router.post("/admin/catch-scanner/candidates", async (req, res): Promise<void> =
       citationExcerpt: parsed.data.citationExcerpt.trim(),
       featureEvidence: parsed.data.featureEvidence ?? {},
       matchScore: score.matchScore,
+      scoreCap: score.scoreCap,
+      scoreCapReason: score.scoreCapReason,
       scoreExplanation: score.scoreExplanation,
+      scoreVersion: score.scoreVersion,
       status: "concept",
       createdBy: actorId,
     }).returning();
@@ -656,6 +727,51 @@ router.post("/admin/catch-scanner/candidates/:id/catch-draft", async (req, res):
     res.json(candidateResponse(result.candidate));
   } catch (error) {
     scannerUnavailable(req, res, error, "catch-scanner.catch-draft");
+  }
+});
+
+router.post("/admin/catch-scanner/candidates/:id/review", async (req, res): Promise<void> => {
+  const actorId = pinActor(req, res);
+  if (!actorId) return;
+  const params = UpdateCatchScannerSourceParams.safeParse(req.params);
+  const parsed = ReviewDailyCatchCandidateBody.safeParse(req.body);
+  if (!params.success || !parsed.success) {
+    res.status(400).json({ error: "Ongeldige keuze voor de dagelijkse Catch." });
+    return;
+  }
+  try {
+    const result = await reviewDailyCatchCandidate({
+      id: params.data.id,
+      decision: parsed.data.decision,
+      actorId,
+    });
+    if (result.state === "missing") {
+      res.status(404).json({ error: "Dagelijkse Catch niet gevonden." });
+      return;
+    }
+    if (result.state === "not_pending") {
+      res.status(409).json({ error: "Deze Catch is niet meer in afwachting van goedkeuring." });
+      return;
+    }
+    if (result.state === "score_invalid") {
+      res.status(409).json({ error: "Deze Catch heeft geen geldige positieve score van de huidige scoreversie." });
+      return;
+    }
+    if (result.state === "source_invalid") {
+      res.status(409).json({ error: "Publiceren vereist nog geldige bron- en kenmerkevidence; er is niets gepubliceerd." });
+      return;
+    }
+    if (result.state === "limit_reached") {
+      res.status(409).json({ error: "Er kunnen maximaal drie gepubliceerde Catches tegelijk actief zijn." });
+      return;
+    }
+    if (result.state === "create_failed") {
+      res.status(503).json({ error: "De Catch kon niet worden gepubliceerd; er is geen goedkeuring opgeslagen." });
+      return;
+    }
+    res.json(candidateResponse(result.candidate));
+  } catch (error) {
+    scannerUnavailable(req, res, error, "catch-scanner.daily-catch-review");
   }
 });
 

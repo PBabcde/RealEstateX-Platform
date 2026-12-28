@@ -142,17 +142,21 @@ test("connector import stays a private concept and the Amsterdam daily run is id
   );
   process.env.DATABASE_URL = integrationDatabaseUrl;
   const { db, pool, initializeStartupTables, catchScanSourcesTable, catchScanCandidatesTable,
-    catchConnectorRunsTable, catchConnectorSourceRunsTable, newsfeedPostsTable, DEFAULT_TENANT_ID } =
+    catchConnectorRunsTable, catchConnectorSourceRunsTable, newsfeedPostsTable, homepageCatchTable,
+    DEFAULT_TENANT_ID } =
     await import("@workspace/db");
   assert.ok(db && pool);
   const { and, eq } = await import("drizzle-orm");
   const { executeCatchConnectorRun } = await import("../src/routes/catch-connector-engine.ts");
+    const { prepareDailyCatchApproval, reviewDailyCatchCandidate } =
+      await import("../src/lib/catch-approval-queue.ts");
   const sourceId = randomUUID();
   const sourceUrl = `https://connector-integration.invalid/${sourceId}/feed`;
   const propertyUrl = `https://connector-integration.invalid/${sourceId}/listing`;
   const now = new Date("2026-12-28T11:00:00.000Z");
   const env = { CATCH_CONNECTOR_ALLOWED_HOSTS: "connector-integration.invalid" };
   const runIds = [];
+  let publishedCatchId;
 
   try {
     await initializeStartupTables(pool);
@@ -163,8 +167,7 @@ test("connector import stays a private concept and the Amsterdam daily run is id
       url: sourceUrl,
       sourceType: "open_data",
       connectorKind: "json_api",
-      permissionStatus: "owner_confirmed",
-      permissionEvidenceUrl: "https://publisher.example.test/licence",
+      permissionStatus: "needs_permission",
       targetIds: ["ring1"],
       createdBy: "test",
     }).returning();
@@ -175,10 +178,10 @@ test("connector import stays a private concept and the Amsterdam daily run is id
         {
           kind: "property",
           externalId: `property-${sourceId}`,
-          title: "Testwoning uit toegestane bron",
+          title: "Langendijk-factfixture uit toegestane bron",
           sourceUrl: propertyUrl,
           excerpt: "De bron beschrijft een woning met controleerbare kenmerken.",
-          address: `Teststraat ${sourceId.slice(0, 6)}`,
+          address: `Langendijk 15 ${sourceId.slice(0, 6)}`,
           location: "Gorinchem",
           askingPrice: 525000,
           featureEvidence: {
@@ -187,10 +190,36 @@ test("connector import stays a private concept and the Amsterdam daily run is id
               sourceUrl: propertyUrl,
               citationExcerpt: "De listing vermeldt expliciet 147 m² gebruiksoppervlakte.",
             },
+            energy_label: {
+              value: "F",
+              sourceUrl: propertyUrl,
+              citationExcerpt: "De listing vermeldt energielabel F voor deze woning.",
+            },
             asking_price: {
               value: "525000",
               sourceUrl: propertyUrl,
               citationExcerpt: "De listing vermeldt expliciet de vraagprijs van 525000 euro.",
+            },
+          },
+        },
+        {
+          kind: "property",
+          externalId: `positive-property-${sourceId}`,
+          title: "Aantoonbaar groter bronobject",
+          sourceUrl: `https://connector-integration.invalid/${sourceId}/listing-positive`,
+          excerpt: "De toegestane bron vermeldt een groot pand met een energielabel en onderbouwde oppervlakte.",
+          address: `Teststraat 2 ${sourceId.slice(0, 6)}`,
+          location: "Gorinchem",
+          featureEvidence: {
+            floor_area: {
+              value: "300 m²",
+              sourceUrl: `https://connector-integration.invalid/${sourceId}/listing-positive`,
+              citationExcerpt: "De bron vermeldt expliciet een gebruiksoppervlakte van 300 m².",
+            },
+            energy_label: {
+              value: "A",
+              sourceUrl: `https://connector-integration.invalid/${sourceId}/listing-positive`,
+              citationExcerpt: "De bron vermeldt energielabel A voor dit pand.",
             },
           },
         },
@@ -250,8 +279,37 @@ test("connector import stays a private concept and the Amsterdam daily run is id
       }],
     });
 
-    const first = await executeCatchConnectorRun({
+    const unapproved = await executeCatchConnectorRun({
       trigger: "cron",
+      actorId: "integration-test",
+      now,
+      env,
+      fetcher,
+      propertyLookup,
+      sourceIds: [sourceId],
+    });
+    assert.equal(unapproved.status, "empty", JSON.stringify(unapproved));
+    assert.equal(unapproved.sourceResults[0]?.status, "permission_needed", JSON.stringify(unapproved));
+    assert.equal(fetchCalls, 0, "pending source must stay inactive");
+    runIds.push(unapproved.id);
+    const duplicateUnapproved = await executeCatchConnectorRun({
+      trigger: "cron",
+      actorId: "integration-test",
+      now,
+      env,
+      fetcher,
+      propertyLookup,
+      sourceIds: [sourceId],
+    });
+    assert.equal(duplicateUnapproved.id, unapproved.id);
+    assert.equal(fetchCalls, 0);
+    await db.update(catchScanSourcesTable).set({
+      permissionStatus: "owner_confirmed",
+      permissionEvidenceUrl: "https://publisher.example.test/licence",
+    }).where(eq(catchScanSourcesTable.id, sourceId));
+
+    const first = await executeCatchConnectorRun({
+      trigger: "pin",
       actorId: "integration-test",
       now,
       env,
@@ -260,26 +318,94 @@ test("connector import stays a private concept and the Amsterdam daily run is id
       sourceIds: [sourceId],
     });
     assert.equal(first.status, "completed", JSON.stringify(first));
-    assert.equal(first.candidateCount, 1, JSON.stringify(first));
+    assert.equal(first.candidateCount, 2, JSON.stringify(first));
     assert.equal(first.newsCount, 1);
     assert.equal(first.sourceResults.length, 1);
     assert.equal(first.sourceResults[0].status, "completed");
     runIds.push(first.id);
-    const [candidate] = await db.select().from(catchScanCandidatesTable)
+    const importedCandidates = await db.select().from(catchScanCandidatesTable)
       .where(and(eq(catchScanCandidatesTable.sourceId, sourceId), eq(catchScanCandidatesTable.tenantId, DEFAULT_TENANT_ID)));
-    assert.equal(candidate.status, "concept");
-    assert.equal(candidate.intakeType, "permitted_feed");
-    assert.equal(candidate.matchScore, 0);
-    assert.equal(candidate.featureEvidence.floor_area.value, "147 m²");
-    assert.equal(candidate.enrichmentEvidence.floorAreaSqm.value, "133 m²");
+    const langendijk = importedCandidates.find((candidate) => candidate.externalId === `property-${sourceId}`);
+    const positive = importedCandidates.find((candidate) => candidate.externalId === `positive-property-${sourceId}`);
+    assert.ok(langendijk);
+    assert.ok(positive);
+    assert.equal(langendijk.status, "concept");
+    assert.equal(langendijk.intakeType, "permitted_feed");
+    assert.equal(langendijk.matchScore, 0);
+    assert.equal(langendijk.scoreCap, 39);
+    assert.ok(langendijk.scoreCapReason?.includes("oppervlakte"));
+    assert.equal(langendijk.featureEvidence.floor_area.value, "147 m²");
+    assert.equal(langendijk.enrichmentEvidence.floorAreaSqm.value, "133 m²");
+    assert.equal(positive.matchScore, 23);
+    assert.equal(positive.scoreCap, 49);
+    assert.equal(positive.scoreVersion, "eli-frame-2026-12-28-v3");
+    assert.equal(fetchCalls, 1);
     const [news] = await db.select().from(newsfeedPostsTable)
       .where(eq(newsfeedPostsTable.sourceId, sourceId));
     assert.equal(news.isPublished, true);
     assert.equal(news.isAutomated, true);
     assert.equal(news.sourceTopic, "subsidies");
 
+    const pendingCatch = await prepareDailyCatchApproval("2026-12-28");
+    assert.equal(pendingCatch?.id, positive.id);
+    assert.equal(pendingCatch?.reviewStatus, "pending_approval");
+    assert.match(pendingCatch?.selectionWhy ?? "", /23\/100/u);
+    assert.equal(pendingCatch?.riskNotes.length, 16);
+    const approved = await reviewDailyCatchCandidate({
+      id: positive.id,
+      decision: "approve",
+      actorId: "integration-test",
+      now,
+    });
+    assert.equal(approved.state, "published");
+    assert.equal(approved.candidate.reviewStatus, "approved");
+    assert.equal(approved.candidate.status, "published");
+    const [publishedCatch] = await db.select().from(homepageCatchTable)
+      .where(eq(homepageCatchTable.id, approved.candidate.catchId));
+    assert.equal(publishedCatch.isActive, true);
+    assert.match(publishedCatch.summary, /Eli-score 23\/100/u);
+    publishedCatchId = publishedCatch.id;
+    const reviewRetry = await reviewDailyCatchCandidate({
+      id: positive.id,
+      decision: "approve",
+      actorId: "integration-test",
+      now,
+    });
+    assert.equal(reviewRetry.state, "not_pending");
+    const selectionNews = await db.select().from(newsfeedPostsTable)
+      .where(and(eq(newsfeedPostsTable.sourceId, sourceId), eq(newsfeedPostsTable.sourceTopic, "catch_selection")));
+    assert.equal(selectionNews.length, 1);
+    assert.match(selectionNews[0].content, /Waarom geselecteerd/u);
+
+    const olderCandidateId = randomUUID();
+    await db.insert(catchScanCandidatesTable).values({
+      ...positive,
+      id: olderCandidateId,
+      externalId: `second-property-${sourceId}`,
+      sourceUrl: `https://connector-integration.invalid/${sourceId}/listing-existing`,
+      sourceUrlKey: `https://connector-integration.invalid/${sourceId}/listing-existing`,
+      title: "Bestaand concept voor de volgende dag",
+      address: `Teststraat 99 ${sourceId.slice(0, 6)}`,
+      normalizedAddress: `teststraat 99 ${sourceId.slice(0, 6)}`,
+      dayKey: "2026-12-28",
+      dailySelectionDayKey: null,
+      selectionWhy: null,
+      riskNotes: [],
+      nextStep: null,
+      reviewStatus: "not_selected",
+      reviewedAt: null,
+      reviewedBy: null,
+      status: "concept",
+      catchId: null,
+      createdAt: new Date("2026-12-28T10:00:00.000Z"),
+      scoreVersion: "eli-frame-2026-12-28-v2",
+      matchScore: 82,
+      scoreCap: null,
+      scoreCapReason: null,
+    });
+
     const duplicate = await executeCatchConnectorRun({
-      trigger: "cron",
+      trigger: "pin",
       actorId: "integration-test",
       now,
       env,
@@ -287,8 +413,11 @@ test("connector import stays a private concept and the Amsterdam daily run is id
       propertyLookup,
       sourceIds: [sourceId],
     });
-    assert.equal(duplicate.id, first.id);
-    assert.equal(fetchCalls, 1);
+    assert.notEqual(duplicate.id, first.id);
+    runIds.push(duplicate.id);
+    assert.equal(duplicate.candidateCount, 0);
+    assert.equal(duplicate.newsCount, 0);
+    assert.equal(fetchCalls, 2);
     assert.equal((await db.select().from(catchConnectorRunsTable)
       .where(eq(catchConnectorRunsTable.id, first.id))).length, 1);
     const nextDay = await executeCatchConnectorRun({
@@ -305,13 +434,23 @@ test("connector import stays a private concept and the Amsterdam daily run is id
     assert.equal(nextDay.status, "empty");
     assert.equal(nextDay.candidateCount, 0);
     assert.equal(nextDay.newsCount, 0);
-    assert.equal(fetchCalls, 2);
+    assert.equal(fetchCalls, 3);
+    const queuedExisting = await db.select().from(catchScanCandidatesTable)
+      .where(eq(catchScanCandidatesTable.id, olderCandidateId));
+    assert.equal(queuedExisting[0]?.dailySelectionDayKey, "2026-12-29");
+    assert.equal(queuedExisting[0]?.reviewStatus, "pending_approval");
+    assert.equal(queuedExisting[0]?.scoreVersion, "eli-frame-2026-12-28-v3");
+    assert.equal(queuedExisting[0]?.matchScore, 23);
+    assert.equal(queuedExisting[0]?.scoreCap, 49);
     assert.equal((await db.select().from(catchScanCandidatesTable)
-      .where(eq(catchScanCandidatesTable.sourceId, sourceId))).length, 1);
+      .where(eq(catchScanCandidatesTable.sourceId, sourceId))).length, 3);
     assert.equal((await db.select().from(newsfeedPostsTable)
-      .where(eq(newsfeedPostsTable.sourceId, sourceId))).length, 1);
+      .where(eq(newsfeedPostsTable.sourceId, sourceId))).length, 2);
   } finally {
     await db.delete(newsfeedPostsTable).where(eq(newsfeedPostsTable.sourceId, sourceId));
+    if (publishedCatchId) {
+      await db.delete(homepageCatchTable).where(eq(homepageCatchTable.id, publishedCatchId));
+    }
     await db.delete(catchScanCandidatesTable).where(eq(catchScanCandidatesTable.sourceId, sourceId));
     await db.delete(catchConnectorSourceRunsTable).where(eq(catchConnectorSourceRunsTable.sourceId, sourceId));
     if (runIds.length) {

@@ -12,4 +12,5 @@ export type CatchScannerCandidateState = typeof CatchScannerCandidateState[keyof
 export const CatchScannerCandidateState = {
   concept: 'concept',
   catch_draft: 'catch_draft',
+  published: 'published',
 } as const;

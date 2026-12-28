@@ -1,5 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { CatchScannerSource as GeneratedCatchScannerSource } from "@workspace/api-client-react";
+import type {
+  CatchScannerCandidate,
+  CatchScannerSource as GeneratedCatchScannerSource,
+} from "@workspace/api-client-react";
 
 export type CatchScannerTargetId =
   | "own"
@@ -89,6 +92,17 @@ export function useGetAdminCatchScanner(options?: { query?: { queryKey?: readonl
       sources: readSources(),
       dailyCandidates: readCandidates(),
       archiveCandidates: [],
+      dailyTopCatch: readCandidates().find((candidate) =>
+        candidate.reviewStatus === "pending_approval",
+      ) ?? null,
+      scheduler: {
+        enabled: false,
+        configuredTime: "02:00",
+        timeZone: "Europe/Amsterdam",
+        tokenConfigured: false,
+        state: "disabled",
+        reason: "Test fixture: externe planning uitgeschakeld.",
+      },
     }),
   });
 }
@@ -113,13 +127,16 @@ function useFixtureMutation<TVariables, TResult>(
 }
 
 export function useCreateCatchScannerSource(options?: { mutation?: { onSuccess?: (source: CatchScannerSource) => unknown } }) {
-  return useFixtureMutation(async ({ data }: { data: Omit<CatchScannerSource, "id" | "createdAt" | "updatedAt" | "connectionStatus" | "lastRunAt" | "lastRunStatus" | "lastResultCount" | "lastErrorCategory"> }) => {
+  return useFixtureMutation(async ({ data }: { data: Omit<CatchScannerSource, "id" | "createdAt" | "updatedAt" | "permissionRequestedAt" | "permissionConfirmedAt" | "credentialConfigured" | "connectionStatus" | "lastRunAt" | "lastRunStatus" | "lastResultCount" | "lastErrorCategory"> }) => {
     const source: CatchScannerSource = {
       ...data,
       id: "funda-source",
       connectorKind: data.connectorKind ?? "manual",
       permissionEvidenceUrl: data.permissionEvidenceUrl ?? null,
+      permissionRequestedAt: data.permissionStatus === "permission_requested" ? "2026-12-23T00:00:00.000Z" : null,
       permissionConfirmedAt: null,
+      licenseTermsUrl: data.licenseTermsUrl ?? null,
+      photoRightsStatus: data.photoRightsStatus ?? "unknown",
       credentialConfigured: false,
       connectionStatus: "not_linked",
       lastRunAt: null,
@@ -180,15 +197,31 @@ export function useCreateCatchScannerCandidate(options?: { mutation?: { onSucces
       id: "funda-candidate",
       dayKey: "2026-12-23",
       sourceName: "Funda",
-      matchScore: null,
       scoreExplanation: [{
-        key: "budget",
-        label: "Budget",
-        status: "unknown",
-        points: 0,
-        weight: 25,
-        explanation: "Vraagprijs onbekend.",
+        key: "energy_label",
+        label: "Energielabel A of beter",
+        status: "match",
+        points: 12,
+        weight: 12,
+        explanation: "Bron vermeldt energielabel A.",
+      }, {
+        key: "floor_area",
+        label: "Circa 250 m² of meer",
+        status: "match",
+        points: 11,
+        weight: 11,
+        explanation: "Bron vermeldt 300 m².",
       }],
+      scoreVersion: "eli-frame-2026-12-28-v3",
+      dailySelectionDayKey: "2026-12-23",
+      selectionWhy: "Hoogste positieve, brongebonden Eli-score van vandaag: 23/100.",
+      riskNotes: ["Vergunningbereidheid: onbekend."],
+      nextStep: "Controleer broncitaten, risico’s en ontbrekende gegevens.",
+      reviewStatus: "pending_approval",
+      reviewedAt: null,
+      matchScore: 23,
+      scoreCap: 49,
+      scoreCapReason: "Plafond 49/100: kerncriteria zijn niet allemaal met toegestane broninformatie bevestigd.",
       status: "concept",
       featureEvidence: data.featureEvidence,
     };
@@ -199,4 +232,21 @@ export function useCreateCatchScannerCandidate(options?: { mutation?: { onSucces
 
 export function useCreateCatchDraftFromScannerCandidate(options?: { mutation?: { onSuccess?: () => unknown } }) {
   return useFixtureMutation(async ({ id }: { id: string }) => ({ id }), options);
+}
+
+export function useReviewDailyCatchCandidate(options?: { mutation?: { onSuccess?: (candidate: CatchScannerCandidate) => unknown } }) {
+  return useFixtureMutation(async ({ id, data }: { id: string; data: { decision: "approve" | "reject" | "skip" } }) => {
+    if (window.sessionStorage.getItem("daily-catch-review-test-failure") === "yes") {
+      throw new Error("fixture failure");
+    }
+    const updated = readCandidates().map((candidate) => candidate.id === id
+      ? {
+          ...candidate,
+          reviewStatus: data.decision === "approve" ? "approved" : data.decision === "reject" ? "rejected" : "skipped",
+          status: data.decision === "approve" ? "published" : candidate.status,
+        }
+      : candidate);
+    writeCandidates(updated);
+    return (updated.find((candidate) => candidate.id === id) ?? {}) as unknown as CatchScannerCandidate;
+  }, options);
 }

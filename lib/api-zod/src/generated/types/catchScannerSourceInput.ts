@@ -7,6 +7,7 @@
  */
 import type { CatchScannerConnectorKind } from './catchScannerConnectorKind';
 import type { CatchScannerPermissionStatus } from './catchScannerPermissionStatus';
+import type { CatchScannerSourceInputPhotoRightsStatus } from './catchScannerSourceInputPhotoRightsStatus';
 import type { CatchScannerSourceType } from './catchScannerSourceType';
 import type { CatchScannerTargetId } from './catchScannerTargetId';
 
@@ -30,4 +31,7 @@ export interface CatchScannerSourceInput {
   credentialEnvName?: string | null;
   /** @nullable */
   permissionEvidenceUrl?: string | null;
+  /** @nullable */
+  licenseTermsUrl?: string | null;
+  photoRightsStatus?: CatchScannerSourceInputPhotoRightsStatus;
 }

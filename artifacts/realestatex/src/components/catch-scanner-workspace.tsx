@@ -17,6 +17,7 @@ import {
   useListCatchConnectorEngineRuns,
   useRunCatchConnectorEngine,
   useRunCatchScanner,
+  useReviewDailyCatchCandidate,
   useUpdateCatchScannerSettings,
   useUpdateCatchScannerSource,
 } from "@workspace/api-client-react";
@@ -92,6 +93,7 @@ function stateLabel(state: string) {
   const labels: Record<string, string> = {
     not_linked: "Niet gekoppeld",
     permission_needed: "Toestemming nodig",
+    permission_requested: "Toestemming aangevraagd",
     connector_unavailable: "Connector niet beschikbaar",
     in_development: "In ontwikkeling",
     empty: "Geen resultaten",
@@ -99,6 +101,8 @@ function stateLabel(state: string) {
     skipped: "Overgeslagen",
     ready: "Toestemming en configuratie aanwezig",
     credential_missing: "Credential ontbreekt",
+    misconfigured: "Configuratie ontbreekt of is ongeldig",
+    disabled: "Veilig uitgeschakeld",
     completed: "Verwerkt",
     partial: "Gedeeltelijk verwerkt",
   };
@@ -154,14 +158,19 @@ export function CatchScannerWorkspace() {
   const runConnectorEngine = useRunCatchConnectorEngine({ mutation: { onSuccess: refresh } });
   const createCandidate = useCreateCatchScannerCandidate({ mutation: { onSuccess: refresh } });
   const convertCandidate = useCreateCatchDraftFromScannerCandidate({ mutation: { onSuccess: refresh } });
+  const reviewDailyCatch = useReviewDailyCatchCandidate({ mutation: { onSuccess: refresh } });
   const [sourceName, setSourceName] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceType, setSourceType] = useState<"rss" | "api" | "open_data" | "manual">("manual");
   const [connectorKind, setConnectorKind] = useState<"manual" | "rss" | "json_api" | "realworks_json">("manual");
   const [sourceCredentialEnvName, setSourceCredentialEnvName] = useState("");
   const [sourcePermissionEvidenceUrl, setSourcePermissionEvidenceUrl] = useState("");
+  const [sourceLicenseTermsUrl, setSourceLicenseTermsUrl] = useState("");
+  const [sourcePhotoRightsStatus, setSourcePhotoRightsStatus] = useState<"yes" | "no" | "unknown">("unknown");
   const [permissionEvidenceBySource, setPermissionEvidenceBySource] = useState<Record<string, string>>({});
-  const [sourcePermission, setSourcePermission] = useState<"needs_permission" | "owner_confirmed" | "revoked">("needs_permission");
+  const [sourcePermission, setSourcePermission] = useState<CatchScannerSource["permissionStatus"]>("needs_permission");
+  const [licenseTermsBySource, setLicenseTermsBySource] = useState<Record<string, string>>({});
+  const [photoRightsBySource, setPhotoRightsBySource] = useState<Record<string, "yes" | "no" | "unknown">>({});
   const [sourceTargets, setSourceTargets] = useState<CatchScannerTargetId[]>([]);
   const [sourceError, setSourceError] = useState("");
   const [candidateError, setCandidateError] = useState("");
@@ -178,6 +187,8 @@ export function CatchScannerWorkspace() {
   const [localError, setLocalError] = useState("");
   const [connectorNotice, setConnectorNotice] = useState("");
   const [connectorError, setConnectorError] = useState("");
+  const [reviewNotice, setReviewNotice] = useState("");
+  const [reviewError, setReviewError] = useState("");
   const targets = dashboard.data?.targets ?? [];
   const sources = dashboard.data?.sources ?? [];
   const candidates = useMemo(() => {
@@ -214,6 +225,10 @@ export function CatchScannerWorkspace() {
       setSourceError("Voeg een HTTPS-link naar het gecontroleerde toestemmingsbewijs toe.");
       return;
     }
+    if (sourceLicenseTermsUrl.trim() && !isHttps(sourceLicenseTermsUrl)) {
+      setSourceError("Licentie- en voorwaardenlinks moeten HTTPS gebruiken.");
+      return;
+    }
     if (sourceType === "api" && !/^[A-Z_][A-Z0-9_]{0,127}$/u.test(sourceCredentialEnvName.trim())) {
       setSourceError("Vul alleen de naam van de credential-omgevingsvariabele in, nooit de waarde.");
       return;
@@ -226,6 +241,8 @@ export function CatchScannerWorkspace() {
         connectorKind,
         credentialEnvName: sourceType === "api" ? sourceCredentialEnvName.trim() : null,
         permissionEvidenceUrl: sourcePermissionEvidenceUrl.trim() || null,
+        licenseTermsUrl: sourceLicenseTermsUrl.trim() || null,
+        photoRightsStatus: sourcePhotoRightsStatus,
         permissionStatus: sourcePermission,
         targetIds: sourceTargets,
       } });
@@ -235,6 +252,7 @@ export function CatchScannerWorkspace() {
       setCandidateUrl("");
       setSourceName(""); setSourceUrl(""); setSourceTargets([]);
       setSourcePermissionEvidenceUrl(""); setSourceCredentialEnvName("");
+      setSourceLicenseTermsUrl(""); setSourcePhotoRightsStatus("unknown"); setSourcePermission("needs_permission");
     } catch { setSourceError("Bron kon niet worden opgeslagen. Controleer de gegevens en probeer opnieuw."); }
   }
   async function submitCandidate(event: FormEvent<HTMLFormElement>) {
@@ -294,6 +312,42 @@ export function CatchScannerWorkspace() {
       setConnectorNotice("Toestemmingsstatus opgeslagen; dit bewijst nog niet dat de connector werkt.");
     } catch { setLocalError("Toestemmingsstatus kon niet worden bijgewerkt."); }
   }
+  async function saveSourceRights(source: CatchScannerSource) {
+    setLocalError("");
+    try {
+      const licenseTermsUrl = licenseTermsBySource[source.id] ?? source.licenseTermsUrl ?? "";
+      if (licenseTermsUrl && !isHttps(licenseTermsUrl)) {
+        setLocalError("Licentie- en voorwaardenlinks moeten HTTPS gebruiken.");
+        return;
+      }
+      await updateSource.mutateAsync({
+        id: source.id,
+        data: {
+          licenseTermsUrl: licenseTermsUrl || null,
+          photoRightsStatus: photoRightsBySource[source.id] ?? source.photoRightsStatus,
+        },
+      });
+      setConnectorNotice("Licentie- en fotorechtenstatus opgeslagen.");
+    } catch {
+      setLocalError("Bronrechten konden niet worden opgeslagen.");
+    }
+  }
+  async function reviewCandidate(decision: "approve" | "reject" | "skip") {
+    const candidate = dashboard.data?.dailyTopCatch;
+    if (!candidate) return;
+    setReviewNotice("");
+    setReviewError("");
+    try {
+      await reviewDailyCatch.mutateAsync({ id: candidate.id, data: { decision } });
+      setReviewNotice(decision === "approve"
+        ? "Catch gepubliceerd en score-uitleg aan de Newsfeed toegevoegd."
+        : decision === "reject"
+          ? "Catch afgewezen; er is niets gepubliceerd."
+          : "Catch overgeslagen; er is niets gepubliceerd.");
+    } catch {
+      setReviewError("De keuze is niet opgeslagen. De Catch bleef ongewijzigd.");
+    }
+  }
   async function run() {
     setLocalError("");
     try { await runScanner.mutateAsync(); }
@@ -348,10 +402,14 @@ export function CatchScannerWorkspace() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
           <h3 className="display text-xl font-bold">Toegestane bronverwerking</h3>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">De API biedt een idempotente dagrun. Er draait geen verborgen process-timer: configureer een externe nachtelijke cron-aanroep met CATCH_CONNECTOR_CRON_TOKEN, of start de run hier vanuit deze PIN-beveiligde werkplek. Alleen RSS of het genormaliseerde JSON-contract wordt gelezen; geplakte links worden nooit opgehaald.</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">De API biedt een idempotente dagrun. Er draait geen ingebouwde process-timer: configureer een externe nachtelijke cron-aanroep of start de run hier vanuit deze PIN-beveiligde werkplek. Alleen toegestane RSS of het genormaliseerde JSON-contract wordt gelezen; geplakte links worden nooit opgehaald.</p>
         </div>
         <button type="button" onClick={() => void runConnector()} disabled={runConnectorEngine.isPending || dashboard.isLoading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60" data-testid="button-run-connector-engine"><Radar size={15} />{runConnectorEngine.isPending ? "Bronnen verwerken…" : "Toegestane bronnen verwerken"}</button>
       </div>
+      {dashboard.data?.scheduler && <div className="mt-3 rounded-xl border border-border bg-background p-3 text-[11px]" data-testid="connector-scheduler-status">
+        <p><strong>Externe nachtplanning:</strong> {stateLabel(dashboard.data.scheduler.state)} · {dashboard.data.scheduler.configuredTime} {dashboard.data.scheduler.timeZone} · cron-token {dashboard.data.scheduler.tokenConfigured ? "ingesteld" : "ontbreekt"}</p>
+        <p className="mt-1 text-muted-foreground">{dashboard.data.scheduler.reason}</p>
+      </div>}
       {connectorError && <p className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-xs text-destructive" role="alert" data-testid="error-connector-engine">{connectorError}</p>}
       {connectorNotice && <p className="mt-3 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-3 text-xs text-[#526c56]" role="status" data-testid="status-connector-engine">{connectorNotice}</p>}
       {runConnectorEngine.data && <div className="mt-3 rounded-xl border border-border p-3 text-xs" data-testid="connector-engine-result">
@@ -368,6 +426,38 @@ export function CatchScannerWorkspace() {
       </div>
     </div>
 
+    <div className={`${panel} border-[#b9d2c2]`} data-testid="section-daily-catch-approval">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="mono text-[9px] uppercase tracking-[.14em] text-[#758679]">Eli · PIN-goedkeuring</p>
+          <h3 className="display mt-1 text-xl font-bold">Dagelijkse Top-Catch</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">De engine zet maximaal één positieve, brongebonden kandidaat klaar. Niets wordt gepubliceerd zonder deze expliciete goedkeuring.</p>
+        </div>
+        {dashboard.data?.dailyTopCatch && <span className="rounded-full bg-[#f0f5ef] px-3 py-1.5 text-[10px] font-bold text-[#526c56]">Klaar voor beoordeling</span>}
+      </div>
+      {dashboard.data?.dailyTopCatch ? <article className="mt-4 rounded-xl border border-border bg-background p-4" data-testid={`daily-catch-candidate-${dashboard.data.dailyTopCatch.id}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><h4 className="text-sm font-bold">{dashboard.data.dailyTopCatch.title}</h4><p className="mt-1 text-[11px] text-muted-foreground">{dashboard.data.dailyTopCatch.address || "Adres onbekend"} · {dashboard.data.dailyTopCatch.location || "Locatie onbekend"} · {dashboard.data.dailyTopCatch.askingPrice == null ? "Vraagprijs onbekend" : new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(dashboard.data.dailyTopCatch.askingPrice)}</p></div>
+          <p className="mono text-xl font-bold" data-testid="daily-catch-score">{dashboard.data.dailyTopCatch.matchScore ?? "Onbekend"}/100</p>
+        </div>
+        <p className="mt-2 text-xs leading-5" data-testid="daily-catch-why">{dashboard.data.dailyTopCatch.selectionWhy}</p>
+        {dashboard.data.dailyTopCatch.scoreCapReason && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-[10px] leading-4 text-amber-900" data-testid="daily-catch-score-cap">{dashboard.data.dailyTopCatch.scoreCapReason}</p>}
+        <p className="mt-2 text-[10px] text-muted-foreground">Bron: <a href={dashboard.data.dailyTopCatch.sourceUrl} target="_blank" rel="noreferrer" className="underline">{dashboard.data.dailyTopCatch.sourceName}</a> · scoreversie {dashboard.data.dailyTopCatch.scoreVersion}</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div><p className="text-[10px] font-bold uppercase tracking-wide">Criteria-uitleg</p><ul className="mt-1 space-y-1 text-[10px] text-muted-foreground">{dashboard.data.dailyTopCatch.scoreExplanation.map((criterion) => <li key={criterion.key}><strong className="text-foreground">{criterion.label}</strong> · {criterion.status === "match" ? `Voldaan ${criterion.points}/${criterion.weight}` : criterion.status === "mismatch" ? `Niet voldaan ${criterion.points}/${criterion.weight}` : `Onbekend ${criterion.points}/${criterion.weight}`} — {criterion.explanation}</li>)}</ul></div>
+          <div><p className="text-[10px] font-bold uppercase tracking-wide">Risico’s, onbekenden en volgende stap</p><ul className="mt-1 space-y-1 text-[10px] text-muted-foreground">{dashboard.data.dailyTopCatch.riskNotes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}</ul><p className="mt-2 text-[10px] leading-4 text-muted-foreground">{dashboard.data.dailyTopCatch.nextStep}</p></div>
+        </div>
+        <blockquote className="mt-3 border-l-2 border-[#81947c] pl-3 text-[11px] leading-5 text-muted-foreground">{dashboard.data.dailyTopCatch.citationExcerpt}</blockquote>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => void reviewCandidate("approve")} disabled={reviewDailyCatch.isPending} className="min-h-10 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60" data-testid="button-approve-daily-catch">{reviewDailyCatch.isPending ? "Bezig…" : "Goedkeuren en publiceren"}</button>
+          <button type="button" onClick={() => void reviewCandidate("reject")} disabled={reviewDailyCatch.isPending} className="min-h-10 rounded-xl border border-border px-4 text-xs font-bold disabled:opacity-60" data-testid="button-reject-daily-catch">Afwijzen</button>
+          <button type="button" onClick={() => void reviewCandidate("skip")} disabled={reviewDailyCatch.isPending} className="min-h-10 rounded-xl border border-border px-4 text-xs font-bold disabled:opacity-60" data-testid="button-skip-daily-catch">Overslaan</button>
+        </div>
+      </article> : <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground" data-testid="empty-daily-catch-approval">Geen positieve brongebonden kandidaat klaar voor vandaag. Er wordt niets verzonnen of automatisch gepubliceerd.</p>}
+      {reviewNotice && <p className="mt-3 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-3 text-xs text-[#526c56]" role="status" data-testid="status-daily-catch-review">{reviewNotice}</p>}
+      {reviewError && <p className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-xs text-destructive" role="alert" data-testid="error-daily-catch-review">{reviewError}</p>}
+    </div>
+
     <details className={panel} data-testid="details-advanced-scanner-sources">
       <summary className="cursor-pointer text-sm font-bold">Geavanceerd beheer · bronregister</summary>
       <div className="mt-4 grid gap-6 lg:grid-cols-[.85fr_1.15fr]">
@@ -380,9 +470,14 @@ export function CatchScannerWorkspace() {
              <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{source.sourceType} · {source.connectorKind} · {source.targetIds.map(targetLabel).join(", ") || "Geen doel"} · laatste run: {formatDate(source.lastRunAt)} · {source.lastRunStatus ? stateLabel(source.lastRunStatus) : "nog geen run"} · resultaten: {source.lastResultCount ?? "onbekend"}{source.lastErrorCategory ? ` · fout: ${source.lastErrorCategory}` : ""}</p>
              <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
                <label className="text-[10px] font-semibold">Toestemmingsbewijs-link<input type="url" value={permissionEvidenceBySource[source.id] ?? source.permissionEvidenceUrl ?? ""} onChange={(event) => setPermissionEvidenceBySource((current) => ({ ...current, [source.id]: event.target.value }))} className={field} placeholder="https://" data-testid={`input-source-permission-evidence-${source.id}`} /></label>
-               <div className="flex flex-wrap items-end gap-2"><button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "owner_confirmed")} className="rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-confirm-source-permission-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Toestemming bevestigen"}</button>{source.permissionStatus !== "revoked" && <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "revoked")} className="rounded-lg border border-[#d9bdb4] px-2.5 py-2 text-[10px] font-bold text-[#8c5146] disabled:opacity-60" data-testid={`button-revoke-source-permission-${source.id}`}>Intrekken</button>}</div>
+                <div className="flex flex-wrap items-end gap-2"><button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "permission_requested")} className="rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-request-source-permission-${source.id}`}>Toestemming aangevraagd</button><button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "owner_confirmed")} className="rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-confirm-source-permission-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Toestemming bevestigen"}</button>{source.permissionStatus !== "revoked" && <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "revoked")} className="rounded-lg border border-[#d9bdb4] px-2.5 py-2 text-[10px] font-bold text-[#8c5146] disabled:opacity-60" data-testid={`button-revoke-source-permission-${source.id}`}>Intrekken</button>}</div>
              </div>
-             <p className="mt-2 text-[10px] text-muted-foreground">{source.permissionStatus === "owner_confirmed" ? "Eigenaar bevestigde toestemming" : "Toestemming niet bevestigd"} · {source.credentialConfigured ? "credential-variabele aanwezig" : source.sourceType === "api" ? "credential-variabele ontbreekt" : "geen credential nodig"}{source.permissionEvidenceUrl ? <> · <a href={source.permissionEvidenceUrl} target="_blank" rel="noreferrer" className="underline">toestemmingsbewijs openen</a></> : ""}</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <label className="text-[10px] font-semibold">Licentie/voorwaarden HTTPS-link<input type="url" value={licenseTermsBySource[source.id] ?? source.licenseTermsUrl ?? ""} onChange={(event) => setLicenseTermsBySource((current) => ({ ...current, [source.id]: event.target.value }))} className={field} placeholder="https://" data-testid={`input-source-license-terms-${source.id}`} /></label>
+                <label className="text-[10px] font-semibold">Fotorechten<select value={photoRightsBySource[source.id] ?? source.photoRightsStatus} onChange={(event) => setPhotoRightsBySource((current) => ({ ...current, [source.id]: event.target.value as "yes" | "no" | "unknown" }))} className={field} data-testid={`select-source-photo-rights-${source.id}`}><option value="unknown">Onbekend</option><option value="yes">Toegestaan</option><option value="no">Niet toegestaan</option></select></label>
+                <button type="button" disabled={updateSource.isPending} onClick={() => void saveSourceRights(source)} className="self-end rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-save-source-rights-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Rechten opslaan"}</button>
+              </div>
+              <p className="mt-2 text-[10px] text-muted-foreground">{source.permissionStatus === "owner_confirmed" ? "Eigenaar bevestigde toestemming" : source.permissionStatus === "permission_requested" ? "Toestemming aangevraagd; bron blijft inactief" : "Toestemming niet bevestigd"} · fotorechten: {source.photoRightsStatus} · {source.credentialConfigured ? "credential-variabele aanwezig" : source.sourceType === "api" ? "credential-variabele ontbreekt" : "geen credential nodig"}{source.permissionEvidenceUrl ? <> · <a href={source.permissionEvidenceUrl} target="_blank" rel="noreferrer" className="underline">toestemmingsbewijs openen</a></> : ""}{source.licenseTermsUrl ? <> · <a href={source.licenseTermsUrl} target="_blank" rel="noreferrer" className="underline">voorwaarden openen</a></> : ""}</p>
           </article>) : <p className="w-full rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground" data-testid="empty-scanner-sources">Nog geen bronnen geregistreerd.</p>}
         </div>
       </div>
@@ -398,8 +493,10 @@ export function CatchScannerWorkspace() {
           }} className={field} data-testid="select-scanner-source-type"><option value="manual">Handmatige bron</option><option value="rss">RSS-feed</option><option value="api">API</option><option value="open_data">Open data-API</option></select></label>
           {(sourceType === "api" || sourceType === "open_data") && <label className="text-[11px] font-semibold">Connector<select value={connectorKind} onChange={(event) => setConnectorKind(event.target.value as typeof connectorKind)} className={field} data-testid="select-scanner-connector-kind">{sourceType === "api" && <option value="realworks_json">Realworks genormaliseerde JSON</option>}<option value="json_api">Genormaliseerde JSON API</option></select><span className="mt-1 block font-normal text-muted-foreground">De bron moet items leveren volgens het connectorcontract; er wordt niet gescrapet.</span></label>}
           {sourceType === "api" && <label className="text-[11px] font-semibold">Naam credential-variabele<input value={sourceCredentialEnvName} onChange={(event) => setSourceCredentialEnvName(event.target.value.toUpperCase())} className={field} maxLength={128} placeholder="REALWORKS_API_TOKEN" data-testid="input-connector-credential-env-name" /><span className="mt-1 block font-normal text-muted-foreground">Voer alleen de env-varnaam in. Zet de waarde apart in secrets; plak die nooit hier.</span></label>}
-          <label className="text-[11px] font-semibold">Toestemming<select value={sourcePermission} onChange={(event) => setSourcePermission(event.target.value as typeof sourcePermission)} className={field} data-testid="select-scanner-source-permission"><option value="needs_permission">Nog nodig</option><option value="owner_confirmed">Eigenaar bevestigd</option><option value="revoked">Ingetrokken</option></select><span className="mt-1 block font-normal text-muted-foreground">Bevestig alleen na controle van bronvoorwaarden/licentie.</span></label>
+          <label className="text-[11px] font-semibold">Toestemming<select value={sourcePermission} onChange={(event) => setSourcePermission(event.target.value as typeof sourcePermission)} className={field} data-testid="select-scanner-source-permission"><option value="needs_permission">Nog nodig</option><option value="permission_requested">Aangevraagd</option><option value="owner_confirmed">Eigenaar bevestigd</option><option value="revoked">Ingetrokken</option></select><span className="mt-1 block font-normal text-muted-foreground">Alleen eigenaar-bevestigde bronnen worden actief verwerkt.</span></label>
           <label className="text-[11px] font-semibold sm:col-span-2">Toestemmingsbewijs HTTPS-link<input type="url" value={sourcePermissionEvidenceUrl} onChange={(event) => setSourcePermissionEvidenceUrl(event.target.value)} className={field} placeholder="https://..." data-testid="input-create-source-permission-evidence" /><span className="mt-1 block font-normal text-muted-foreground">Verplicht voordat een RSS/API-connector mag ophalen.</span></label>
+          <label className="text-[11px] font-semibold">Licentie/voorwaarden HTTPS-link<input type="url" value={sourceLicenseTermsUrl} onChange={(event) => setSourceLicenseTermsUrl(event.target.value)} className={field} placeholder="https://..." data-testid="input-create-source-license-terms" /></label>
+          <label className="text-[11px] font-semibold">Fotorechten<select value={sourcePhotoRightsStatus} onChange={(event) => setSourcePhotoRightsStatus(event.target.value as typeof sourcePhotoRightsStatus)} className={field} data-testid="select-create-source-photo-rights"><option value="unknown">Onbekend</option><option value="yes">Toegestaan</option><option value="no">Niet toegestaan</option></select></label>
           <fieldset className="sm:col-span-2"><legend className="text-[11px] font-semibold">Actieve doelgebieden</legend><div className="mt-2 flex flex-wrap gap-2">{activeTargets.map((target) => <label key={target.id} className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 text-[10px]"><input type="checkbox" checked={sourceTargets.includes(target.id)} onChange={() => toggleSourceTarget(target.id)} className="accent-[#51755d]" data-testid={`checkbox-source-target-${target.id}`} />{target.label}</label>)}</div><p className="mt-2 text-[10px] text-muted-foreground">Portugal en Panama zijn in ontwikkeling en kunnen niet als actief doel worden toegevoegd.</p></fieldset>
           {sourceError && <p className="sm:col-span-2 text-xs text-destructive" role="alert" data-testid="error-create-source">{sourceError}</p>}
           <button disabled={createSource.isPending} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60 sm:col-span-2" data-testid="button-create-scanner-source"><Plus size={13} />{createSource.isPending ? "Opslaan…" : "Bron registreren"}</button>
@@ -414,7 +511,7 @@ export function CatchScannerWorkspace() {
         <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[.13em] text-muted-foreground">{targetLabel(candidate.targetId)} · {candidate.dayKey}</p><h4 className="mt-1 text-sm font-bold">{candidate.title}</h4><p className="mt-1 text-[11px] text-muted-foreground">{candidate.address || "Adres onbekend"} · {candidate.location || "Locatie onbekend"} · {candidate.askingPrice == null ? "Vraagprijs onbekend" : new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(candidate.askingPrice)}</p></div><div className="flex flex-wrap gap-1.5"><span className="rounded-full bg-secondary px-2.5 py-1 text-[9px] font-bold">{candidate.status === "catch_draft" ? "Catch-concept" : "Privéconcept"}</span><span className="rounded-full bg-[#f2eee4] px-2.5 py-1 text-[9px] font-bold">Niet gepubliceerd</span></div></div>
         <p className="mt-3 text-[10px] leading-5 text-muted-foreground">Bron: <a className="underline" href={candidate.sourceUrl} target="_blank" rel="noreferrer" data-testid={`link-candidate-source-${candidate.id}`}>{candidate.sourceName}</a></p>
         <blockquote className="mt-2 border-l-2 border-[#81947c] pl-3 text-[11px] leading-5 text-[#647267]">{candidate.citationExcerpt}</blockquote>
-        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-start"><ul className="space-y-1 text-[10px] text-muted-foreground">{candidate.scoreExplanation.map((criterion) => <li key={criterion.key} data-testid={`text-score-criterion-${candidate.id}-${criterion.key}`}><strong className="text-foreground">{criterion.label}</strong> · {criterion.status === "match" ? `Past · ${criterion.points}/${criterion.weight}` : criterion.status === "mismatch" ? `Afwijking · ${criterion.points}/${criterion.weight}` : `Onbekend · ${criterion.points}/${criterion.weight}`} — {criterion.explanation}</li>)}</ul><div className="text-right"><p className="mono text-xl font-bold" data-testid={`text-candidate-score-${candidate.id}`}>{candidate.matchScore == null ? "Onbekend" : `${candidate.matchScore}/100`}</p><p className="text-[9px] text-muted-foreground">indicatief</p></div></div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-start"><ul className="space-y-1 text-[10px] text-muted-foreground">{candidate.scoreExplanation.map((criterion) => <li key={criterion.key} data-testid={`text-score-criterion-${candidate.id}-${criterion.key}`}><strong className="text-foreground">{criterion.label}</strong> · {criterion.status === "match" ? `Past · ${criterion.points}/${criterion.weight}` : criterion.status === "mismatch" ? `Afwijking · ${criterion.points}/${criterion.weight}` : `Onbekend · ${criterion.points}/${criterion.weight}`} — {criterion.explanation}</li>)}</ul><div className="text-right"><p className="mono text-xl font-bold" data-testid={`text-candidate-score-${candidate.id}`}>{candidate.matchScore == null ? "Onbekend" : `${candidate.matchScore}/100`}</p><p className="text-[9px] text-muted-foreground">indicatief</p>{candidate.scoreCapReason && <p className="mt-1 max-w-32 text-[9px] leading-4 text-amber-800" data-testid={`text-candidate-score-cap-${candidate.id}`}>{candidate.scoreCapReason}</p>}</div></div>
         <div className="mt-3 space-y-1">{featureKeys.map(([key, label]) => {
           const item = candidate.featureEvidence[key];
           return <details key={key} className="rounded-lg border border-border p-2 text-[10px]" data-testid={`details-candidate-evidence-${candidate.id}-${key}`}><summary className="cursor-pointer font-semibold">{label}: {item?.value || "Onbekend"}</summary>{item ? <><p className="mt-2 leading-4 text-muted-foreground">{item.citationExcerpt}</p><a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 underline">{item.sourceUrl} <ArrowUpRight size={10} /></a></> : <p className="mt-2 text-muted-foreground">Onbekend; er is geen kenmerkcitaat vastgelegd.</p>}</details>;

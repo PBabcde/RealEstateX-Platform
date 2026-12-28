@@ -30,6 +30,8 @@ import {
   validateCatchFeatureEvidence,
   validateScannerCandidate,
 } from "../lib/catch-scanner";
+import { prepareDailyCatchApproval } from "../lib/catch-approval-queue";
+import { getConnectorSchedulerStatus } from "../lib/connector-scheduler";
 
 const router: IRouter = Router();
 const MAX_SOURCES_PER_RUN = 40;
@@ -220,7 +222,10 @@ async function runOneSource(
           featureEvidence,
           enrichmentEvidence,
           matchScore: score.matchScore,
+          scoreCap: score.scoreCap,
+          scoreCapReason: score.scoreCapReason,
           scoreExplanation: score.scoreExplanation,
+          scoreVersion: score.scoreVersion,
           status: "concept",
           intakeType: "permitted_feed",
           createdBy: actorId,
@@ -247,7 +252,8 @@ async function runOneSource(
     }
   }
 
-  const status = result.errorCategory
+  const status = result.status === "failed" ||
+      (result.status === "completed" && Boolean(result.errorCategory))
     ? "failed"
     : result.status === "completed" && candidateCount === 0 && newsCount === 0
       ? "empty"
@@ -310,6 +316,7 @@ export async function executeCatchConnectorRun(options: {
       eq(catchConnectorRunsTable.runKey, runKey),
     )).limit(1);
     if (!existing) throw new Error("Existing connector run could not be read.");
+    await prepareDailyCatchApproval(dayKey);
     const results = await readRunResults(database, [existing.id]);
     return runResponse(existing, results);
   }
@@ -317,6 +324,7 @@ export async function executeCatchConnectorRun(options: {
   let candidateCount = 0;
   let newsCount = 0;
   let failureCount = 0;
+  let selectionPrepared = true;
   let eligibleSourceCount = 0;
   const sourceConditions = [eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID)];
   if (options.sourceIds) sourceConditions.push(inArray(catchScanSourcesTable.id, options.sourceIds));
@@ -366,12 +374,18 @@ export async function executeCatchConnectorRun(options: {
       }).onConflictDoNothing();
     }
   }
+  try {
+    await prepareDailyCatchApproval(dayKey);
+  } catch {
+    selectionPrepared = false;
+    failureCount += 1;
+  }
   const status = failureCount > 0
     ? (candidateCount + newsCount > 0 ? "partial" : "failed")
     : candidateCount + newsCount > 0
       ? "completed"
       : "empty";
-  const safeSummary = sourceRows.length === 0
+  const baseSummary = sourceRows.length === 0
     ? "Er zijn geen geregistreerde bronnen; er is niets opgehaald."
     : eligibleSourceCount === 0
       ? "Er zijn geen actieve connectors met toestemming; er is niets opgehaald."
@@ -380,6 +394,9 @@ export async function executeCatchConnectorRun(options: {
         : candidateCount + newsCount > 0
           ? `${candidateCount} concept(en) en ${newsCount} relevante nieuwsitems verwerkt; Catches zijn niet gepubliceerd.`
           : "De toegestane bronnen leverden geen nieuwe relevante items op.";
+  const safeSummary = selectionPrepared
+    ? baseSummary
+    : `${baseSummary} De dagelijkse goedkeurselectie kon niet worden klaargezet.`;
   const [completed] = await database.update(catchConnectorRunsTable).set({
     status,
     sourceCount: sourceRows.length,
@@ -421,6 +438,18 @@ router.get("/admin/catch-scanner/engine/runs", async (req, res): Promise<void> =
 
 router.post("/admin/catch-scanner/engine/run", async (req: Request, res: Response): Promise<void> => {
   const isPin = isAdminAccessSession(req);
+  const scheduler = getConnectorSchedulerStatus();
+  if (!isPin && scheduler.state !== "ready") {
+    req.log?.warn({
+      stage: "connector-engine.cron-disabled",
+      schedulerState: scheduler.state,
+    }, "Catch connector cron request refused because scheduling is not ready");
+    res.status(503).json({
+      error: scheduler.reason,
+      code: "CONNECTOR_CRON_NOT_READY",
+    });
+    return;
+  }
   const isCron = !isPin && hasCronAuthorization(req);
   if (!isPin && !isCron) {
     res.status(403).json({ error: "PIN-beheerdersessie of ingestelde cron-autorisatie vereist." });

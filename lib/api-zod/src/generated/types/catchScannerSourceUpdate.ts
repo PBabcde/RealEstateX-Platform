@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CatchScannerPermissionStatus } from './catchScannerPermissionStatus';
+import type { CatchScannerSourceUpdatePhotoRightsStatus } from './catchScannerSourceUpdatePhotoRightsStatus';
 import type { CatchScannerTargetId } from './catchScannerTargetId';
 
 export interface CatchScannerSourceUpdate {
@@ -14,6 +15,9 @@ export interface CatchScannerSourceUpdate {
   targetIds?: CatchScannerTargetId[];
   /** @nullable */
   permissionEvidenceUrl?: string | null;
+  /** @nullable */
+  licenseTermsUrl?: string | null;
+  photoRightsStatus?: CatchScannerSourceUpdatePhotoRightsStatus;
   /**
      * @nullable
      * @pattern ^[A-Z_][A-Z0-9_]{0,127}$

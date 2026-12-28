@@ -11,6 +11,7 @@ export type CatchScannerPermissionStatus = typeof CatchScannerPermissionStatus[k
 
 export const CatchScannerPermissionStatus = {
   needs_permission: 'needs_permission',
+  permission_requested: 'permission_requested',
   owner_confirmed: 'owner_confirmed',
   revoked: 'revoked',
 } as const;

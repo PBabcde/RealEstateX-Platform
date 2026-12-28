@@ -420,7 +420,7 @@ export const GetHomepageNewsfeedResponseItem = zod.object({
   "content": zod.string(),
   "sourceLabel": zod.string().nullish(),
   "sourceUrl": zod.string().nullish(),
-  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal(null)]).nullish(),
+  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal('catch_selection'),zod.literal(null)]).nullish(),
   "whyRelevant": zod.string().nullish(),
   "actionLabel": zod.string().nullish(),
   "isAutomated": zod.boolean(),
@@ -831,9 +831,16 @@ export const getAdminCatchScannerResponseDailyCandidatesItemFeatureEvidenceCitat
 export const getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMin = 0;
 export const getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMax = 100;
 
+export const getAdminCatchScannerResponseDailyCandidatesItemScoreCapMin = 0;
+export const getAdminCatchScannerResponseDailyCandidatesItemScoreCapMax = 100;
+
+export const getAdminCatchScannerResponseDailyCandidatesItemScoreCapReasonMax = 1000;
+
 export const getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemPointsMin = 0;
 
 export const getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemWeightMin = 0;
+
+export const getAdminCatchScannerResponseDailyCandidatesItemScoreVersionMax = 48;
 
 export const getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceValueMax = 300;
 
@@ -843,10 +850,37 @@ export const getAdminCatchScannerResponseArchiveCandidatesItemFeatureEvidenceCit
 export const getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMin = 0;
 export const getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMax = 100;
 
+export const getAdminCatchScannerResponseArchiveCandidatesItemScoreCapMin = 0;
+export const getAdminCatchScannerResponseArchiveCandidatesItemScoreCapMax = 100;
+
+export const getAdminCatchScannerResponseArchiveCandidatesItemScoreCapReasonMax = 1000;
+
 export const getAdminCatchScannerResponseArchiveCandidatesItemScoreExplanationItemPointsMin = 0;
 
 export const getAdminCatchScannerResponseArchiveCandidatesItemScoreExplanationItemWeightMin = 0;
 
+export const getAdminCatchScannerResponseArchiveCandidatesItemScoreVersionMax = 48;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneFeatureEvidenceValueMax = 300;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneFeatureEvidenceCitationExcerptMin = 20;
+export const getAdminCatchScannerResponseDailyTopCatchOneFeatureEvidenceCitationExcerptMax = 1000;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneMatchScoreMin = 0;
+export const getAdminCatchScannerResponseDailyTopCatchOneMatchScoreMax = 100;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneScoreCapMin = 0;
+export const getAdminCatchScannerResponseDailyTopCatchOneScoreCapMax = 100;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneScoreCapReasonMax = 1000;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneScoreExplanationItemPointsMin = 0;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneScoreExplanationItemWeightMin = 0;
+
+export const getAdminCatchScannerResponseDailyTopCatchOneScoreVersionMax = 48;
+
+export const getAdminCatchScannerResponseSchedulerConfiguredTimeRegExp = new RegExp('^(?:[01][0-9]|2[0-3]):[0-5][0-9]$');
 
 
 export const GetAdminCatchScannerResponse = zod.object({
@@ -859,7 +893,7 @@ export const GetAdminCatchScannerResponse = zod.object({
   "targets": zod.array(zod.object({
   "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
   "label": zod.string(),
-  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'in_development', 'empty', 'failed']),
+  "state": zod.enum(['not_linked', 'permission_needed', 'permission_requested', 'connector_unavailable', 'in_development', 'empty', 'failed']),
   "sourceCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemSourceCountMin),
   "resultCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemResultCountMin),
   "explanation": zod.string(),
@@ -872,12 +906,15 @@ export const GetAdminCatchScannerResponse = zod.object({
   "url": zod.string().url().nullish(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']),
-  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
   "permissionEvidenceUrl": zod.string().url().nullable(),
+  "permissionRequestedAt": zod.coerce.date().nullable(),
   "permissionConfirmedAt": zod.coerce.date().nullable(),
+  "licenseTermsUrl": zod.string().url().nullable(),
+  "photoRightsStatus": zod.enum(['yes', 'no', 'unknown']),
   "credentialConfigured": zod.boolean(),
   "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
-  "connectionStatus": zod.enum(['not_linked', 'ready', 'permission_needed', 'credential_missing']),
+  "connectionStatus": zod.enum(['not_linked', 'ready', 'permission_needed', 'permission_requested', 'credential_missing']),
   "lastRunAt": zod.coerce.date().nullable(),
   "lastRunStatus": zod.union([zod.literal('completed'),zod.literal('empty'),zod.literal('skipped'),zod.literal('partial'),zod.literal('failed'),zod.literal(null)]).nullable(),
   "lastResultCount": zod.number().int().nullable(),
@@ -911,6 +948,8 @@ export const GetAdminCatchScannerResponse = zod.object({
   "citationExcerpt": zod.string()
 })).optional(),
   "matchScore": zod.number().int().min(getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMin).max(getAdminCatchScannerResponseDailyCandidatesItemMatchScoreMax).nullable(),
+  "scoreCap": zod.number().int().min(getAdminCatchScannerResponseDailyCandidatesItemScoreCapMin).max(getAdminCatchScannerResponseDailyCandidatesItemScoreCapMax).nullable(),
+  "scoreCapReason": zod.string().max(getAdminCatchScannerResponseDailyCandidatesItemScoreCapReasonMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),
   "label": zod.string(),
@@ -919,7 +958,14 @@ export const GetAdminCatchScannerResponse = zod.object({
   "weight": zod.number().int().min(getAdminCatchScannerResponseDailyCandidatesItemScoreExplanationItemWeightMin),
   "explanation": zod.string()
 })),
-  "status": zod.enum(['concept', 'catch_draft']),
+  "scoreVersion": zod.string().max(getAdminCatchScannerResponseDailyCandidatesItemScoreVersionMax).nullable(),
+  "dailySelectionDayKey": zod.coerce.date().nullable(),
+  "selectionWhy": zod.string().nullable(),
+  "riskNotes": zod.array(zod.string()),
+  "nextStep": zod.string().nullable(),
+  "reviewStatus": zod.enum(['not_selected', 'pending_approval', 'approved', 'rejected', 'skipped']),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['concept', 'catch_draft', 'published']),
   "catchId": zod.string().uuid().nullable(),
   "createdAt": zod.coerce.date()
 })),
@@ -949,6 +995,8 @@ export const GetAdminCatchScannerResponse = zod.object({
   "citationExcerpt": zod.string()
 })).optional(),
   "matchScore": zod.number().int().min(getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMin).max(getAdminCatchScannerResponseArchiveCandidatesItemMatchScoreMax).nullable(),
+  "scoreCap": zod.number().int().min(getAdminCatchScannerResponseArchiveCandidatesItemScoreCapMin).max(getAdminCatchScannerResponseArchiveCandidatesItemScoreCapMax).nullable(),
+  "scoreCapReason": zod.string().max(getAdminCatchScannerResponseArchiveCandidatesItemScoreCapReasonMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),
   "label": zod.string(),
@@ -957,10 +1005,72 @@ export const GetAdminCatchScannerResponse = zod.object({
   "weight": zod.number().int().min(getAdminCatchScannerResponseArchiveCandidatesItemScoreExplanationItemWeightMin),
   "explanation": zod.string()
 })),
-  "status": zod.enum(['concept', 'catch_draft']),
+  "scoreVersion": zod.string().max(getAdminCatchScannerResponseArchiveCandidatesItemScoreVersionMax).nullable(),
+  "dailySelectionDayKey": zod.coerce.date().nullable(),
+  "selectionWhy": zod.string().nullable(),
+  "riskNotes": zod.array(zod.string()),
+  "nextStep": zod.string().nullable(),
+  "reviewStatus": zod.enum(['not_selected', 'pending_approval', 'approved', 'rejected', 'skipped']),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['concept', 'catch_draft', 'published']),
   "catchId": zod.string().uuid().nullable(),
   "createdAt": zod.coerce.date()
-}))
+})),
+  "dailyTopCatch": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "targetId": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "dayKey": zod.coerce.date(),
+  "sourceId": zod.string().uuid().nullish(),
+  "connectorRunId": zod.string().uuid().nullable(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "title": zod.string(),
+  "address": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "askingPrice": zod.number().nullable(),
+  "citationExcerpt": zod.string(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(getAdminCatchScannerResponseDailyTopCatchOneFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(getAdminCatchScannerResponseDailyTopCatchOneFeatureEvidenceCitationExcerptMin).max(getAdminCatchScannerResponseDailyTopCatchOneFeatureEvidenceCitationExcerptMax)
+})),
+  "enrichmentEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "retrievedAt": zod.coerce.date(),
+  "citationExcerpt": zod.string()
+})).optional(),
+  "matchScore": zod.number().int().min(getAdminCatchScannerResponseDailyTopCatchOneMatchScoreMin).max(getAdminCatchScannerResponseDailyTopCatchOneMatchScoreMax).nullable(),
+  "scoreCap": zod.number().int().min(getAdminCatchScannerResponseDailyTopCatchOneScoreCapMin).max(getAdminCatchScannerResponseDailyTopCatchOneScoreCapMax).nullable(),
+  "scoreCapReason": zod.string().max(getAdminCatchScannerResponseDailyTopCatchOneScoreCapReasonMax).nullable(),
+  "scoreExplanation": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "status": zod.enum(['match', 'mismatch', 'unknown']),
+  "points": zod.number().int().min(getAdminCatchScannerResponseDailyTopCatchOneScoreExplanationItemPointsMin),
+  "weight": zod.number().int().min(getAdminCatchScannerResponseDailyTopCatchOneScoreExplanationItemWeightMin),
+  "explanation": zod.string()
+})),
+  "scoreVersion": zod.string().max(getAdminCatchScannerResponseDailyTopCatchOneScoreVersionMax).nullable(),
+  "dailySelectionDayKey": zod.coerce.date().nullable(),
+  "selectionWhy": zod.string().nullable(),
+  "riskNotes": zod.array(zod.string()),
+  "nextStep": zod.string().nullable(),
+  "reviewStatus": zod.enum(['not_selected', 'pending_approval', 'approved', 'rejected', 'skipped']),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['concept', 'catch_draft', 'published']),
+  "catchId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date()
+}),zod.null()]),
+  "scheduler": zod.object({
+  "enabled": zod.boolean(),
+  "configuredTime": zod.string().regex(getAdminCatchScannerResponseSchedulerConfiguredTimeRegExp),
+  "timeZone": zod.enum(['Europe/Amsterdam']),
+  "tokenConfigured": zod.boolean(),
+  "state": zod.enum(['disabled', 'misconfigured', 'ready']),
+  "reason": zod.string()
+})
 })
 
 
@@ -1000,11 +1110,13 @@ export const CreateCatchScannerSourceBody = zod.object({
   "name": zod.string().min(createCatchScannerSourceBodyNameMin).max(createCatchScannerSourceBodyNameMax),
   "url": zod.string().url(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
-  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
   "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])).min(1),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']).optional(),
   "credentialEnvName": zod.string().regex(createCatchScannerSourceBodyCredentialEnvNameRegExp).nullish().describe('Environment variable name only; never the credential value.'),
-  "permissionEvidenceUrl": zod.string().url().nullish()
+  "permissionEvidenceUrl": zod.string().url().nullish(),
+  "licenseTermsUrl": zod.string().url().nullish(),
+  "photoRightsStatus": zod.enum(['yes', 'no', 'unknown']).optional()
 })
 
 export const CreateCatchScannerSourceResponse = zod.object({
@@ -1013,12 +1125,15 @@ export const CreateCatchScannerSourceResponse = zod.object({
   "url": zod.string().url().nullish(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']),
-  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
   "permissionEvidenceUrl": zod.string().url().nullable(),
+  "permissionRequestedAt": zod.coerce.date().nullable(),
   "permissionConfirmedAt": zod.coerce.date().nullable(),
+  "licenseTermsUrl": zod.string().url().nullable(),
+  "photoRightsStatus": zod.enum(['yes', 'no', 'unknown']),
   "credentialConfigured": zod.boolean(),
   "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
-  "connectionStatus": zod.enum(['not_linked', 'ready', 'permission_needed', 'credential_missing']),
+  "connectionStatus": zod.enum(['not_linked', 'ready', 'permission_needed', 'permission_requested', 'credential_missing']),
   "lastRunAt": zod.coerce.date().nullable(),
   "lastRunStatus": zod.union([zod.literal('completed'),zod.literal('empty'),zod.literal('skipped'),zod.literal('partial'),zod.literal('failed'),zod.literal(null)]).nullable(),
   "lastResultCount": zod.number().int().nullable(),
@@ -1040,9 +1155,11 @@ export const updateCatchScannerSourceBodyCredentialEnvNameRegExp = new RegExp('^
 
 
 export const UpdateCatchScannerSourceBody = zod.object({
-  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']).optional(),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']).optional(),
   "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])).min(1).optional(),
   "permissionEvidenceUrl": zod.string().url().nullish(),
+  "licenseTermsUrl": zod.string().url().nullish(),
+  "photoRightsStatus": zod.enum(['yes', 'no', 'unknown']).optional(),
   "credentialEnvName": zod.string().regex(updateCatchScannerSourceBodyCredentialEnvNameRegExp).nullish()
 })
 
@@ -1052,12 +1169,15 @@ export const UpdateCatchScannerSourceResponse = zod.object({
   "url": zod.string().url().nullish(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']),
-  "permissionStatus": zod.enum(['needs_permission', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
   "permissionEvidenceUrl": zod.string().url().nullable(),
+  "permissionRequestedAt": zod.coerce.date().nullable(),
   "permissionConfirmedAt": zod.coerce.date().nullable(),
+  "licenseTermsUrl": zod.string().url().nullable(),
+  "photoRightsStatus": zod.enum(['yes', 'no', 'unknown']),
   "credentialConfigured": zod.boolean(),
   "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])),
-  "connectionStatus": zod.enum(['not_linked', 'ready', 'permission_needed', 'credential_missing']),
+  "connectionStatus": zod.enum(['not_linked', 'ready', 'permission_needed', 'permission_requested', 'credential_missing']),
   "lastRunAt": zod.coerce.date().nullable(),
   "lastRunStatus": zod.union([zod.literal('completed'),zod.literal('empty'),zod.literal('skipped'),zod.literal('partial'),zod.literal('failed'),zod.literal(null)]).nullable(),
   "lastResultCount": zod.number().int().nullable(),
@@ -1079,7 +1199,7 @@ export const runCatchScannerResponseResultCountMin = 0;
 export const RunCatchScannerResponseItem = zod.object({
   "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
   "label": zod.string(),
-  "state": zod.enum(['not_linked', 'permission_needed', 'connector_unavailable', 'in_development', 'empty', 'failed']),
+  "state": zod.enum(['not_linked', 'permission_needed', 'permission_requested', 'connector_unavailable', 'in_development', 'empty', 'failed']),
   "sourceCount": zod.number().int().min(runCatchScannerResponseSourceCountMin),
   "resultCount": zod.number().int().min(runCatchScannerResponseResultCountMin),
   "explanation": zod.string(),
@@ -1225,9 +1345,16 @@ export const createCatchScannerCandidateResponseFeatureEvidenceCitationExcerptMa
 export const createCatchScannerCandidateResponseMatchScoreMin = 0;
 export const createCatchScannerCandidateResponseMatchScoreMax = 100;
 
+export const createCatchScannerCandidateResponseScoreCapMin = 0;
+export const createCatchScannerCandidateResponseScoreCapMax = 100;
+
+export const createCatchScannerCandidateResponseScoreCapReasonMax = 1000;
+
 export const createCatchScannerCandidateResponseScoreExplanationItemPointsMin = 0;
 
 export const createCatchScannerCandidateResponseScoreExplanationItemWeightMin = 0;
+
+export const createCatchScannerCandidateResponseScoreVersionMax = 48;
 
 
 
@@ -1257,6 +1384,8 @@ export const CreateCatchScannerCandidateResponse = zod.object({
   "citationExcerpt": zod.string()
 })).optional(),
   "matchScore": zod.number().int().min(createCatchScannerCandidateResponseMatchScoreMin).max(createCatchScannerCandidateResponseMatchScoreMax).nullable(),
+  "scoreCap": zod.number().int().min(createCatchScannerCandidateResponseScoreCapMin).max(createCatchScannerCandidateResponseScoreCapMax).nullable(),
+  "scoreCapReason": zod.string().max(createCatchScannerCandidateResponseScoreCapReasonMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),
   "label": zod.string(),
@@ -1265,7 +1394,14 @@ export const CreateCatchScannerCandidateResponse = zod.object({
   "weight": zod.number().int().min(createCatchScannerCandidateResponseScoreExplanationItemWeightMin),
   "explanation": zod.string()
 })),
-  "status": zod.enum(['concept', 'catch_draft']),
+  "scoreVersion": zod.string().max(createCatchScannerCandidateResponseScoreVersionMax).nullable(),
+  "dailySelectionDayKey": zod.coerce.date().nullable(),
+  "selectionWhy": zod.string().nullable(),
+  "riskNotes": zod.array(zod.string()),
+  "nextStep": zod.string().nullable(),
+  "reviewStatus": zod.enum(['not_selected', 'pending_approval', 'approved', 'rejected', 'skipped']),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['concept', 'catch_draft', 'published']),
   "catchId": zod.string().uuid().nullable(),
   "createdAt": zod.coerce.date()
 })
@@ -1286,9 +1422,16 @@ export const createCatchDraftFromScannerCandidateResponseFeatureEvidenceCitation
 export const createCatchDraftFromScannerCandidateResponseMatchScoreMin = 0;
 export const createCatchDraftFromScannerCandidateResponseMatchScoreMax = 100;
 
+export const createCatchDraftFromScannerCandidateResponseScoreCapMin = 0;
+export const createCatchDraftFromScannerCandidateResponseScoreCapMax = 100;
+
+export const createCatchDraftFromScannerCandidateResponseScoreCapReasonMax = 1000;
+
 export const createCatchDraftFromScannerCandidateResponseScoreExplanationItemPointsMin = 0;
 
 export const createCatchDraftFromScannerCandidateResponseScoreExplanationItemWeightMin = 0;
+
+export const createCatchDraftFromScannerCandidateResponseScoreVersionMax = 48;
 
 
 
@@ -1318,6 +1461,8 @@ export const CreateCatchDraftFromScannerCandidateResponse = zod.object({
   "citationExcerpt": zod.string()
 })).optional(),
   "matchScore": zod.number().int().min(createCatchDraftFromScannerCandidateResponseMatchScoreMin).max(createCatchDraftFromScannerCandidateResponseMatchScoreMax).nullable(),
+  "scoreCap": zod.number().int().min(createCatchDraftFromScannerCandidateResponseScoreCapMin).max(createCatchDraftFromScannerCandidateResponseScoreCapMax).nullable(),
+  "scoreCapReason": zod.string().max(createCatchDraftFromScannerCandidateResponseScoreCapReasonMax).nullable(),
   "scoreExplanation": zod.array(zod.object({
   "key": zod.string(),
   "label": zod.string(),
@@ -1326,7 +1471,96 @@ export const CreateCatchDraftFromScannerCandidateResponse = zod.object({
   "weight": zod.number().int().min(createCatchDraftFromScannerCandidateResponseScoreExplanationItemWeightMin),
   "explanation": zod.string()
 })),
-  "status": zod.enum(['concept', 'catch_draft']),
+  "scoreVersion": zod.string().max(createCatchDraftFromScannerCandidateResponseScoreVersionMax).nullable(),
+  "dailySelectionDayKey": zod.coerce.date().nullable(),
+  "selectionWhy": zod.string().nullable(),
+  "riskNotes": zod.array(zod.string()),
+  "nextStep": zod.string().nullable(),
+  "reviewStatus": zod.enum(['not_selected', 'pending_approval', 'approved', 'rejected', 'skipped']),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['concept', 'catch_draft', 'published']),
+  "catchId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * Approval publishes only after the current PIN-protected owner action; rejection and skip never publish.
+ * @summary Approve, reject, or skip the single daily Catch candidate
+ */
+export const ReviewDailyCatchCandidateParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const ReviewDailyCatchCandidateBody = zod.object({
+  "decision": zod.enum(['approve', 'reject', 'skip'])
+})
+
+export const reviewDailyCatchCandidateResponseFeatureEvidenceValueMax = 300;
+
+export const reviewDailyCatchCandidateResponseFeatureEvidenceCitationExcerptMin = 20;
+export const reviewDailyCatchCandidateResponseFeatureEvidenceCitationExcerptMax = 1000;
+
+export const reviewDailyCatchCandidateResponseMatchScoreMin = 0;
+export const reviewDailyCatchCandidateResponseMatchScoreMax = 100;
+
+export const reviewDailyCatchCandidateResponseScoreCapMin = 0;
+export const reviewDailyCatchCandidateResponseScoreCapMax = 100;
+
+export const reviewDailyCatchCandidateResponseScoreCapReasonMax = 1000;
+
+export const reviewDailyCatchCandidateResponseScoreExplanationItemPointsMin = 0;
+
+export const reviewDailyCatchCandidateResponseScoreExplanationItemWeightMin = 0;
+
+export const reviewDailyCatchCandidateResponseScoreVersionMax = 48;
+
+
+
+export const ReviewDailyCatchCandidateResponse = zod.object({
+  "id": zod.string().uuid(),
+  "targetId": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
+  "dayKey": zod.coerce.date(),
+  "sourceId": zod.string().uuid().nullish(),
+  "connectorRunId": zod.string().uuid().nullable(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "title": zod.string(),
+  "address": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "askingPrice": zod.number().nullable(),
+  "citationExcerpt": zod.string(),
+  "featureEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string().min(1).max(reviewDailyCatchCandidateResponseFeatureEvidenceValueMax),
+  "sourceUrl": zod.string().url(),
+  "citationExcerpt": zod.string().min(reviewDailyCatchCandidateResponseFeatureEvidenceCitationExcerptMin).max(reviewDailyCatchCandidateResponseFeatureEvidenceCitationExcerptMax)
+})),
+  "enrichmentEvidence": zod.record(zod.string(), zod.object({
+  "value": zod.string(),
+  "sourceName": zod.string(),
+  "sourceUrl": zod.string().url(),
+  "retrievedAt": zod.coerce.date(),
+  "citationExcerpt": zod.string()
+})).optional(),
+  "matchScore": zod.number().int().min(reviewDailyCatchCandidateResponseMatchScoreMin).max(reviewDailyCatchCandidateResponseMatchScoreMax).nullable(),
+  "scoreCap": zod.number().int().min(reviewDailyCatchCandidateResponseScoreCapMin).max(reviewDailyCatchCandidateResponseScoreCapMax).nullable(),
+  "scoreCapReason": zod.string().max(reviewDailyCatchCandidateResponseScoreCapReasonMax).nullable(),
+  "scoreExplanation": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "status": zod.enum(['match', 'mismatch', 'unknown']),
+  "points": zod.number().int().min(reviewDailyCatchCandidateResponseScoreExplanationItemPointsMin),
+  "weight": zod.number().int().min(reviewDailyCatchCandidateResponseScoreExplanationItemWeightMin),
+  "explanation": zod.string()
+})),
+  "scoreVersion": zod.string().max(reviewDailyCatchCandidateResponseScoreVersionMax).nullable(),
+  "dailySelectionDayKey": zod.coerce.date().nullable(),
+  "selectionWhy": zod.string().nullable(),
+  "riskNotes": zod.array(zod.string()),
+  "nextStep": zod.string().nullable(),
+  "reviewStatus": zod.enum(['not_selected', 'pending_approval', 'approved', 'rejected', 'skipped']),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['concept', 'catch_draft', 'published']),
   "catchId": zod.string().uuid().nullable(),
   "createdAt": zod.coerce.date()
 })
@@ -1342,7 +1576,7 @@ export const ListAdminHomepageNewsfeedResponseItem = zod.object({
   "content": zod.string(),
   "sourceLabel": zod.string().nullish(),
   "sourceUrl": zod.string().nullish(),
-  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal(null)]).nullish(),
+  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal('catch_selection'),zod.literal(null)]).nullish(),
   "whyRelevant": zod.string().nullish(),
   "actionLabel": zod.string().nullish(),
   "isAutomated": zod.boolean(),
@@ -1389,7 +1623,7 @@ export const CreateHomepageNewsfeedPostResponse = zod.object({
   "content": zod.string(),
   "sourceLabel": zod.string().nullish(),
   "sourceUrl": zod.string().nullish(),
-  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal(null)]).nullish(),
+  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal('catch_selection'),zod.literal(null)]).nullish(),
   "whyRelevant": zod.string().nullish(),
   "actionLabel": zod.string().nullish(),
   "isAutomated": zod.boolean(),
@@ -1439,7 +1673,7 @@ export const UpdateHomepageNewsfeedPostResponse = zod.object({
   "content": zod.string(),
   "sourceLabel": zod.string().nullish(),
   "sourceUrl": zod.string().nullish(),
-  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal(null)]).nullish(),
+  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal('catch_selection'),zod.literal(null)]).nullish(),
   "whyRelevant": zod.string().nullish(),
   "actionLabel": zod.string().nullish(),
   "isAutomated": zod.boolean(),
@@ -1477,7 +1711,7 @@ export const ArchiveHomepageNewsfeedPostResponse = zod.object({
   "content": zod.string(),
   "sourceLabel": zod.string().nullish(),
   "sourceUrl": zod.string().nullish(),
-  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal(null)]).nullish(),
+  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal('catch_selection'),zod.literal(null)]).nullish(),
   "whyRelevant": zod.string().nullish(),
   "actionLabel": zod.string().nullish(),
   "isAutomated": zod.boolean(),
@@ -1505,7 +1739,7 @@ export const RestoreHomepageNewsfeedPostResponse = zod.object({
   "content": zod.string(),
   "sourceLabel": zod.string().nullish(),
   "sourceUrl": zod.string().nullish(),
-  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal(null)]).nullish(),
+  "sourceTopic": zod.union([zod.literal('splitting_rules'),zod.literal('energy_prices'),zod.literal('municipal_policy'),zod.literal('subsidies'),zod.literal('catch_selection'),zod.literal(null)]).nullish(),
   "whyRelevant": zod.string().nullish(),
   "actionLabel": zod.string().nullish(),
   "isAutomated": zod.boolean(),

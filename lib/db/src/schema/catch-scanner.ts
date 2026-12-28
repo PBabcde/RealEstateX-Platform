@@ -168,6 +168,8 @@ export const catchScanCandidatesTable = pgTable(
       citationExcerpt: string;
     }>>().notNull().default(sql`'{}'::jsonb`),
     matchScore: integer("match_score"),
+    scoreCap: integer("score_cap"),
+    scoreCapReason: text("score_cap_reason"),
     scoreExplanation: jsonb("score_explanation").notNull().default(sql`'[]'::jsonb`),
     scoreVersion: varchar("score_version", { length: 48 }),
     dailySelectionDayKey: date("daily_selection_day_key", { mode: "string" }),
@@ -197,7 +199,7 @@ export const catchScanCandidatesTable = pgTable(
     uniqueIndex("catch_scan_candidates_tenant_daily_selection_key")
       .on(table.tenantId, table.dailySelectionDayKey)
       .where(sql`${table.dailySelectionDayKey} is not null`),
-    check("catch_scan_candidates_status_check", sql`${table.status} in ('concept', 'catch_draft')`),
+    check("catch_scan_candidates_status_check", sql`${table.status} in ('concept', 'catch_draft', 'published')`),
     check("catch_scan_candidates_score_check", sql`${table.matchScore} is null or ${table.matchScore} between 0 and 100`),
     check("catch_scan_candidates_review_status_check", sql`${table.reviewStatus} in ('not_selected', 'pending_approval', 'approved', 'rejected', 'skipped')`),
     check("catch_scan_candidates_intake_type_check", sql`${table.intakeType} in ('scanner', 'own_property', 'pasted_link', 'permitted_feed')`),

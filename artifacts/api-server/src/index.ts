@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { initialiseEnterpriseCore } from "./lib/enterprise-core";
 import { initializeStartupTables, pool } from "@workspace/db";
 import { seedApprovedLangendijkFirstCatch } from "./lib/homepage-catch-seed";
+import { getConnectorSchedulerStatus } from "./lib/connector-scheduler";
 
 const rawPort = process.env["PORT"] ?? "3000";
 const port = Number(rawPort);
@@ -19,7 +20,18 @@ void initializeStartupTables(pool)
       logger.warn({ result }, "Approved first Catch seed was not applied");
     }
   })
-  .then(() => initialiseEnterpriseCore())
+  .then(() => {
+    const scheduler = getConnectorSchedulerStatus();
+    logger.info({
+      schedulerState: scheduler.state,
+      enabled: scheduler.enabled,
+      configuredTime: scheduler.configuredTime,
+      timeZone: scheduler.timeZone,
+      tokenConfigured: scheduler.tokenConfigured,
+      reason: scheduler.reason,
+    }, "Catch connector scheduler configuration");
+    return initialiseEnterpriseCore();
+  })
   .then(() => {
     app.listen(port, (err) => {
       if (err) {

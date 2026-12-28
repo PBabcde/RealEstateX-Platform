@@ -1,15 +1,29 @@
 # Catch connector engine
 
-The engine has no in-process timer. Configure an external scheduler to send one
-daily `POST /api/admin/catch-scanner/engine/run` request with
-`Authorization: Bearer $CATCH_CONNECTOR_CRON_TOKEN`. The token must be configured
-as a runtime secret. The same Amsterdam-date run key is unique, so repeated
-cron delivery for that day returns the prior run instead of importing twice.
+The engine has no in-process timer. The safe default is disabled. To enable an
+external schedule, configure `CATCH_CONNECTOR_CRON_ENABLED=true`,
+`CATCH_CONNECTOR_CRON_TIME=02:00`, and `CATCH_CONNECTOR_CRON_TOKEN` as a runtime
+secret. The schedule uses `Europe/Amsterdam`; the configured time and readiness
+reason are visible in the PIN workspace without exposing the token. Startup logs
+the state and a safe reason when the schedule is disabled or misconfigured.
+
+For Coolify, create one Scheduled Task named **RealEstateX Catch nightly**:
+
+- Schedule: every day at 02:00, timezone `Europe/Amsterdam`.
+- Request: `POST https://realestatex.nl/api/admin/catch-scanner/engine/run`.
+- Header: `Authorization: Bearer` followed by the secret reference for
+  `CATCH_CONNECTOR_CRON_TOKEN` (do not paste the token into a task description).
+
+The same Amsterdam-date run key is unique and a database advisory lock protects
+daily selection, so repeated cron delivery for that day does not import twice.
 The authenticated PIN workspace can also start a run.
 
 ## Permission and source setup
 
 - Register a source in the PIN-protected advanced workspace.
+- The source record tracks permission needed/requested/confirmed/revoked,
+  permission evidence, terms URL, and photo-rights status. A requested or
+  unknown status is inactive and remains visible with the reason.
 - RSS and JSON sources require an owner-confirmed status and a URL documenting
   the source permission or licence. Revoked or undocumented sources are never
   fetched.
@@ -70,7 +84,24 @@ normalized address. Candidates remain `concept` records. PDOK/BAG enrichment
 is stored separately from source evidence, so listing facts are not replaced
 by registry values. EP-Online is only queried by the existing enrichment path
 when `EP_ONLINE_API_KEY` is present; without it, the energy label remains
-unknown. No engine path promotes or publishes a Catch.
+unknown.
+
+Scoring is rules-based and source-evidence-only (`eli-frame-2026-12-28-v3`).
+It keeps the full per-criterion match/mismatch/unknown explanation and version.
+Unknown criteria score zero. A missing or non-matching core criterion caps the
+score at 49/100; a documented energy label below A or area below 250 m² caps it
+at 39/100. The cap and reason appear with the breakdown and are persisted. The
+daily selector only queues the highest positive-scoring, source-permitted
+concept, including an eligible older concept. The queue contains at most one
+candidate per Amsterdam day. Concepts are never published by the engine.
+Eli's PIN-protected **Approve and publish** action checks permissions, current
+score version, citations, and the three-active-Catch limit in one transaction.
+Approval also adds one source-linked Catch-selection item to the newsfeed.
+
+The night run's property and news classification is deterministic. It does not
+call an AI model or generate a live news summary. Relevant news items must come
+from a permitted source and match the configured topic rules; an empty day stays
+empty.
 
 Run tables store only trigger, date key, status, counts, durations, and safe
 error categories. They do not store source response bodies, authorization
