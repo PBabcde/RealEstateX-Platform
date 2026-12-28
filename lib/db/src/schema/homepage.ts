@@ -10,6 +10,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -90,6 +91,12 @@ export const newsfeedPostsTable = pgTable(
     content: text("content").notNull(),
     sourceLabel: varchar("source_label", { length: 120 }),
     sourceUrl: text("source_url"),
+    sourceId: uuid("source_id"),
+    sourceExternalId: varchar("source_external_id", { length: 240 }),
+    sourceTopic: varchar("source_topic", { length: 32 }),
+    whyRelevant: text("why_relevant"),
+    actionLabel: varchar("action_label", { length: 120 }),
+    isAutomated: boolean("is_automated").notNull().default(false),
     isPublished: boolean("is_published").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -100,6 +107,9 @@ export const newsfeedPostsTable = pgTable(
   },
   (table) => [
     index("newsfeed_posts_publication_idx").on(table.isPublished, table.publishedAt),
+    uniqueIndex("newsfeed_posts_source_external_id_key")
+      .on(table.sourceId, table.sourceExternalId)
+      .where(sql`${table.sourceId} is not null and ${table.sourceExternalId} is not null`),
   ],
 );
 

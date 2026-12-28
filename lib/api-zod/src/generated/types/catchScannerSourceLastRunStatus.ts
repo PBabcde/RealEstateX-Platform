@@ -13,7 +13,9 @@ export type CatchScannerSourceLastRunStatus = typeof CatchScannerSourceLastRunSt
 
 
 export const CatchScannerSourceLastRunStatus = {
+  completed: 'completed',
   empty: 'empty',
   skipped: 'skipped',
+  partial: 'partial',
   failed: 'failed',
 } as const;

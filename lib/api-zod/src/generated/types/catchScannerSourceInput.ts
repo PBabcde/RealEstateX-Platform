@@ -5,6 +5,7 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
+import type { CatchScannerConnectorKind } from './catchScannerConnectorKind';
 import type { CatchScannerPermissionStatus } from './catchScannerPermissionStatus';
 import type { CatchScannerSourceType } from './catchScannerSourceType';
 import type { CatchScannerTargetId } from './catchScannerTargetId';
@@ -20,4 +21,13 @@ export interface CatchScannerSourceInput {
   permissionStatus: CatchScannerPermissionStatus;
   /** @minItems 1 */
   targetIds: CatchScannerTargetId[];
+  connectorKind?: CatchScannerConnectorKind;
+  /**
+     * Environment variable name only; never the credential value.
+     * @nullable
+     * @pattern ^[A-Z_][A-Z0-9_]{0,127}$
+     */
+  credentialEnvName?: string | null;
+  /** @nullable */
+  permissionEvidenceUrl?: string | null;
 }

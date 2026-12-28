@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { NewsfeedPostArchiveStatus } from './newsfeedPostArchiveStatus';
+import type { NewsfeedPostSourceTopic } from './newsfeedPostSourceTopic';
 
 export interface NewsfeedPost {
   id: string;
@@ -16,6 +17,13 @@ export interface NewsfeedPost {
   sourceLabel?: string | null;
   /** @nullable */
   sourceUrl?: string | null;
+  /** @nullable */
+  sourceTopic?: NewsfeedPostSourceTopic;
+  /** @nullable */
+  whyRelevant?: string | null;
+  /** @nullable */
+  actionLabel?: string | null;
+  isAutomated: boolean;
   isPublished: boolean;
   /** @nullable */
   publishedAt?: Date | null;

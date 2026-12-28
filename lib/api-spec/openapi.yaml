@@ -540,6 +540,41 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /admin/catch-scanner/engine/runs:
+    get:
+      operationId: listCatchConnectorEngineRuns
+      tags: [catch-scanner]
+      summary: Read recent connector runs without exposing source credentials
+      responses:
+        "200":
+          description: Recent connector run history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatchConnectorEngineRun"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/catch-scanner/engine/run:
+    post:
+      operationId: runCatchConnectorEngine
+      tags: [catch-scanner]
+      summary: Run today's idempotent, permission-gated connector import
+      description: Accepts an authenticated PIN request or a bearer token stored only in CATCH_CONNECTOR_CRON_TOKEN. Does not publish Catch candidates.
+      responses:
+        "200":
+          description: Connector run finished or an idempotent run already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatchConnectorEngineRun"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /admin/catch-scanner/candidates:
     post:
       operationId: createCatchScannerCandidate
@@ -3137,7 +3172,7 @@ components:
           type: boolean
     NewsfeedPost:
       type: object
-      required: [id, title, summary, content, isPublished, archiveStatus, createdAt, updatedAt]
+      required: [id, title, summary, content, isPublished, archiveStatus, isAutomated, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -3152,6 +3187,15 @@ components:
           type: [string, "null"]
         sourceUrl:
           type: [string, "null"]
+        sourceTopic:
+          type: [string, "null"]
+          enum: [splitting_rules, energy_prices, municipal_policy, subsidies, null]
+        whyRelevant:
+          type: [string, "null"]
+        actionLabel:
+          type: [string, "null"]
+        isAutomated:
+          type: boolean
         isPublished:
           type: boolean
         publishedAt:
@@ -3178,6 +3222,9 @@ components:
     CatchScannerSourceType:
       type: string
       enum: [rss, api, open_data, manual]
+    CatchScannerConnectorKind:
+      type: string
+      enum: [manual, rss, json_api, realworks_json]
     CatchScannerPermissionStatus:
       type: string
       enum: [needs_permission, owner_confirmed, revoked]
@@ -3221,24 +3268,29 @@ components:
         - $ref: "#/components/schemas/CatchScannerSettings"
     CatchScannerSource:
       type: object
-      required: [id, sourceType, permissionStatus, targetIds, connectionStatus, lastRunAt, lastRunStatus, lastResultCount, lastErrorCategory, createdAt, updatedAt]
+      required: [id, sourceType, connectorKind, permissionStatus, permissionEvidenceUrl, permissionConfirmedAt, credentialConfigured, targetIds, connectionStatus, lastRunAt, lastRunStatus, lastResultCount, lastErrorCategory, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: [string, "null"] }
         url: { type: [string, "null"], format: uri }
         sourceType:
           $ref: "#/components/schemas/CatchScannerSourceType"
+        connectorKind:
+          $ref: "#/components/schemas/CatchScannerConnectorKind"
         permissionStatus:
           $ref: "#/components/schemas/CatchScannerPermissionStatus"
+        permissionEvidenceUrl: { type: [string, "null"], format: uri }
+        permissionConfirmedAt: { type: [string, "null"], format: date-time }
+        credentialConfigured: { type: boolean }
         targetIds:
           type: array
           items:
             $ref: "#/components/schemas/CatchScannerTargetId"
         connectionStatus:
           type: string
-          enum: [not_linked]
+          enum: [not_linked, ready, permission_needed, credential_missing]
         lastRunAt: { type: [string, "null"], format: date-time }
-        lastRunStatus: { type: [string, "null"], enum: [empty, skipped, failed, null] }
+        lastRunStatus: { type: [string, "null"], enum: [completed, empty, skipped, partial, failed, null] }
         lastResultCount: { type: [integer, "null"] }
         lastErrorCategory: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
@@ -3258,6 +3310,15 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/CatchScannerTargetId"
+        connectorKind:
+          $ref: "#/components/schemas/CatchScannerConnectorKind"
+        credentialEnvName:
+          type: [string, "null"]
+          pattern: "^[A-Z_][A-Z0-9_]{0,127}$"
+          description: Environment variable name only; never the credential value.
+        permissionEvidenceUrl:
+          type: [string, "null"]
+          format: uri
     CatchScannerSourceUpdate:
       type: object
       minProperties: 1
@@ -3269,6 +3330,12 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/CatchScannerTargetId"
+        permissionEvidenceUrl:
+          type: [string, "null"]
+          format: uri
+        credentialEnvName:
+          type: [string, "null"]
+          pattern: "^[A-Z_][A-Z0-9_]{0,127}$"
     CatchScannerScoreCriterion:
       type: object
       required: [key, label, status, points, weight, explanation]
@@ -3297,6 +3364,10 @@ components:
         citationExcerpt: { type: string }
         featureEvidence:
           $ref: "#/components/schemas/CatchFeatureEvidenceMap"
+        enrichmentEvidence:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ConnectorFieldEvidence"
         matchScore: { type: [integer, "null"], minimum: 0, maximum: 100 }
         scoreExplanation:
           type: array
@@ -3362,6 +3433,44 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CatchScannerCandidate"
+    CatchConnectorEngineRun:
+      type: object
+      required: [id, runKey, trigger, status, sourceCount, candidateCount, newsCount, failureCount, safeSummary, startedAt, completedAt, sourceResults]
+      properties:
+        id: { type: string, format: uuid }
+        runKey: { type: string }
+        trigger: { type: string, enum: [pin, cron] }
+        status: { type: string, enum: [running, completed, partial, empty, failed] }
+        sourceCount: { type: integer, minimum: 0 }
+        candidateCount: { type: integer, minimum: 0 }
+        newsCount: { type: integer, minimum: 0 }
+        failureCount: { type: integer, minimum: 0 }
+        safeSummary: { type: string, maxLength: 400 }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: [string, "null"], format: date-time }
+        sourceResults:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatchConnectorSourceResult"
+    CatchConnectorSourceResult:
+      type: object
+      required: [sourceId, status, candidateCount, newsCount, errorCategory, durationMs]
+      properties:
+        sourceId: { type: [string, "null"], format: uuid }
+        status: { type: string, enum: [completed, empty, permission_needed, credential_missing, connector_unavailable, failed] }
+        candidateCount: { type: integer, minimum: 0 }
+        newsCount: { type: integer, minimum: 0 }
+        errorCategory: { type: [string, "null"] }
+        durationMs: { type: integer, minimum: 0 }
+    ConnectorFieldEvidence:
+      type: object
+      required: [value, sourceName, sourceUrl, retrievedAt, citationExcerpt]
+      properties:
+        value: { type: string }
+        sourceName: { type: string }
+        sourceUrl: { type: string, format: uri }
+        retrievedAt: { type: string, format: date-time }
+        citationExcerpt: { type: string }
     NewsfeedPostInput:
       type: object
       required: [title, summary, content]

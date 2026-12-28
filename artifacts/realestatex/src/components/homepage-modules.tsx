@@ -386,7 +386,8 @@ function HomepageNewsfeed() {
     retry: false,
     queryFn: () => customFetch<Array<{
       id: string; title: string; summary: string; content: string; sourceLabel?: string | null;
-      sourceUrl?: string | null; isPublished: boolean; publishedAt?: string | null;
+      sourceUrl?: string | null; sourceTopic?: string | null; whyRelevant?: string | null;
+      actionLabel?: string | null; isAutomated?: boolean; isPublished: boolean; publishedAt?: string | null;
     }>>("/api/homepage/newsfeed"),
   });
   const [dailyKey, setDailyKey] = useState(() => getAmsterdamDayKey());
@@ -427,6 +428,7 @@ function HomepageNewsfeed() {
                 <article key={post.id} className="py-3 first:pt-0 last:pb-0">
                   <h3 className="text-sm font-bold">{post.title}</h3>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">{post.summary}</p>
+                  {post.isAutomated && post.whyRelevant && <p className="mt-2 rounded-lg bg-[#f4f6ef] p-2 text-[10px] leading-4 text-[#566b58]" data-testid={`news-relevance-${post.id}`}>{post.whyRelevant}</p>}
                   <details className="mt-2 text-xs text-muted-foreground">
                     <summary className="w-fit cursor-pointer font-semibold text-[#287b6a]">Lees meer</summary>
                     <p className="mt-2 whitespace-pre-wrap leading-5">{post.content}</p>
@@ -435,6 +437,7 @@ function HomepageNewsfeed() {
                     {post.publishedAt && <span className="inline-flex items-center gap-1"><CalendarDays size={11} />{dateFormatter.format(new Date(post.publishedAt))}</span>}
                     {post.sourceLabel && <span>{post.sourceLabel}</span>}
                     <a href={post.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2" data-testid={`link-news-source-${post.id}`}>Bron openen <ArrowUpRight size={11} /></a>
+                    {post.isAutomated && post.actionLabel && <a href={post.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2" data-testid={`link-news-action-${post.id}`}>{post.actionLabel} <ArrowUpRight size={11} /></a>}
                   </div>
                 </article>
               ))}

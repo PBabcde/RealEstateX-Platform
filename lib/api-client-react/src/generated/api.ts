@@ -33,6 +33,7 @@ import type {
   BillingReadiness,
   BusinessSettings,
   BusinessSettingsInput,
+  CatchConnectorEngineRun,
   CatchScannerCandidate,
   CatchScannerCandidateInput,
   CatchScannerDashboard,
@@ -2220,6 +2221,158 @@ export const useRunCatchScanner = <TError = ErrorType<ForbiddenResponse | Servic
         TContext
       > => {
       return useMutation(getRunCatchScannerMutationOptions(options));
+    }
+
+export const getListCatchConnectorEngineRunsUrl = () => {
+
+
+
+
+  return `/api/admin/catch-scanner/engine/runs`
+}
+
+/**
+ * @summary Read recent connector runs without exposing source credentials
+ */
+export const listCatchConnectorEngineRuns = async ( options?: Parameters<typeof customFetch>[1]): Promise<CatchConnectorEngineRun[]> => {
+
+  return customFetch<CatchConnectorEngineRun[]>(getListCatchConnectorEngineRunsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCatchConnectorEngineRunsQueryKey = () => {
+    return [
+    `/api/admin/catch-scanner/engine/runs`
+    ] as const;
+    }
+
+
+export const getListCatchConnectorEngineRunsQueryOptions = <TData = Awaited<ReturnType<typeof listCatchConnectorEngineRuns>>, TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCatchConnectorEngineRuns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCatchConnectorEngineRunsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCatchConnectorEngineRuns>>> = ({ signal }) => listCatchConnectorEngineRuns({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCatchConnectorEngineRuns>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCatchConnectorEngineRunsQueryResult = NonNullable<Awaited<ReturnType<typeof listCatchConnectorEngineRuns>>>
+export type ListCatchConnectorEngineRunsQueryError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>
+
+
+/**
+ * @summary Read recent connector runs without exposing source credentials
+ */
+
+export function useListCatchConnectorEngineRuns<TData = Awaited<ReturnType<typeof listCatchConnectorEngineRuns>>, TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCatchConnectorEngineRuns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCatchConnectorEngineRunsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRunCatchConnectorEngineUrl = () => {
+
+
+
+
+  return `/api/admin/catch-scanner/engine/run`
+}
+
+/**
+ * Accepts an authenticated PIN request or a bearer token stored only in CATCH_CONNECTOR_CRON_TOKEN. Does not publish Catch candidates.
+ * @summary Run today's idempotent, permission-gated connector import
+ */
+export const runCatchConnectorEngine = async ( options?: Parameters<typeof customFetch>[1]): Promise<CatchConnectorEngineRun> => {
+
+  return customFetch<CatchConnectorEngineRun>(getRunCatchConnectorEngineUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRunCatchConnectorEngineMutationKey = () => ['runCatchConnectorEngine'] as const;
+
+export const getRunCatchConnectorEngineMutationOptions = <TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runCatchConnectorEngine>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runCatchConnectorEngine>>, TError,void, TContext> => {
+
+const mutationKey = getRunCatchConnectorEngineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runCatchConnectorEngine>>, void> = () => {
+
+
+          return  runCatchConnectorEngine(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunCatchConnectorEngineMutationResult = NonNullable<Awaited<ReturnType<typeof runCatchConnectorEngine>>>
+
+    export type RunCatchConnectorEngineMutationError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>
+
+
+    /**
+ * @summary Run today's idempotent, permission-gated connector import
+ */
+export const useRunCatchConnectorEngine = <TError = ErrorType<ForbiddenResponse | ServiceUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runCatchConnectorEngine>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof runCatchConnectorEngine>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRunCatchConnectorEngineMutationOptions(options));
     }
 
 export const getCreateCatchScannerCandidateUrl = () => {

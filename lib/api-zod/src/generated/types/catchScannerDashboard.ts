@@ -18,5 +18,4 @@ export interface CatchScannerDashboard {
   targets: CatchScannerTargetStatus[];
   sources: CatchScannerSource[];
   dailyCandidates: CatchScannerCandidate[];
-  archiveCandidates: CatchScannerCandidate[];
 }

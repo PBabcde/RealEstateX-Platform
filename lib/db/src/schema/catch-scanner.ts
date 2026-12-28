@@ -43,6 +43,11 @@ export const catchScanSourcesTable = pgTable(
     name: varchar("name", { length: 160 }).notNull(),
     url: text("url").notNull(),
     sourceType: varchar("source_type", { length: 24 }).notNull(),
+    connectorKind: varchar("connector_kind", { length: 24 }).notNull().default("manual"),
+    credentialEnvName: varchar("credential_env_name", { length: 128 }),
+    permissionEvidenceUrl: text("permission_evidence_url"),
+    permissionConfirmedAt: timestamp("permission_confirmed_at", { withTimezone: true }),
+    permissionConfirmedBy: text("permission_confirmed_by"),
     permissionStatus: varchar("permission_status", { length: 24 }).notNull().default("needs_permission"),
     targetIds: text("target_ids").array().notNull().default(sql`ARRAY[]::text[]`),
     lastRunAt: timestamp("last_run_at", { withTimezone: true }),
@@ -61,6 +66,8 @@ export const catchScanSourcesTable = pgTable(
     ),
     index("catch_scan_sources_tenant_permission_idx").on(table.tenantId, table.permissionStatus),
     check("catch_scan_sources_type_check", sql`${table.sourceType} in ('rss', 'api', 'open_data', 'manual')`),
+    check("catch_scan_sources_connector_kind_check", sql`${table.connectorKind} in ('manual', 'rss', 'json_api', 'realworks_json')`),
+    check("catch_scan_sources_credential_env_name_check", sql`${table.credentialEnvName} is null or ${table.credentialEnvName} ~ '^[A-Z_][A-Z0-9_]{0,127}$'`),
     check("catch_scan_sources_permission_check", sql`${table.permissionStatus} in ('needs_permission', 'owner_confirmed', 'revoked')`),
   ],
 );
@@ -134,6 +141,7 @@ export const catchScanCandidatesTable = pgTable(
     sourceName: varchar("source_name", { length: 160 }).notNull(),
     sourceUrl: text("source_url").notNull(),
     sourceUrlKey: text("source_url_key").notNull(),
+    externalId: varchar("external_id", { length: 240 }),
     title: varchar("title", { length: 180 }).notNull(),
     address: varchar("address", { length: 240 }),
     normalizedAddress: text("normalized_address"),
@@ -147,6 +155,13 @@ export const catchScanCandidatesTable = pgTable(
       sourceName?: string;
       retrievedAt?: string;
     }>>().notNull().default(sql`'{}'::jsonb`),
+    enrichmentEvidence: jsonb("enrichment_evidence").$type<Record<string, {
+      value: string;
+      sourceName: string;
+      sourceUrl: string;
+      retrievedAt: string;
+      citationExcerpt: string;
+    }>>().notNull().default(sql`'{}'::jsonb`),
     matchScore: integer("match_score"),
     scoreExplanation: jsonb("score_explanation").notNull().default(sql`'[]'::jsonb`),
     status: varchar("status", { length: 24 }).notNull().default("concept"),
@@ -157,6 +172,9 @@ export const catchScanCandidatesTable = pgTable(
   (table) => [
     uniqueIndex("catch_scan_candidates_tenant_source_url_key").on(table.tenantId, table.sourceUrlKey),
     uniqueIndex("catch_scan_candidates_tenant_address_key").on(table.tenantId, table.normalizedAddress),
+    uniqueIndex("catch_scan_candidates_source_external_id_key")
+      .on(table.tenantId, table.sourceId, table.externalId)
+      .where(sql`${table.externalId} is not null`),
     index("catch_scan_candidates_tenant_day_status_score_idx").on(
       table.tenantId,
       table.dayKey,
@@ -174,3 +192,59 @@ export type CatchScanSource = typeof catchScanSourcesTable.$inferSelect;
 export type CatchScanRun = typeof catchScanRunsTable.$inferSelect;
 export type CatchScanSourceRun = typeof catchScanSourceRunsTable.$inferSelect;
 export type CatchScanCandidate = typeof catchScanCandidatesTable.$inferSelect;
+
+export const catchConnectorRunsTable = pgTable(
+  "catch_connector_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .default(DEFAULT_TENANT_ID)
+      .references(() => tenantsTable.id, { onDelete: "cascade" }),
+    runKey: varchar("run_key", { length: 100 }).notNull(),
+    trigger: varchar("trigger", { length: 16 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull(),
+    sourceCount: integer("source_count").notNull().default(0),
+    candidateCount: integer("candidate_count").notNull().default(0),
+    newsCount: integer("news_count").notNull().default(0),
+    failureCount: integer("failure_count").notNull().default(0),
+    safeSummary: varchar("safe_summary", { length: 400 }).notNull().default(""),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdBy: text("created_by"),
+  },
+  (table) => [
+    uniqueIndex("catch_connector_runs_tenant_run_key").on(table.tenantId, table.runKey),
+    index("catch_connector_runs_tenant_started_idx").on(table.tenantId, table.startedAt),
+    check("catch_connector_runs_trigger_check", sql`${table.trigger} in ('pin', 'cron')`),
+    check("catch_connector_runs_status_check", sql`${table.status} in ('running', 'completed', 'partial', 'empty', 'failed')`),
+  ],
+);
+
+export const catchConnectorSourceRunsTable = pgTable(
+  "catch_connector_source_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .default(DEFAULT_TENANT_ID)
+      .references(() => tenantsTable.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => catchConnectorRunsTable.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").references(() => catchScanSourcesTable.id, { onDelete: "set null" }),
+    status: varchar("status", { length: 32 }).notNull(),
+    candidateCount: integer("candidate_count").notNull().default(0),
+    newsCount: integer("news_count").notNull().default(0),
+    errorCategory: varchar("error_category", { length: 48 }),
+    durationMs: integer("duration_ms").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("catch_connector_source_runs_tenant_run_idx").on(table.tenantId, table.runId),
+    check("catch_connector_source_runs_status_check", sql`${table.status} in ('completed', 'empty', 'permission_needed', 'credential_missing', 'connector_unavailable', 'failed')`),
+  ],
+);
+
+export type CatchConnectorRun = typeof catchConnectorRunsTable.$inferSelect;
+export type CatchConnectorSourceRun = typeof catchConnectorSourceRunsTable.$inferSelect;

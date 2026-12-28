@@ -231,6 +231,7 @@ export function adminAccessIdentityMiddleware(database: typeof db = db): Request
 export function isIndependentAccessRequest(req: Request): boolean {
   const path = req.path.replace(/\/+$/u, "") || "/";
   if (path === "/api/admin/pin-login" || path === "/api/admin-access/session") return true;
+  if (req.method === "POST" && path === "/api/admin/catch-scanner/engine/run") return true;
   if (isAdminAccessSession(req) && (path === "/api" || path.startsWith("/api/"))) return true;
   if (req.method === "POST" && [
     "/api/public/leads",

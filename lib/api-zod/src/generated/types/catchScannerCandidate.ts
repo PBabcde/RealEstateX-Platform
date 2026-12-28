@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CatchFeatureEvidenceMap } from './catchFeatureEvidenceMap';
+import type { CatchScannerCandidateEnrichmentEvidence } from './catchScannerCandidateEnrichmentEvidence';
 import type { CatchScannerCandidateState } from './catchScannerCandidateState';
 import type { CatchScannerScoreCriterion } from './catchScannerScoreCriterion';
 import type { CatchScannerTargetId } from './catchScannerTargetId';
@@ -27,6 +28,7 @@ export interface CatchScannerCandidate {
   askingPrice: number | null;
   citationExcerpt: string;
   featureEvidence: CatchFeatureEvidenceMap;
+  enrichmentEvidence?: CatchScannerCandidateEnrichmentEvidence;
   /**
      * @minimum 0
      * @maximum 100

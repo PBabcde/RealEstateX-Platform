@@ -11,4 +11,7 @@ export type CatchScannerSourceConnectionStatus = typeof CatchScannerSourceConnec
 
 export const CatchScannerSourceConnectionStatus = {
   not_linked: 'not_linked',
+  ready: 'ready',
+  permission_needed: 'permission_needed',
+  credential_missing: 'credential_missing',
 } as const;

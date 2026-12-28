@@ -674,6 +674,19 @@ export interface HomepageCatchUpdate {
   isActive?: boolean;
 }
 
+/**
+ * @nullable
+ */
+export type NewsfeedPostSourceTopic = typeof NewsfeedPostSourceTopic[keyof typeof NewsfeedPostSourceTopic] | null;
+
+
+export const NewsfeedPostSourceTopic = {
+  splitting_rules: 'splitting_rules',
+  energy_prices: 'energy_prices',
+  municipal_policy: 'municipal_policy',
+  subsidies: 'subsidies',
+} as const;
+
 export type NewsfeedPostArchiveStatus = typeof NewsfeedPostArchiveStatus[keyof typeof NewsfeedPostArchiveStatus];
 
 
@@ -692,6 +705,13 @@ export interface NewsfeedPost {
   sourceLabel?: string | null;
   /** @nullable */
   sourceUrl?: string | null;
+  /** @nullable */
+  sourceTopic?: NewsfeedPostSourceTopic;
+  /** @nullable */
+  whyRelevant?: string | null;
+  /** @nullable */
+  actionLabel?: string | null;
+  isAutomated: boolean;
   isPublished: boolean;
   /** @nullable */
   publishedAt?: string | null;
@@ -725,6 +745,16 @@ export const CatchScannerSourceType = {
   api: 'api',
   open_data: 'open_data',
   manual: 'manual',
+} as const;
+
+export type CatchScannerConnectorKind = typeof CatchScannerConnectorKind[keyof typeof CatchScannerConnectorKind];
+
+
+export const CatchScannerConnectorKind = {
+  manual: 'manual',
+  rss: 'rss',
+  json_api: 'json_api',
+  realworks_json: 'realworks_json',
 } as const;
 
 export type CatchScannerPermissionStatus = typeof CatchScannerPermissionStatus[keyof typeof CatchScannerPermissionStatus];
@@ -803,6 +833,9 @@ export type CatchScannerSourceConnectionStatus = typeof CatchScannerSourceConnec
 
 export const CatchScannerSourceConnectionStatus = {
   not_linked: 'not_linked',
+  ready: 'ready',
+  permission_needed: 'permission_needed',
+  credential_missing: 'credential_missing',
 } as const;
 
 /**
@@ -812,8 +845,10 @@ export type CatchScannerSourceLastRunStatus = typeof CatchScannerSourceLastRunSt
 
 
 export const CatchScannerSourceLastRunStatus = {
+  completed: 'completed',
   empty: 'empty',
   skipped: 'skipped',
+  partial: 'partial',
   failed: 'failed',
 } as const;
 
@@ -824,7 +859,13 @@ export interface CatchScannerSource {
   /** @nullable */
   url?: string | null;
   sourceType: CatchScannerSourceType;
+  connectorKind: CatchScannerConnectorKind;
   permissionStatus: CatchScannerPermissionStatus;
+  /** @nullable */
+  permissionEvidenceUrl: string | null;
+  /** @nullable */
+  permissionConfirmedAt: string | null;
+  credentialConfigured: boolean;
   targetIds: CatchScannerTargetId[];
   connectionStatus: CatchScannerSourceConnectionStatus;
   /** @nullable */
@@ -850,12 +891,28 @@ export interface CatchScannerSourceInput {
   permissionStatus: CatchScannerPermissionStatus;
   /** @minItems 1 */
   targetIds: CatchScannerTargetId[];
+  connectorKind?: CatchScannerConnectorKind;
+  /**
+     * Environment variable name only; never the credential value.
+     * @nullable
+     * @pattern ^[A-Z_][A-Z0-9_]{0,127}$
+     */
+  credentialEnvName?: string | null;
+  /** @nullable */
+  permissionEvidenceUrl?: string | null;
 }
 
 export interface CatchScannerSourceUpdate {
   permissionStatus?: CatchScannerPermissionStatus;
   /** @minItems 1 */
   targetIds?: CatchScannerTargetId[];
+  /** @nullable */
+  permissionEvidenceUrl?: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Z_][A-Z0-9_]{0,127}$
+     */
+  credentialEnvName?: string | null;
 }
 
 export type CatchScannerScoreCriterionStatus = typeof CatchScannerScoreCriterionStatus[keyof typeof CatchScannerScoreCriterionStatus];
@@ -895,6 +952,7 @@ export interface CatchScannerCandidate {
   askingPrice: number | null;
   citationExcerpt: string;
   featureEvidence: CatchFeatureEvidenceMap;
+  enrichmentEvidence?: CatchScannerCandidateEnrichmentEvidence;
   /**
      * @minimum 0
      * @maximum 100
@@ -907,6 +965,17 @@ export interface CatchScannerCandidate {
   catchId: string | null;
   createdAt: string;
 }
+
+export interface ConnectorFieldEvidence {
+  value: string;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: string;
+  citationExcerpt: string;
+  archiveCandidates?: CatchScannerCandidate[];
+}
+
+export type CatchScannerCandidateEnrichmentEvidence = {[key: string]: ConnectorFieldEvidence};
 
 export interface CatchScannerCandidateInput {
   targetId: CatchScannerTargetId;
@@ -962,7 +1031,72 @@ export interface CatchScannerDashboard {
   targets: CatchScannerTargetStatus[];
   sources: CatchScannerSource[];
   dailyCandidates: CatchScannerCandidate[];
-  archiveCandidates: CatchScannerCandidate[];
+}
+
+export type CatchConnectorEngineRunTrigger = typeof CatchConnectorEngineRunTrigger[keyof typeof CatchConnectorEngineRunTrigger];
+
+
+export const CatchConnectorEngineRunTrigger = {
+  pin: 'pin',
+  cron: 'cron',
+} as const;
+
+export type CatchConnectorEngineRunStatus = typeof CatchConnectorEngineRunStatus[keyof typeof CatchConnectorEngineRunStatus];
+
+
+export const CatchConnectorEngineRunStatus = {
+  running: 'running',
+  completed: 'completed',
+  partial: 'partial',
+  empty: 'empty',
+  failed: 'failed',
+} as const;
+
+export type CatchConnectorSourceResultStatus = typeof CatchConnectorSourceResultStatus[keyof typeof CatchConnectorSourceResultStatus];
+
+
+export const CatchConnectorSourceResultStatus = {
+  completed: 'completed',
+  empty: 'empty',
+  permission_needed: 'permission_needed',
+  credential_missing: 'credential_missing',
+  connector_unavailable: 'connector_unavailable',
+  failed: 'failed',
+} as const;
+
+export interface CatchConnectorSourceResult {
+  /** @nullable */
+  sourceId: string | null;
+  status: CatchConnectorSourceResultStatus;
+  /** @minimum 0 */
+  candidateCount: number;
+  /** @minimum 0 */
+  newsCount: number;
+  /** @nullable */
+  errorCategory: string | null;
+  /** @minimum 0 */
+  durationMs: number;
+}
+
+export interface CatchConnectorEngineRun {
+  id: string;
+  runKey: string;
+  trigger: CatchConnectorEngineRunTrigger;
+  status: CatchConnectorEngineRunStatus;
+  /** @minimum 0 */
+  sourceCount: number;
+  /** @minimum 0 */
+  candidateCount: number;
+  /** @minimum 0 */
+  newsCount: number;
+  /** @minimum 0 */
+  failureCount: number;
+  /** @maxLength 400 */
+  safeSummary: string;
+  startedAt: string;
+  /** @nullable */
+  completedAt: string | null;
+  sourceResults: CatchConnectorSourceResult[];
 }
 
 export interface NewsfeedPostInput {

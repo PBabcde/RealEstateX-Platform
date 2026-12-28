@@ -12,4 +12,11 @@ export interface CatchScannerSourceUpdate {
   permissionStatus?: CatchScannerPermissionStatus;
   /** @minItems 1 */
   targetIds?: CatchScannerTargetId[];
+  /** @nullable */
+  permissionEvidenceUrl?: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Z_][A-Z0-9_]{0,127}$
+     */
+  credentialEnvName?: string | null;
 }

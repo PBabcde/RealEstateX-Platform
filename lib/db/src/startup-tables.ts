@@ -630,6 +630,12 @@ const STARTUP_TABLE_STATEMENTS = [
     "content" text NOT NULL,
     "source_label" varchar(120),
     "source_url" text,
+    "source_id" uuid,
+    "source_external_id" varchar(240),
+    "source_topic" varchar(32),
+    "why_relevant" text,
+    "action_label" varchar(120),
+    "is_automated" boolean NOT NULL DEFAULT false,
     "is_published" boolean NOT NULL DEFAULT false,
     "published_at" timestamptz,
     "archived_at" timestamptz,
@@ -638,6 +644,16 @@ const STARTUP_TABLE_STATEMENTS = [
     "updated_at" timestamptz NOT NULL DEFAULT now(),
     "created_by" text
   )`,
+  `ALTER TABLE "newsfeed_posts"
+    ADD COLUMN IF NOT EXISTS "source_id" uuid,
+    ADD COLUMN IF NOT EXISTS "source_external_id" varchar(240),
+    ADD COLUMN IF NOT EXISTS "source_topic" varchar(32),
+    ADD COLUMN IF NOT EXISTS "why_relevant" text,
+    ADD COLUMN IF NOT EXISTS "action_label" varchar(120),
+    ADD COLUMN IF NOT EXISTS "is_automated" boolean NOT NULL DEFAULT false`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "newsfeed_posts_source_external_id_key"
+    ON "newsfeed_posts" ("source_id", "source_external_id")
+    WHERE "source_id" IS NOT NULL AND "source_external_id" IS NOT NULL`,
   `ALTER TABLE "newsfeed_posts" ADD COLUMN IF NOT EXISTS "archived_at" timestamptz`,
   `ALTER TABLE "newsfeed_posts" ADD COLUMN IF NOT EXISTS "restored_at" timestamptz`,
   `CREATE INDEX IF NOT EXISTS "newsfeed_posts_publication_idx"
@@ -813,7 +829,12 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "created_at" timestamptz DEFAULT now(),
     ADD COLUMN IF NOT EXISTS "updated_at" timestamptz DEFAULT now(),
     ADD COLUMN IF NOT EXISTS "created_by" text,
-    ADD COLUMN IF NOT EXISTS "updated_by" text`,
+    ADD COLUMN IF NOT EXISTS "updated_by" text,
+    ADD COLUMN IF NOT EXISTS "connector_kind" varchar(24) NOT NULL DEFAULT 'manual',
+    ADD COLUMN IF NOT EXISTS "credential_env_name" varchar(128),
+    ADD COLUMN IF NOT EXISTS "permission_evidence_url" text,
+    ADD COLUMN IF NOT EXISTS "permission_confirmed_at" timestamptz,
+    ADD COLUMN IF NOT EXISTS "permission_confirmed_by" text`,
   `DO $$
    BEGIN
      IF NOT EXISTS (
@@ -842,6 +863,44 @@ const STARTUP_TABLE_STATEMENTS = [
     ON "catch_scan_sources" ("tenant_id", lower(btrim("url")))`,
   `CREATE INDEX IF NOT EXISTS "catch_scan_sources_tenant_permission_idx"
     ON "catch_scan_sources" ("tenant_id", "permission_status")`,
+  `CREATE TABLE IF NOT EXISTS "catch_connector_runs" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "run_key" varchar(100) NOT NULL,
+    "trigger" varchar(16) NOT NULL,
+    "status" varchar(16) NOT NULL,
+    "source_count" integer NOT NULL DEFAULT 0,
+    "candidate_count" integer NOT NULL DEFAULT 0,
+    "news_count" integer NOT NULL DEFAULT 0,
+    "failure_count" integer NOT NULL DEFAULT 0,
+    "safe_summary" varchar(400) NOT NULL DEFAULT '',
+    "started_at" timestamptz NOT NULL DEFAULT now(),
+    "completed_at" timestamptz,
+    "created_by" text,
+    CONSTRAINT "catch_connector_runs_trigger_check" CHECK ("trigger" IN ('pin', 'cron')),
+    CONSTRAINT "catch_connector_runs_status_check" CHECK ("status" IN ('running', 'completed', 'partial', 'empty', 'failed')),
+    CONSTRAINT "catch_connector_runs_tenant_run_key" UNIQUE ("tenant_id", "run_key")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "catch_connector_runs_tenant_started_idx"
+    ON "catch_connector_runs" ("tenant_id", "started_at")`,
+  `CREATE TABLE IF NOT EXISTS "catch_connector_source_runs" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
+      REFERENCES "tenants" ("id") ON DELETE CASCADE,
+    "run_id" uuid NOT NULL REFERENCES "catch_connector_runs" ("id") ON DELETE CASCADE,
+    "source_id" uuid REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL,
+    "status" varchar(32) NOT NULL,
+    "candidate_count" integer NOT NULL DEFAULT 0,
+    "news_count" integer NOT NULL DEFAULT 0,
+    "error_category" varchar(48),
+    "duration_ms" integer NOT NULL DEFAULT 0,
+    "created_at" timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT "catch_connector_source_runs_status_check"
+      CHECK ("status" IN ('completed', 'empty', 'permission_needed', 'credential_missing', 'connector_unavailable', 'failed'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "catch_connector_source_runs_tenant_run_idx"
+    ON "catch_connector_source_runs" ("tenant_id", "run_id")`,
   `CREATE TABLE IF NOT EXISTS "catch_scan_runs" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "tenant_id" uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001'
@@ -974,6 +1033,7 @@ const STARTUP_TABLE_STATEMENTS = [
     "asking_price" numeric(15, 2),
     "citation_excerpt" text NOT NULL,
     "feature_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "enrichment_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     "match_score" integer,
     "score_explanation" jsonb NOT NULL DEFAULT '[]'::jsonb,
     "status" varchar(24) NOT NULL DEFAULT 'concept',
@@ -994,6 +1054,7 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "source_name" varchar(160),
     ADD COLUMN IF NOT EXISTS "source_url" text,
     ADD COLUMN IF NOT EXISTS "source_url_key" text,
+    ADD COLUMN IF NOT EXISTS "external_id" varchar(240),
     ADD COLUMN IF NOT EXISTS "title" varchar(180),
     ADD COLUMN IF NOT EXISTS "address" varchar(240),
     ADD COLUMN IF NOT EXISTS "normalized_address" text,
@@ -1001,6 +1062,7 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "asking_price" numeric(15, 2),
     ADD COLUMN IF NOT EXISTS "citation_excerpt" text,
     ADD COLUMN IF NOT EXISTS "feature_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    ADD COLUMN IF NOT EXISTS "enrichment_evidence" jsonb NOT NULL DEFAULT '{}'::jsonb,
     ADD COLUMN IF NOT EXISTS "match_score" integer,
     ADD COLUMN IF NOT EXISTS "score_explanation" jsonb DEFAULT '[]'::jsonb,
     ADD COLUMN IF NOT EXISTS "status" varchar(24) DEFAULT 'concept',
@@ -1051,6 +1113,9 @@ const STARTUP_TABLE_STATEMENTS = [
     ON "catch_scan_candidates" ("tenant_id", "source_url_key")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_address_key"
     ON "catch_scan_candidates" ("tenant_id", "normalized_address")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_candidates_source_external_id_key"
+    ON "catch_scan_candidates" ("tenant_id", "source_id", "external_id")
+    WHERE "external_id" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_day_status_score_idx"
     ON "catch_scan_candidates" ("tenant_id", "day_key", "status", "match_score")`,
 ] as const;

@@ -6,6 +6,7 @@ import {
   type CatchScannerSource,
   type CatchScannerTargetId,
   getGetAdminCatchScannerQueryKey,
+  getListCatchConnectorEngineRunsQueryKey,
   getListAdminHomepageCatchItemsQueryKey,
   getListHomepageCatchArchiveQueryKey,
   getListHomepageCatchesQueryKey,
@@ -13,6 +14,8 @@ import {
   useCreateCatchScannerCandidate,
   useCreateCatchScannerSource,
   useGetAdminCatchScanner,
+  useListCatchConnectorEngineRuns,
+  useRunCatchConnectorEngine,
   useRunCatchScanner,
   useUpdateCatchScannerSettings,
   useUpdateCatchScannerSource,
@@ -84,6 +87,11 @@ function stateLabel(state: string) {
     empty: "Geen resultaten",
     failed: "Mislukt",
     skipped: "Overgeslagen",
+    ready: "Toestemming en configuratie aanwezig",
+    credential_missing: "Credential ontbreekt",
+    completed: "Verwerkt",
+    partial: "Gedeeltelijk verwerkt",
+    permission_needed: "Toestemmingsbewijs nodig",
   };
   return labels[state] ?? state;
 }
@@ -120,9 +128,11 @@ function EvidenceForm({ sourceUrl, onChange }: {
 export function CatchScannerWorkspace() {
   const queryClient = useQueryClient();
   const dashboard = useGetAdminCatchScanner({ query: { retry: false, queryKey: getGetAdminCatchScannerQueryKey() } });
+  const connectorRuns = useListCatchConnectorEngineRuns({ query: { retry: false, queryKey: getListCatchConnectorEngineRunsQueryKey() } });
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: getGetAdminCatchScannerQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getListCatchConnectorEngineRunsQueryKey() }),
       queryClient.invalidateQueries({ queryKey: getListAdminHomepageCatchItemsQueryKey() }),
       queryClient.invalidateQueries({ queryKey: getListHomepageCatchesQueryKey() }),
       queryClient.invalidateQueries({ queryKey: getListHomepageCatchArchiveQueryKey() }),
@@ -132,11 +142,16 @@ export function CatchScannerWorkspace() {
   const createSource = useCreateCatchScannerSource({ mutation: { onSuccess: refresh } });
   const updateSource = useUpdateCatchScannerSource({ mutation: { onSuccess: refresh } });
   const runScanner = useRunCatchScanner({ mutation: { onSuccess: refresh } });
+  const runConnectorEngine = useRunCatchConnectorEngine({ mutation: { onSuccess: refresh } });
   const createCandidate = useCreateCatchScannerCandidate({ mutation: { onSuccess: refresh } });
   const convertCandidate = useCreateCatchDraftFromScannerCandidate({ mutation: { onSuccess: refresh } });
   const [sourceName, setSourceName] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceType, setSourceType] = useState<"rss" | "api" | "open_data" | "manual">("manual");
+  const [connectorKind, setConnectorKind] = useState<"manual" | "rss" | "json_api" | "realworks_json">("manual");
+  const [sourceCredentialEnvName, setSourceCredentialEnvName] = useState("");
+  const [sourcePermissionEvidenceUrl, setSourcePermissionEvidenceUrl] = useState("");
+  const [permissionEvidenceBySource, setPermissionEvidenceBySource] = useState<Record<string, string>>({});
   const [sourcePermission, setSourcePermission] = useState<"needs_permission" | "owner_confirmed" | "revoked">("needs_permission");
   const [sourceTargets, setSourceTargets] = useState<CatchScannerTargetId[]>([]);
   const [sourceError, setSourceError] = useState("");
@@ -152,6 +167,8 @@ export function CatchScannerWorkspace() {
   const [candidatePrice, setCandidatePrice] = useState("");
   const [evidence, setEvidence] = useState<CatchFeatureEvidenceMap>({});
   const [localError, setLocalError] = useState("");
+  const [connectorNotice, setConnectorNotice] = useState("");
+  const [connectorError, setConnectorError] = useState("");
   const targets = dashboard.data?.targets ?? [];
   const sources = dashboard.data?.sources ?? [];
   const candidates = useMemo(() => {
@@ -184,13 +201,31 @@ export function CatchScannerWorkspace() {
     setSourceError("");
     if (!isHttps(sourceUrl)) { setSourceError("Voer een geldige HTTPS-URL in."); return; }
     if (!sourceTargets.length) { setSourceError("Kies minimaal één actief doelgebied."); return; }
+    if (connectorKind !== "manual" && sourcePermission === "owner_confirmed" && !isHttps(sourcePermissionEvidenceUrl)) {
+      setSourceError("Voeg een HTTPS-link naar het gecontroleerde toestemmingsbewijs toe.");
+      return;
+    }
+    if (connectorKind === "realworks_json" && !/^[A-Z_][A-Z0-9_]{0,127}$/u.test(sourceCredentialEnvName.trim())) {
+      setSourceError("Vul alleen de naam van de credential-omgevingsvariabele in, nooit de waarde.");
+      return;
+    }
     try {
-      const created = await createSource.mutateAsync({ data: { name: sourceName.trim(), url: sourceUrl.trim(), sourceType, permissionStatus: sourcePermission, targetIds: sourceTargets } });
+      const created = await createSource.mutateAsync({ data: {
+        name: sourceName.trim(),
+        url: sourceUrl.trim(),
+        sourceType,
+        connectorKind,
+        credentialEnvName: connectorKind === "realworks_json" ? sourceCredentialEnvName.trim() : null,
+        permissionEvidenceUrl: sourcePermissionEvidenceUrl.trim() || null,
+        permissionStatus: sourcePermission,
+        targetIds: sourceTargets,
+      } });
       setCandidateSourceId(created.id);
       const firstEligibleTarget = created.targetIds.find((targetId) => activeTargets.some((target) => target.id === targetId));
       if (firstEligibleTarget) setCandidateTarget(firstEligibleTarget);
       setCandidateUrl("");
       setSourceName(""); setSourceUrl(""); setSourceTargets([]);
+      setSourcePermissionEvidenceUrl(""); setSourceCredentialEnvName("");
     } catch { setSourceError("Bron kon niet worden opgeslagen. Controleer de gegevens en probeer opnieuw."); }
   }
   async function submitCandidate(event: FormEvent<HTMLFormElement>) {
@@ -233,14 +268,37 @@ export function CatchScannerWorkspace() {
     } catch { setCandidateError("Omzetten is niet gelukt. Het concept is niet gepubliceerd."); }
   }
   async function updatePermission(source: CatchScannerSource, permissionStatus: CatchScannerSource["permissionStatus"]) {
+    const evidenceUrl = permissionEvidenceBySource[source.id]?.trim() || source.permissionEvidenceUrl || "";
+    if (permissionStatus === "owner_confirmed" && !isHttps(evidenceUrl)) {
+      setLocalError("Vul eerst een geldige HTTPS-link naar het toestemmingsbewijs in.");
+      return;
+    }
+    setLocalError("");
     try {
-      await updateSource.mutateAsync({ id: source.id, data: { permissionStatus } });
+      await updateSource.mutateAsync({
+        id: source.id,
+        data: {
+          permissionStatus,
+          ...(permissionStatus === "owner_confirmed" ? { permissionEvidenceUrl: evidenceUrl } : {}),
+        },
+      });
+      setConnectorNotice("Toestemmingsstatus opgeslagen; dit bewijst nog niet dat de connector werkt.");
     } catch { setLocalError("Toestemmingsstatus kon niet worden bijgewerkt."); }
   }
   async function run() {
     setLocalError("");
     try { await runScanner.mutateAsync(); }
     catch { setLocalError("De scanrun kon niet worden geregistreerd. Er is geen bron opgehaald."); }
+  }
+  async function runConnector() {
+    setConnectorError("");
+    setConnectorNotice("");
+    try {
+      const result = await runConnectorEngine.mutateAsync();
+      setConnectorNotice(result.safeSummary);
+    } catch {
+      setConnectorError("Bronverwerking mislukt. Catches zijn niet gepubliceerd; controleer de bronstatus en probeer opnieuw.");
+    }
   }
 
   return <section className="space-y-5" aria-labelledby="scanner-workspace-title" data-testid="section-catch-scanner-workspace">
@@ -249,12 +307,12 @@ export function CatchScannerWorkspace() {
         <div className="max-w-3xl">
           <p className="mono text-[10px] uppercase tracking-[.17em] text-[#758679]">Eigenaar · bronstatus en dagselectie</p>
           <h2 id="scanner-workspace-title" className="display mt-2 text-2xl font-bold tracking-[-.04em]">Scanner-werkplek</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">Er is nog geen automatische aanbodfeed gekoppeld. Een scanrun registreert de actuele status maar voert geen webophaling uit. Toestemming is geen bewijs van een werkende connector.</p>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">Doelstatus en connectorverwerking zijn gescheiden. Alleen geregistreerde bronnen met vastgelegd toestemmingsbewijs worden opgehaald; elk object blijft een privéconcept tot Eli het afzonderlijk publiceert.</p>
         </div>
-        <button type="button" onClick={() => void run()} disabled={runScanner.isPending || dashboard.isLoading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60" data-testid="button-run-catch-scanner"><Radar size={15} />{runScanner.isPending ? "Status registreren…" : "Scanstatus vastleggen"}</button>
+        <button type="button" onClick={() => void run()} disabled={runScanner.isPending || dashboard.isLoading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-xs font-bold disabled:opacity-60" data-testid="button-run-catch-scanner"><Radar size={15} />{runScanner.isPending ? "Status registreren…" : "Doelstatus bijwerken"}</button>
       </div>
       {(localError || runScanner.isError) && <p className="mt-4 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-xs text-destructive" role="alert" data-testid="error-scanner-action">{localError || "De actie kon niet worden voltooid."}</p>}
-      {runScanner.isSuccess && <div className="mt-4 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-3 text-xs text-[#526c56]" role="status" data-testid="status-scanner-run"><p>Run geregistreerd als statuscontrole. Er is geen automatische listingophaling uitgevoerd.</p>{runScanner.data?.length ? <ul className="mt-2 space-y-1">{runScanner.data.map((item) => <li key={item.id} data-testid={`status-scanner-run-target-${item.id}`}><strong>{item.label}</strong> · {stateLabel(item.state)} — {item.explanation}</li>)}</ul> : <p className="mt-2">Geen doelresultaten teruggegeven.</p>}</div>}
+      {runScanner.isSuccess && <div className="mt-4 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-3 text-xs text-[#526c56]" role="status" data-testid="status-scanner-run"><p>Doelstatus bijgewerkt. Deze actie haalt zelf geen webpagina's op.</p>{runScanner.data?.length ? <ul className="mt-2 space-y-1">{runScanner.data.map((item) => <li key={item.id} data-testid={`status-scanner-run-target-${item.id}`}><strong>{item.label}</strong> · {stateLabel(item.state)} — {item.explanation}</li>)}</ul> : <p className="mt-2">Geen doelresultaten teruggegeven.</p>}</div>}
       {dashboard.isLoading ? <div className="mt-5 grid gap-3 md:grid-cols-2"><div className="skeleton h-24 rounded-xl" /><div className="skeleton h-24 rounded-xl" /></div>
         : dashboard.isError ? <div className="mt-5 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive" role="alert" data-testid="error-scanner-dashboard">Scannergegevens konden niet worden geladen. <button type="button" onClick={() => void dashboard.refetch()} className="ml-1 font-bold underline" data-testid="button-retry-scanner-dashboard">Opnieuw proberen</button></div>
           : <div className="mt-5">
@@ -277,17 +335,45 @@ export function CatchScannerWorkspace() {
           </div>}
     </div>
 
+    <div className={panel} data-testid="section-connector-engine">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-3xl">
+          <h3 className="display text-xl font-bold">Toegestane bronverwerking</h3>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">De API biedt een idempotente dagrun. Er draait geen verborgen process-timer: configureer een externe nachtelijke cron-aanroep met CATCH_CONNECTOR_CRON_TOKEN, of start de run hier vanuit deze PIN-beveiligde werkplek. Alleen RSS of het genormaliseerde JSON-contract wordt gelezen; geplakte links worden nooit opgehaald.</p>
+        </div>
+        <button type="button" onClick={() => void runConnector()} disabled={runConnectorEngine.isPending || dashboard.isLoading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60" data-testid="button-run-connector-engine"><Radar size={15} />{runConnectorEngine.isPending ? "Bronnen verwerken…" : "Toegestane bronnen verwerken"}</button>
+      </div>
+      {connectorError && <p className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-xs text-destructive" role="alert" data-testid="error-connector-engine">{connectorError}</p>}
+      {connectorNotice && <p className="mt-3 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-3 text-xs text-[#526c56]" role="status" data-testid="status-connector-engine">{connectorNotice}</p>}
+      {runConnectorEngine.data && <div className="mt-3 rounded-xl border border-border p-3 text-xs" data-testid="connector-engine-result">
+        <p><strong>{stateLabel(runConnectorEngine.data.status)}</strong> · {runConnectorEngine.data.sourceCount} bronnen · {runConnectorEngine.data.candidateCount} concepten · {runConnectorEngine.data.newsCount} nieuwsitems · {runConnectorEngine.data.failureCount} fouten</p>
+        <p className="mt-1 text-muted-foreground">{runConnectorEngine.data.safeSummary}</p>
+        {runConnectorEngine.data.sourceResults.map((result, index) => <p key={`${result.sourceId ?? "none"}-${index}`} className="mt-1 text-[10px] text-muted-foreground" data-testid={`connector-engine-source-result-${index}`}>{result.sourceId ?? "Bron niet beschikbaar"} · {stateLabel(result.status)} · {result.candidateCount} concepten · {result.newsCount} nieuwsitems{result.errorCategory ? ` · ${result.errorCategory}` : ""}</p>)}
+      </div>}
+      <div className="mt-4 border-t border-border pt-3">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Laatste veilige runlog</p>
+        {connectorRuns.isLoading ? <p className="mt-2 text-xs text-muted-foreground" role="status">Runhistorie laden…</p>
+          : connectorRuns.isError ? <p className="mt-2 text-xs text-destructive" role="alert">Runhistorie niet beschikbaar.</p>
+            : connectorRuns.data?.length ? <ul className="mt-2 space-y-2">{connectorRuns.data.slice(0, 5).map((run) => <li key={run.id} className="rounded-lg bg-background p-2 text-[10px]" data-testid={`connector-engine-history-${run.id}`}><strong>{stateLabel(run.status)}</strong> · {new Date(run.startedAt).toLocaleString("nl-NL")} · {run.candidateCount} concepten · {run.newsCount} nieuws · {run.failureCount} fouten<p className="mt-1 text-muted-foreground">{run.safeSummary}</p></li>)}</ul>
+              : <p className="mt-2 text-xs text-muted-foreground" data-testid="empty-connector-engine-history">Nog geen connector-run geregistreerd.</p>}
+      </div>
+    </div>
+
     <details className={panel} data-testid="details-advanced-scanner-sources">
       <summary className="cursor-pointer text-sm font-bold">Geavanceerd beheer · bronregister</summary>
       <div className="mt-4 grid gap-6 lg:grid-cols-[.85fr_1.15fr]">
       <div>
         <div className="flex items-center gap-2"><Link2 size={16} className="text-[#54735d]" /><h3 className="display text-xl font-bold">Bronnen</h3></div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">Registreer een bron en de gebieden waarvoor die bedoeld is. Nieuwe bronnen beginnen niet gekoppeld; toestemming verandert die connectorstatus niet.</p>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">Registreer alleen een bron waarvoor gebruik is toegestaan. RSS/API vereist een link naar het toestemmingbewijs; Realworks gebruikt uitsluitend een env-varnaam en nooit een geheime waarde in dit formulier.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           {sources.length ? sources.map((source) => <article key={source.id} className="w-full rounded-xl border border-border bg-background p-3" data-testid={`card-scanner-source-${source.id}`}>
             <div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="text-xs font-bold">{source.name || "Naam onbekend"}</h4><a href={source.url || undefined} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 break-all text-[10px] text-[#42664e] underline" data-testid={`link-scanner-source-${source.id}`}>{source.url || "URL onbekend"} <ArrowUpRight size={10} /></a></div><span className="rounded-full bg-[#f2eee4] px-2 py-1 text-[9px] font-bold">{stateLabel(source.connectionStatus)}</span></div>
-            <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{source.sourceType} · {source.targetIds.map(targetLabel).join(", ") || "Geen doel"} · laatste run: {formatDate(source.lastRunAt)} · {source.lastRunStatus ? stateLabel(source.lastRunStatus) : "nog geen run"} · resultaten: {source.lastResultCount ?? "onbekend"}{source.lastErrorCategory ? ` · fout: ${source.lastErrorCategory}` : ""}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2"><span className="text-[10px] text-muted-foreground">Toestemming: {source.permissionStatus === "owner_confirmed" ? "eigenaar bevestigd" : source.permissionStatus === "revoked" ? "ingetrokken" : "nodig"}</span>{source.permissionStatus !== "owner_confirmed" && <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "owner_confirmed")} className="rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-bold" data-testid={`button-confirm-source-permission-${source.id}`}>Eigenaar bevestigt</button>}{source.permissionStatus !== "revoked" && <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "revoked")} className="rounded-lg border border-[#d9bdb4] px-2.5 py-1.5 text-[10px] font-bold text-[#8c5146]" data-testid={`button-revoke-source-permission-${source.id}`}>Intrekken</button>}</div>
+             <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{source.sourceType} · {source.connectorKind} · {source.targetIds.map(targetLabel).join(", ") || "Geen doel"} · laatste run: {formatDate(source.lastRunAt)} · {source.lastRunStatus ? stateLabel(source.lastRunStatus) : "nog geen run"} · resultaten: {source.lastResultCount ?? "onbekend"}{source.lastErrorCategory ? ` · fout: ${source.lastErrorCategory}` : ""}</p>
+             <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+               <label className="text-[10px] font-semibold">Toestemmingsbewijs-link<input type="url" value={permissionEvidenceBySource[source.id] ?? source.permissionEvidenceUrl ?? ""} onChange={(event) => setPermissionEvidenceBySource((current) => ({ ...current, [source.id]: event.target.value }))} className={field} placeholder="https://" data-testid={`input-source-permission-evidence-${source.id}`} /></label>
+               <div className="flex flex-wrap items-end gap-2"><button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "owner_confirmed")} className="rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-confirm-source-permission-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Toestemming bevestigen"}</button>{source.permissionStatus !== "revoked" && <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "revoked")} className="rounded-lg border border-[#d9bdb4] px-2.5 py-2 text-[10px] font-bold text-[#8c5146] disabled:opacity-60" data-testid={`button-revoke-source-permission-${source.id}`}>Intrekken</button>}</div>
+             </div>
+             <p className="mt-2 text-[10px] text-muted-foreground">{source.permissionStatus === "owner_confirmed" ? "Eigenaar bevestigde toestemming" : "Toestemming niet bevestigd"} · {source.credentialConfigured ? "credential-variabele aanwezig" : source.connectorKind === "realworks_json" ? "credential-variabele ontbreekt" : "geen credential nodig"}{source.permissionEvidenceUrl ? <> · <a href={source.permissionEvidenceUrl} target="_blank" rel="noreferrer" className="underline">toestemmingsbewijs openen</a></> : ""}</p>
           </article>) : <p className="w-full rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground" data-testid="empty-scanner-sources">Nog geen bronnen geregistreerd.</p>}
         </div>
       </div>
@@ -296,8 +382,15 @@ export function CatchScannerWorkspace() {
         <form onSubmit={(event) => void submitSource(event)} className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="form-create-scanner-source">
           <label className="text-[11px] font-semibold">Naam<input required minLength={2} maxLength={160} value={sourceName} onChange={(event) => setSourceName(event.target.value)} className={field} data-testid="input-scanner-source-name" /></label>
           <label className="text-[11px] font-semibold">HTTPS-URL<input required type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://" className={field} data-testid="input-scanner-source-url" /></label>
-          <label className="text-[11px] font-semibold">Type<select value={sourceType} onChange={(event) => setSourceType(event.target.value as typeof sourceType)} className={field} data-testid="select-scanner-source-type"><option value="manual">Handmatig</option><option value="rss">RSS</option><option value="api">API</option><option value="open_data">Open data</option></select></label>
-          <label className="text-[11px] font-semibold">Toestemming<select value={sourcePermission} onChange={(event) => setSourcePermission(event.target.value as typeof sourcePermission)} className={field} data-testid="select-scanner-source-permission"><option value="needs_permission">Nog nodig</option><option value="owner_confirmed">Eigenaar bevestigd</option><option value="revoked">Ingetrokken</option></select><span className="mt-1 block font-normal text-muted-foreground">Bevestig alleen als de bronvoorwaarden of licentie zijn gecontroleerd. Dit start geen bronkoppeling.</span></label>
+          <label className="text-[11px] font-semibold">Type<select value={sourceType} onChange={(event) => {
+            const nextType = event.target.value as typeof sourceType;
+            setSourceType(nextType);
+            setConnectorKind(nextType === "manual" ? "manual" : nextType === "rss" ? "rss" : "json_api");
+          }} className={field} data-testid="select-scanner-source-type"><option value="manual">Handmatige bron</option><option value="rss">RSS-feed</option><option value="api">API</option><option value="open_data">Open data-API</option></select></label>
+          {(sourceType === "api" || sourceType === "open_data") && <label className="text-[11px] font-semibold">Connector<select value={connectorKind} onChange={(event) => setConnectorKind(event.target.value as typeof connectorKind)} className={field} data-testid="select-scanner-connector-kind">{sourceType === "api" && <option value="realworks_json">Realworks genormaliseerde JSON</option>}<option value="json_api">Genormaliseerde JSON API</option></select><span className="mt-1 block font-normal text-muted-foreground">De bron moet items leveren volgens het connectorcontract; er wordt niet gescrapet.</span></label>}
+          {connectorKind === "realworks_json" && <label className="text-[11px] font-semibold">Naam credential-variabele<input value={sourceCredentialEnvName} onChange={(event) => setSourceCredentialEnvName(event.target.value.toUpperCase())} className={field} maxLength={128} placeholder="REALWORKS_API_TOKEN" data-testid="input-connector-credential-env-name" /><span className="mt-1 block font-normal text-muted-foreground">Voer alleen de env-varnaam in. Zet de waarde apart in secrets; plak die nooit hier.</span></label>}
+          <label className="text-[11px] font-semibold">Toestemming<select value={sourcePermission} onChange={(event) => setSourcePermission(event.target.value as typeof sourcePermission)} className={field} data-testid="select-scanner-source-permission"><option value="needs_permission">Nog nodig</option><option value="owner_confirmed">Eigenaar bevestigd</option><option value="revoked">Ingetrokken</option></select><span className="mt-1 block font-normal text-muted-foreground">Bevestig alleen na controle van bronvoorwaarden/licentie.</span></label>
+          <label className="text-[11px] font-semibold sm:col-span-2">Toestemmingsbewijs HTTPS-link<input type="url" value={sourcePermissionEvidenceUrl} onChange={(event) => setSourcePermissionEvidenceUrl(event.target.value)} className={field} placeholder="https://..." data-testid="input-create-source-permission-evidence" /><span className="mt-1 block font-normal text-muted-foreground">Verplicht voordat een RSS/API-connector mag ophalen.</span></label>
           <fieldset className="sm:col-span-2"><legend className="text-[11px] font-semibold">Actieve doelgebieden</legend><div className="mt-2 flex flex-wrap gap-2">{activeTargets.map((target) => <label key={target.id} className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 text-[10px]"><input type="checkbox" checked={sourceTargets.includes(target.id)} onChange={() => toggleSourceTarget(target.id)} className="accent-[#51755d]" data-testid={`checkbox-source-target-${target.id}`} />{target.label}</label>)}</div><p className="mt-2 text-[10px] text-muted-foreground">Portugal en Panama zijn in ontwikkeling en kunnen niet als actief doel worden toegevoegd.</p></fieldset>
           {sourceError && <p className="sm:col-span-2 text-xs text-destructive" role="alert" data-testid="error-create-source">{sourceError}</p>}
           <button disabled={createSource.isPending} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-60 sm:col-span-2" data-testid="button-create-scanner-source"><Plus size={13} />{createSource.isPending ? "Opslaan…" : "Bron registreren"}</button>
@@ -317,6 +410,10 @@ export function CatchScannerWorkspace() {
           const item = candidate.featureEvidence[key];
           return <details key={key} className="rounded-lg border border-border p-2 text-[10px]" data-testid={`details-candidate-evidence-${candidate.id}-${key}`}><summary className="cursor-pointer font-semibold">{label}: {item?.value || "Onbekend"}</summary>{item ? <><p className="mt-2 leading-4 text-muted-foreground">{item.citationExcerpt}</p><a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 underline">{item.sourceUrl} <ArrowUpRight size={10} /></a></> : <p className="mt-2 text-muted-foreground">Onbekend; er is geen kenmerkcitaat vastgelegd.</p>}</details>;
         })}</div>
+         {Object.keys(candidate.enrichmentEvidence ?? {}).length > 0 && <details className="mt-3 rounded-xl border border-border p-3" data-testid={`details-candidate-enrichment-${candidate.id}`}>
+           <summary className="cursor-pointer text-[10px] font-bold">Afzonderlijke PDOK/BAG/EP-Online-registratievelden</summary>
+           <div className="mt-2 space-y-2">{Object.entries(candidate.enrichmentEvidence).map(([key, item]) => <div key={key} className="rounded-lg bg-muted/30 p-2 text-[10px]"><p className="font-semibold">{key}: {item.value}</p><p className="mt-1 text-muted-foreground">{item.sourceName} · {item.citationExcerpt}</p><a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex underline">{item.sourceUrl}</a></div>)}</div>
+         </details>}
         {candidate.status === "concept" && <button type="button" onClick={() => void convert(candidate.id)} disabled={convertCandidate.isPending} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#b9d2c2] px-3.5 text-xs font-bold text-[#287b6a] disabled:opacity-60" data-testid={`button-convert-candidate-${candidate.id}`}><Check size={13} />{convertCandidate.isPending ? "Omzetten…" : "Maak ongepubliceerd Catch-concept"}</button>}
       </article>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-border p-5" data-testid="empty-private-candidates"><div className="flex gap-3"><CircleHelp size={16} className="mt-0.5 text-muted-foreground" /><div><p className="text-sm font-semibold">Nog geen dagelijkse concepten.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Er is geen automatische listingfeed. Een eigenaar kan hieronder alleen gegevens uit een geregistreerde bron met citaten vastleggen.</p></div></div></div>}
       {candidateNotice && <p className="mt-3 rounded-xl border border-[#d7e2d8] bg-[#f0f5ef] p-3 text-xs text-[#526c56]" role="status" data-testid="status-candidate-action">{candidateNotice}</p>}

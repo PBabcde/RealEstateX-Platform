@@ -72,18 +72,37 @@ function targetLabel(targetId: string): string {
 }
 
 function sourceResponse(source: typeof catchScanSourcesTable.$inferSelect) {
+  const permissionReady = source.permissionStatus === "owner_confirmed" &&
+    Boolean(parseCleanHttpsUrl(source.permissionEvidenceUrl));
+  const credentialConfigured = Boolean(
+    source.credentialEnvName && process.env[source.credentialEnvName]?.trim(),
+  );
+  const connectionStatus = source.connectorKind === "manual"
+    ? "not_linked"
+    : !permissionReady
+      ? "permission_needed"
+      : source.connectorKind === "realworks_json" && !credentialConfigured
+        ? "credential_missing"
+        : "ready";
   return {
     id: source.id,
     name: source.name ?? null,
     url: source.url ?? null,
     sourceType: isCatchScannerSourceType(source.sourceType) ? source.sourceType : "manual",
+    connectorKind: ["manual", "rss", "json_api", "realworks_json"].includes(source.connectorKind)
+      ? source.connectorKind
+      : "manual",
     permissionStatus: isCatchScannerPermission(source.permissionStatus)
       ? source.permissionStatus
       : "needs_permission",
+    permissionEvidenceUrl: source.permissionEvidenceUrl ?? null,
+    permissionConfirmedAt: source.permissionConfirmedAt?.toISOString() ?? null,
+    credentialConfigured,
     targetIds: (source.targetIds ?? []).filter(isCatchScannerTargetId),
-    connectionStatus: "not_linked" as const,
+    connectionStatus,
     lastRunAt: source.lastRunAt?.toISOString() ?? null,
-    lastRunStatus: source.lastRunStatus === "empty" || source.lastRunStatus === "failed"
+    lastRunStatus: source.lastRunStatus === "empty" || source.lastRunStatus === "failed" ||
+      source.lastRunStatus === "completed" || source.lastRunStatus === "partial"
       ? source.lastRunStatus
       : source.lastRunStatus === "skipped"
         ? "skipped"
@@ -110,6 +129,9 @@ function candidateResponse(candidate: typeof catchScanCandidatesTable.$inferSele
     citationExcerpt: candidate.citationExcerpt,
     featureEvidence: candidate.featureEvidence && typeof candidate.featureEvidence === "object"
       ? candidate.featureEvidence
+      : {},
+    enrichmentEvidence: candidate.enrichmentEvidence && typeof candidate.enrichmentEvidence === "object"
+      ? candidate.enrichmentEvidence
       : {},
     matchScore: candidate.matchScore ?? null,
     scoreExplanation: Array.isArray(candidate.scoreExplanation) ? candidate.scoreExplanation : [],
@@ -260,6 +282,22 @@ router.post("/admin/catch-scanner/sources", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Bron vereist een HTTPS-adres, geldig bron-type, toestemmingstatus en scan-doel." });
     return;
   }
+  const connectorKind = parsed.data.connectorKind ?? (
+    parsed.data.sourceType === "rss" ? "rss" :
+      parsed.data.sourceType === "manual" ? "manual" :
+        "json_api"
+  );
+  if (
+    (connectorKind === "rss" && parsed.data.sourceType !== "rss") ||
+    (connectorKind === "json_api" && !["api", "open_data"].includes(parsed.data.sourceType)) ||
+    (connectorKind === "realworks_json" && parsed.data.sourceType !== "api") ||
+    (parsed.data.permissionStatus === "owner_confirmed" && connectorKind !== "manual" &&
+      !safeSourceUrl(parsed.data.permissionEvidenceUrl)) ||
+    (connectorKind === "realworks_json" && !parsed.data.credentialEnvName?.trim())
+  ) {
+    res.status(400).json({ error: "Controleer connector-type, toestemmingsbewijs en de naam van de credential-omgevingsvariabele." });
+    return;
+  }
   try {
     const { db } = requireDb();
     const [created] = await db.insert(catchScanSourcesTable).values({
@@ -267,6 +305,13 @@ router.post("/admin/catch-scanner/sources", async (req, res): Promise<void> => {
       name: parsed.data.name.trim(),
       url: new URL(parsed.data.url).toString(),
       sourceType: parsed.data.sourceType,
+      connectorKind,
+      credentialEnvName: parsed.data.credentialEnvName?.trim() || null,
+      permissionEvidenceUrl: parsed.data.permissionEvidenceUrl
+        ? new URL(parsed.data.permissionEvidenceUrl).toString()
+        : null,
+      permissionConfirmedAt: parsed.data.permissionStatus === "owner_confirmed" ? new Date() : null,
+      permissionConfirmedBy: parsed.data.permissionStatus === "owner_confirmed" ? actorId : null,
       permissionStatus: parsed.data.permissionStatus,
       targetIds: [...new Set(parsed.data.targetIds)],
       createdBy: actorId,
@@ -309,10 +354,34 @@ router.patch("/admin/catch-scanner/sources/:id", async (req, res): Promise<void>
     res.status(400).json({ error: "Selecteer minimaal één geldig scan-doel." });
     return;
   }
+  if (
+    parsed.data.credentialEnvName !== undefined &&
+    parsed.data.credentialEnvName !== null &&
+    !/^[A-Z_][A-Z0-9_]{0,127}$/u.test(parsed.data.credentialEnvName.trim())
+  ) {
+    res.status(400).json({ error: "Vul alleen de naam van een omgevingsvariabele in, nooit de geheime waarde." });
+    return;
+  }
+  if (
+    parsed.data.permissionStatus === "owner_confirmed" &&
+    !safeSourceUrl(parsed.data.permissionEvidenceUrl)
+  ) {
+    res.status(400).json({ error: "Een bron voor geautomatiseerde verwerking vereist een HTTPS-link naar het toestemmingsbewijs." });
+    return;
+  }
   try {
     const { db } = requireDb();
     const [updated] = await db.update(catchScanSourcesTable).set({
       ...(parsed.data.permissionStatus ? { permissionStatus: parsed.data.permissionStatus } : {}),
+      ...(parsed.data.permissionEvidenceUrl !== undefined
+        ? { permissionEvidenceUrl: parsed.data.permissionEvidenceUrl ? new URL(parsed.data.permissionEvidenceUrl).toString() : null }
+        : {}),
+      ...(parsed.data.credentialEnvName !== undefined
+        ? { credentialEnvName: parsed.data.credentialEnvName?.trim() || null }
+        : {}),
+      ...(parsed.data.permissionStatus === "owner_confirmed"
+        ? { permissionConfirmedAt: new Date(), permissionConfirmedBy: actorId }
+        : {}),
       ...(parsed.data.targetIds ? { targetIds: [...new Set(parsed.data.targetIds)] } : {}),
       updatedAt: new Date(),
       updatedBy: actorId,
