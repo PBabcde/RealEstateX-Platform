@@ -857,6 +857,14 @@ const STARTUP_TABLE_STATEMENTS = [
        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_permission_check"
          CHECK ("permission_status" IN ('needs_permission', 'owner_confirmed', 'revoked')) NOT VALID;
      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_connector_kind_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
+        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_connector_kind_check"
+          CHECK ("connector_kind" IN ('manual', 'rss', 'json_api', 'realworks_json')) NOT VALID;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_credential_env_name_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
+        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_credential_env_name_check"
+          CHECK ("credential_env_name" IS NULL OR "credential_env_name" ~ '^[A-Z_][A-Z0-9_]{0,127}$') NOT VALID;
+      END IF;
    END
    $$`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_sources_tenant_url_key"
@@ -1020,6 +1028,7 @@ const STARTUP_TABLE_STATEMENTS = [
       REFERENCES "tenants" ("id") ON DELETE CASCADE,
     "source_id" uuid REFERENCES "catch_scan_sources" ("id") ON DELETE SET NULL,
     "run_id" uuid REFERENCES "catch_scan_runs" ("id") ON DELETE SET NULL,
+    "connector_run_id" uuid REFERENCES "catch_connector_runs" ("id") ON DELETE SET NULL,
     "catch_id" uuid REFERENCES "homepage_catch_of_the_day" ("id") ON DELETE SET NULL,
     "target_id" varchar(48) NOT NULL,
     "day_key" date NOT NULL,
@@ -1048,6 +1057,7 @@ const STARTUP_TABLE_STATEMENTS = [
     ADD COLUMN IF NOT EXISTS "tenant_id" uuid DEFAULT '00000000-0000-0000-0000-000000000001',
     ADD COLUMN IF NOT EXISTS "source_id" uuid,
     ADD COLUMN IF NOT EXISTS "run_id" uuid,
+    ADD COLUMN IF NOT EXISTS "connector_run_id" uuid,
     ADD COLUMN IF NOT EXISTS "catch_id" uuid,
     ADD COLUMN IF NOT EXISTS "target_id" varchar(48),
     ADD COLUMN IF NOT EXISTS "day_key" date,
@@ -1103,6 +1113,10 @@ const STARTUP_TABLE_STATEMENTS = [
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_run_id_catch_scan_runs_id_fk"
          FOREIGN KEY ("run_id") REFERENCES "catch_scan_runs" ("id") ON DELETE SET NULL NOT VALID;
      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_connector_run_id_catch_connector_runs_id_fk' AND conrelid = 'catch_scan_candidates'::regclass) THEN
+        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_connector_run_id_catch_connector_runs_id_fk"
+          FOREIGN KEY ("connector_run_id") REFERENCES "catch_connector_runs" ("id") ON DELETE SET NULL NOT VALID;
+      END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_candidates_catch_id_homepage_catch_of_the_day_id_fk' AND conrelid = 'catch_scan_candidates'::regclass) THEN
        ALTER TABLE "catch_scan_candidates" ADD CONSTRAINT "catch_scan_candidates_catch_id_homepage_catch_of_the_day_id_fk"
          FOREIGN KEY ("catch_id") REFERENCES "homepage_catch_of_the_day" ("id") ON DELETE SET NULL NOT VALID;
@@ -1116,6 +1130,8 @@ const STARTUP_TABLE_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "catch_scan_candidates_source_external_id_key"
     ON "catch_scan_candidates" ("tenant_id", "source_id", "external_id")
     WHERE "external_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "catch_scan_candidates_connector_run_idx"
+    ON "catch_scan_candidates" ("tenant_id", "connector_run_id")`,
   `CREATE INDEX IF NOT EXISTS "catch_scan_candidates_tenant_day_status_score_idx"
     ON "catch_scan_candidates" ("tenant_id", "day_key", "status", "match_score")`,
 ] as const;

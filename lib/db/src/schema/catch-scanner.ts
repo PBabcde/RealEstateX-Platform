@@ -135,6 +135,7 @@ export const catchScanCandidatesTable = pgTable(
       .references(() => tenantsTable.id, { onDelete: "cascade" }),
     sourceId: uuid("source_id").references(() => catchScanSourcesTable.id, { onDelete: "set null" }),
     runId: uuid("run_id").references(() => catchScanRunsTable.id, { onDelete: "set null" }),
+    connectorRunId: uuid("connector_run_id"),
     catchId: uuid("catch_id").references(() => homepageCatchTable.id, { onDelete: "set null" }),
     targetId: varchar("target_id", { length: 48 }).notNull(),
     dayKey: date("day_key", { mode: "string" }).notNull(),

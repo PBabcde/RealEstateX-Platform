@@ -3348,13 +3348,14 @@ components:
         explanation: { type: string }
     CatchScannerCandidate:
       type: object
-      required: [id, targetId, dayKey, sourceName, sourceUrl, title, address, location, askingPrice, citationExcerpt, featureEvidence, matchScore, scoreExplanation, status, catchId, createdAt]
+      required: [id, targetId, dayKey, sourceName, sourceUrl, title, address, location, askingPrice, citationExcerpt, featureEvidence, matchScore, scoreExplanation, status, catchId, createdAt, connectorRunId]
       properties:
         id: { type: string, format: uuid }
         targetId:
           $ref: "#/components/schemas/CatchScannerTargetId"
         dayKey: { type: string, format: date }
         sourceId: { type: [string, "null"], format: uuid }
+        connectorRunId: { type: [string, "null"], format: uuid }
         sourceName: { type: string }
         sourceUrl: { type: string, format: uri }
         title: { type: string }

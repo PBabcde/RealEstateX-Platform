@@ -189,7 +189,29 @@ try {
   if (savedConcept.title !== "Testobject uit Funda" || !savedConcept.status || !savedConcept.unpublished || !savedConcept.target) {
     throw new Error(`Concept werd niet als ongepubliceerd Ring 1-concept bewaard: ${JSON.stringify(savedConcept)}`);
   }
-  console.log("Funda is direct en na verversen kiesbaar; Ring 1 vult; na eigenaarstoestemming is een ongepubliceerd concept vastgelegd.");
+  const beforeConnectorRun = await evaluate(`document.querySelectorAll('[data-testid^="card-private-scanner-candidate-"]').length`);
+  await evaluate(`document.querySelector('[data-testid="button-run-connector-engine"]').click()`);
+  await waitFor(
+    `document.querySelector('[data-testid="button-run-connector-engine"]')?.textContent?.includes("Bronnen verwerken")`,
+    "De connector-run toonde geen zichtbare verwerkingsstatus.",
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="status-connector-engine"]')?.textContent?.includes("Er zijn geen bronnen geregistreerd")`,
+    "De lege connector-run gaf geen eerlijke successtatus.",
+  );
+  await evaluate(`(() => {
+    window.sessionStorage.setItem("connector-engine-test-failure", "yes");
+    document.querySelector('[data-testid="button-run-connector-engine"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="error-connector-engine"]')?.textContent?.includes("mislukt")`,
+    "De weigering gaf geen zichtbare foutmelding bij de actie.",
+  );
+  const afterConnectorFailure = await evaluate(`document.querySelectorAll('[data-testid^="card-private-scanner-candidate-"]').length`);
+  if (afterConnectorFailure !== beforeConnectorRun) {
+    throw new Error("Fout van de connector-run veranderde de kandidaatwachtrij.");
+  }
+  console.log("Bron is na refresh selecteerbaar; concept blijft privé; connector-run toont laden/succes/fout en fout laat de kandidaatstatus ongewijzigd.");
 } finally {
   socket?.close();
   browser?.kill("SIGTERM");

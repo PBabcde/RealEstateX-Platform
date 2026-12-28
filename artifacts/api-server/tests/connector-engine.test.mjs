@@ -1,0 +1,324 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import {
+  classifyConnectorNews,
+  fetchConnectorItems,
+  parseRssNews,
+} from "../src/lib/connector-engine.ts";
+
+const permissionUrl = "https://broker.example.test/terms";
+
+function source(overrides = {}) {
+  return {
+    id: randomUUID(),
+    name: "Test bron",
+    url: "https://open-data.example.test/feed",
+    sourceType: "open_data",
+    connectorKind: "json_api",
+    permissionStatus: "owner_confirmed",
+    permissionEvidenceUrl: permissionUrl,
+    credentialEnvName: null,
+    ...overrides,
+  };
+}
+
+test("the relevance classifier selects only the four approved topic groups", () => {
+  assert.equal(classifyConnectorNews("Subsidie voor verduurzaming", "Controleer de aanvraagtermijn." )?.topic, "subsidies");
+  assert.equal(classifyConnectorNews("Energieprijzen dalen", "Het energietarief verandert.")?.topic, "energy_prices");
+  assert.equal(classifyConnectorNews("Gemeente past omgevingsplan aan", "Het beleid voor woningbouw wijzigt.")?.topic, "municipal_policy");
+  assert.equal(classifyConnectorNews("Nieuwe woningsplitsingsregels", "De vergunning voor woningsplitsing verandert.")?.topic, "splitting_rules");
+  assert.equal(classifyConnectorNews("Algemene marktupdate", "Geen match met een toegestane categorie."), null);
+});
+
+test("RSS parsing keeps cited same-host items and ignores external article links", () => {
+  const xml = `<?xml version="1.0"?><rss><channel>
+    <item><title>Gemeente wijzigt subsidie</title><link>https://open-data.example.test/article/1</link>
+      <guid>item-1</guid><description><![CDATA[De gemeente publiceerde nieuwe subsidievoorwaarden.]]></description></item>
+    <item><title>Uitgaande link</title><link>https://other.example.test/article/2</link>
+      <guid>item-2</guid><description>Deze externe link hoort niet bij de bron.</description></item>
+  </channel></rss>`;
+  const parsed = parseRssNews(xml, "https://open-data.example.test/feed");
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].sourceUrl, "https://open-data.example.test/article/1");
+  assert.equal(parsed[0].externalId, "item-1");
+});
+
+test("manual, unapproved, uncredentialed API, and non-allowlisted sources do not fetch", async () => {
+  let calls = 0;
+  const fetcher = async () => {
+    calls += 1;
+    return new Response("{}");
+  };
+  const manual = await fetchConnectorItems(source({
+    sourceType: "manual",
+    connectorKind: "manual",
+  }), { fetcher });
+  const unapproved = await fetchConnectorItems(source({ permissionStatus: "needs_permission" }), { fetcher });
+  const realworksWithoutCredential = await fetchConnectorItems(source({
+    sourceType: "api",
+    connectorKind: "realworks_json",
+    credentialEnvName: null,
+    url: "https://feed.realworks.nl/api",
+  }), { fetcher });
+  const protectedApiWithoutValue = await fetchConnectorItems(source({
+    sourceType: "api",
+    connectorKind: "json_api",
+    credentialEnvName: "BROKER_FEED_TOKEN",
+  }), { fetcher, env: {} });
+  const notAllowlisted = await fetchConnectorItems(source(), { fetcher, env: {} });
+  const fundaEvenIfAllowlisted = await fetchConnectorItems(source({
+    sourceType: "open_data",
+    connectorKind: "json_api",
+    credentialEnvName: null,
+    url: "https://www.funda.nl/api/listings",
+  }), {
+    fetcher,
+    env: { CATCH_CONNECTOR_ALLOWED_HOSTS: "www.funda.nl" },
+  });
+  assert.equal(manual.errorCategory, "manual_review_only");
+  assert.equal(unapproved.status, "permission_needed");
+  assert.equal(realworksWithoutCredential.status, "credential_missing");
+  assert.equal(protectedApiWithoutValue.status, "credential_missing");
+  assert.equal(notAllowlisted.errorCategory, "host_not_allowlisted");
+  assert.equal(fundaEvenIfAllowlisted.errorCategory, "host_not_allowlisted");
+  assert.equal(calls, 0);
+});
+
+test("an allowlisted open-data JSON source returns only normalized same-host items", async () => {
+  const sourceRecord = source();
+  const itemUrl = "https://open-data.example.test/listing/42";
+  let seenUrl = "";
+  const fetcher = async (url, init) => {
+    seenUrl = String(url);
+    assert.equal(init.redirect, "error");
+    return new Response(JSON.stringify({
+      items: [
+        {
+          kind: "property",
+          externalId: "property-42",
+          title: "Bronvermelding van woning",
+          sourceUrl: itemUrl,
+          excerpt: "Deze bronvermelding bevat een controleerbare objectbeschrijving.",
+          address: "Teststraat 1",
+          featureEvidence: {
+            floor_area: {
+              value: "147 m²",
+              sourceUrl: itemUrl,
+              citationExcerpt: "In de bron staat een gebruiksoppervlak van 147 m².",
+            },
+          },
+        },
+        {
+          kind: "news",
+          externalId: "news-42",
+          title: "Nieuwe gemeentelijke subsidie",
+          sourceUrl: "https://outside.example.test/news/42",
+          excerpt: "De gemeente publiceerde nieuwe subsidievoorwaarden.",
+        },
+      ],
+    }), { status: 200 });
+  };
+  const result = await fetchConnectorItems(sourceRecord, {
+    fetcher,
+    env: { CATCH_CONNECTOR_ALLOWED_HOSTS: "open-data.example.test" },
+  });
+  assert.equal(seenUrl, sourceRecord.url);
+  assert.equal(result.status, "completed");
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].kind, "property");
+  assert.equal(result.items[0].sourceUrl, itemUrl);
+});
+
+const integrationDatabaseUrl = process.env.CATCH_CONNECTOR_ENGINE_TEST_DATABASE_URL;
+
+test("connector import stays a private concept and the Amsterdam daily run is idempotent", {
+  skip: !integrationDatabaseUrl,
+}, async () => {
+  const parsedUrl = new URL(integrationDatabaseUrl);
+  assert.ok(
+    ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname),
+    "connector engine integration requires loopback-only disposable PostgreSQL",
+  );
+  process.env.DATABASE_URL = integrationDatabaseUrl;
+  const { db, pool, initializeStartupTables, catchScanSourcesTable, catchScanCandidatesTable,
+    catchConnectorRunsTable, catchConnectorSourceRunsTable, newsfeedPostsTable, DEFAULT_TENANT_ID } =
+    await import("@workspace/db");
+  assert.ok(db && pool);
+  const { and, eq } = await import("drizzle-orm");
+  const { executeCatchConnectorRun } = await import("../src/routes/catch-connector-engine.ts");
+  const sourceId = randomUUID();
+  const sourceUrl = `https://connector-integration.invalid/${sourceId}/feed`;
+  const propertyUrl = `https://connector-integration.invalid/${sourceId}/listing`;
+  const now = new Date("2026-12-28T11:00:00.000Z");
+  const env = { CATCH_CONNECTOR_ALLOWED_HOSTS: "connector-integration.invalid" };
+  const runIds = [];
+
+  try {
+    await initializeStartupTables(pool);
+    const [registered] = await db.insert(catchScanSourcesTable).values({
+      id: sourceId,
+      tenantId: DEFAULT_TENANT_ID,
+      name: "Disposable permitted source",
+      url: sourceUrl,
+      sourceType: "open_data",
+      connectorKind: "json_api",
+      permissionStatus: "owner_confirmed",
+      permissionEvidenceUrl: "https://publisher.example.test/licence",
+      targetIds: ["ring1"],
+      createdBy: "test",
+    }).returning();
+    assert.ok(registered, "source registration must complete before it can be selected");
+
+    const payload = {
+      items: [
+        {
+          kind: "property",
+          externalId: `property-${sourceId}`,
+          title: "Testwoning uit toegestane bron",
+          sourceUrl: propertyUrl,
+          excerpt: "De bron beschrijft een woning met controleerbare kenmerken.",
+          address: `Teststraat ${sourceId.slice(0, 6)}`,
+          location: "Gorinchem",
+          askingPrice: 525000,
+          featureEvidence: {
+            floor_area: {
+              value: "147 m²",
+              sourceUrl: propertyUrl,
+              citationExcerpt: "De listing vermeldt expliciet 147 m² gebruiksoppervlakte.",
+            },
+            asking_price: {
+              value: "525000",
+              sourceUrl: propertyUrl,
+              citationExcerpt: "De listing vermeldt expliciet de vraagprijs van 525000 euro.",
+            },
+          },
+        },
+        {
+          kind: "news",
+          externalId: `news-${sourceId}`,
+          title: "Gemeente publiceert nieuwe subsidie",
+          sourceUrl: `https://connector-integration.invalid/${sourceId}/news`,
+          excerpt: "De gemeente publiceerde een nieuwe subsidie voor woningverbetering.",
+        },
+      ],
+    };
+    let fetchCalls = 0;
+    const fetcher = async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify(payload), { status: 200 });
+    };
+    const propertyLookup = async () => ({
+      status: "matched",
+      message: "Fixture",
+      searchScope: "address",
+      areaSummaries: [],
+      sourceStates: [],
+      results: [{
+        address: `Teststraat ${sourceId.slice(0, 6)}`,
+        municipality: "Gorinchem",
+        energyLabel: null,
+        wozValueEur: null,
+        buildYear: 1915,
+        usePurposes: ["woonfunctie", "winkelfunctie"],
+        buildingStatus: "pand in gebruik",
+        evidence: {
+          address: {
+            value: `Teststraat ${sourceId.slice(0, 6)}`,
+            sourceName: "PDOK Locatieserver",
+            sourceUrl: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup?id=fixture",
+            retrievedAt: now.toISOString(),
+            citationExcerpt: "PDOK bevestigt dit testadres in Gorinchem.",
+          },
+          floorAreaSqm: {
+            value: "133 m²",
+            sourceName: "BAG · PDOK OGC API",
+            sourceUrl: "https://api.pdok.nl/bzk/bag/ogc/v2/collections/verblijfsobjecten/items/fixture",
+            retrievedAt: now.toISOString(),
+            citationExcerpt: "BAG registreert 133 m² voor de woon- en winkelfunctie.",
+          },
+          buildYear: {
+            value: "1915",
+            sourceName: "BAG · PDOK OGC API",
+            sourceUrl: "https://api.pdok.nl/bzk/bag/ogc/v2/collections/panden/items/fixture",
+            retrievedAt: now.toISOString(),
+            citationExcerpt: "BAG registreert bouwjaar 1915.",
+          },
+        },
+        criteria: [],
+        score: { positivePoints: 0, knownCriteria: 0, totalCriteria: 8 },
+      }],
+    });
+
+    const first = await executeCatchConnectorRun({
+      trigger: "cron",
+      actorId: "integration-test",
+      now,
+      env,
+      fetcher,
+      propertyLookup,
+      sourceIds: [sourceId],
+    });
+    assert.equal(first.status, "completed", JSON.stringify(first));
+    assert.equal(first.candidateCount, 1, JSON.stringify(first));
+    assert.equal(first.newsCount, 1);
+    assert.equal(first.sourceResults.length, 1);
+    assert.equal(first.sourceResults[0].status, "completed");
+    runIds.push(first.id);
+    const [candidate] = await db.select().from(catchScanCandidatesTable)
+      .where(and(eq(catchScanCandidatesTable.sourceId, sourceId), eq(catchScanCandidatesTable.tenantId, DEFAULT_TENANT_ID)));
+    assert.equal(candidate.status, "concept");
+    assert.equal(candidate.intakeType, "permitted_feed");
+    assert.equal(candidate.matchScore, 0);
+    assert.equal(candidate.featureEvidence.floor_area.value, "147 m²");
+    assert.equal(candidate.enrichmentEvidence.floorAreaSqm.value, "133 m²");
+    const [news] = await db.select().from(newsfeedPostsTable)
+      .where(eq(newsfeedPostsTable.sourceId, sourceId));
+    assert.equal(news.isPublished, true);
+    assert.equal(news.isAutomated, true);
+    assert.equal(news.sourceTopic, "subsidies");
+
+    const duplicate = await executeCatchConnectorRun({
+      trigger: "cron",
+      actorId: "integration-test",
+      now,
+      env,
+      fetcher,
+      propertyLookup,
+      sourceIds: [sourceId],
+    });
+    assert.equal(duplicate.id, first.id);
+    assert.equal(fetchCalls, 1);
+    assert.equal((await db.select().from(catchConnectorRunsTable)
+      .where(eq(catchConnectorRunsTable.id, first.id))).length, 1);
+    const nextDay = await executeCatchConnectorRun({
+      trigger: "cron",
+      actorId: "integration-test",
+      now: new Date("2026-12-29T11:00:00.000Z"),
+      env,
+      fetcher,
+      propertyLookup,
+      sourceIds: [sourceId],
+    });
+    runIds.push(nextDay.id);
+    assert.notEqual(nextDay.id, first.id);
+    assert.equal(nextDay.status, "empty");
+    assert.equal(nextDay.candidateCount, 0);
+    assert.equal(nextDay.newsCount, 0);
+    assert.equal(fetchCalls, 2);
+    assert.equal((await db.select().from(catchScanCandidatesTable)
+      .where(eq(catchScanCandidatesTable.sourceId, sourceId))).length, 1);
+    assert.equal((await db.select().from(newsfeedPostsTable)
+      .where(eq(newsfeedPostsTable.sourceId, sourceId))).length, 1);
+  } finally {
+    await db.delete(newsfeedPostsTable).where(eq(newsfeedPostsTable.sourceId, sourceId));
+    await db.delete(catchScanCandidatesTable).where(eq(catchScanCandidatesTable.sourceId, sourceId));
+    await db.delete(catchConnectorSourceRunsTable).where(eq(catchConnectorSourceRunsTable.sourceId, sourceId));
+    if (runIds.length) {
+      const { inArray } = await import("drizzle-orm");
+      await db.delete(catchConnectorRunsTable).where(inArray(catchConnectorRunsTable.id, runIds));
+    }
+    await db.delete(catchScanSourcesTable).where(eq(catchScanSourcesTable.id, sourceId));
+    await pool.end();
+  }
+});

@@ -70,6 +70,7 @@ function queryKey(name: string) {
 }
 
 export const getGetAdminCatchScannerQueryKey = () => queryKey("dashboard");
+export const getListCatchConnectorEngineRunsQueryKey = () => queryKey("connector-runs");
 export const getListAdminHomepageCatchItemsQueryKey = () => queryKey("admin-catches");
 export const getListHomepageCatchArchiveQueryKey = () => queryKey("catch-archive");
 export const getListHomepageCatchesQueryKey = () => queryKey("public-catches");
@@ -92,6 +93,13 @@ export function useGetAdminCatchScanner(options?: { query?: { queryKey?: readonl
   });
 }
 
+export function useListCatchConnectorEngineRuns(options?: { query?: { queryKey?: readonly unknown[] } }) {
+  return useQuery({
+    queryKey: options?.query?.queryKey ?? getListCatchConnectorEngineRunsQueryKey(),
+    queryFn: async () => [],
+  });
+}
+
 function useFixtureMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
   options?: { mutation?: { onSuccess?: (result: TResult) => unknown } },
@@ -109,6 +117,10 @@ export function useCreateCatchScannerSource(options?: { mutation?: { onSuccess?:
     const source: CatchScannerSource = {
       ...data,
       id: "funda-source",
+      connectorKind: data.connectorKind ?? "manual",
+      permissionEvidenceUrl: data.permissionEvidenceUrl ?? null,
+      permissionConfirmedAt: null,
+      credentialConfigured: false,
       connectionStatus: "not_linked",
       lastRunAt: null,
       lastRunStatus: null,
@@ -136,6 +148,29 @@ export function useUpdateCatchScannerSettings(options?: { mutation?: { onSuccess
 
 export function useRunCatchScanner(options?: { mutation?: { onSuccess?: () => unknown } }) {
   return useFixtureMutation(async () => [], options);
+}
+
+export function useRunCatchConnectorEngine(options?: { mutation?: { onSuccess?: () => unknown } }) {
+  return useFixtureMutation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    if (window.sessionStorage.getItem("connector-engine-test-failure") === "yes") {
+      throw new Error("fixture failure");
+    }
+    return {
+      id: "fixture-run",
+      runKey: "pin:2026-12-28:fixture",
+      trigger: "pin" as const,
+      status: "empty" as const,
+      sourceCount: 0,
+      candidateCount: 0,
+      newsCount: 0,
+      failureCount: 0,
+      safeSummary: "Er zijn geen bronnen geregistreerd; er is niets opgehaald.",
+      startedAt: "2026-12-28T00:00:00.000Z",
+      completedAt: "2026-12-28T00:00:00.000Z",
+      sourceResults: [],
+    };
+  }, options);
 }
 
 export function useCreateCatchScannerCandidate(options?: { mutation?: { onSuccess?: () => unknown } }) {

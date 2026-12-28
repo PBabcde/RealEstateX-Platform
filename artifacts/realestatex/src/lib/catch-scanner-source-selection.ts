@@ -15,7 +15,13 @@ export function getCatchScannerSourceOptions(sources: CatchScannerSource[]) {
         : "toestemming nodig",
     connectionLabel: source.connectionStatus === "not_linked"
       ? "niet gekoppeld"
-      : source.connectionStatus,
+      : source.connectionStatus === "ready"
+        ? "toestemming en configuratie aanwezig; endpoint nog niet bewezen"
+        : source.connectionStatus === "permission_needed"
+          ? "toestemmingsbewijs nodig"
+          : source.connectionStatus === "credential_missing"
+            ? "credential ontbreekt"
+            : source.connectionStatus,
   }));
 }
 

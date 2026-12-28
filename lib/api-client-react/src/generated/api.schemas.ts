@@ -935,12 +935,24 @@ export interface CatchScannerScoreCriterion {
   explanation: string;
 }
 
+export interface ConnectorFieldEvidence {
+  value: string;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: string;
+  citationExcerpt: string;
+}
+
+export type CatchScannerCandidateEnrichmentEvidence = {[key: string]: ConnectorFieldEvidence};
+
 export interface CatchScannerCandidate {
   id: string;
   targetId: CatchScannerTargetId;
   dayKey: string;
   /** @nullable */
   sourceId?: string | null;
+  /** @nullable */
+  connectorRunId: string | null;
   sourceName: string;
   sourceUrl: string;
   title: string;
@@ -965,17 +977,6 @@ export interface CatchScannerCandidate {
   catchId: string | null;
   createdAt: string;
 }
-
-export interface ConnectorFieldEvidence {
-  value: string;
-  sourceName: string;
-  sourceUrl: string;
-  retrievedAt: string;
-  citationExcerpt: string;
-  archiveCandidates?: CatchScannerCandidate[];
-}
-
-export type CatchScannerCandidateEnrichmentEvidence = {[key: string]: ConnectorFieldEvidence};
 
 export interface CatchScannerCandidateInput {
   targetId: CatchScannerTargetId;
@@ -1031,6 +1032,7 @@ export interface CatchScannerDashboard {
   targets: CatchScannerTargetStatus[];
   sources: CatchScannerSource[];
   dailyCandidates: CatchScannerCandidate[];
+  archiveCandidates: CatchScannerCandidate[];
 }
 
 export type CatchConnectorEngineRunTrigger = typeof CatchConnectorEngineRunTrigger[keyof typeof CatchConnectorEngineRunTrigger];

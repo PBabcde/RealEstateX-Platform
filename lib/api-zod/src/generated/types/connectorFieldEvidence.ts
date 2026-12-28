@@ -5,7 +5,6 @@
  * RealEstateX property intelligence API
  * OpenAPI spec version: 0.1.0
  */
-import type { CatchScannerCandidate } from './catchScannerCandidate';
 
 export interface ConnectorFieldEvidence {
   value: string;
@@ -13,5 +12,4 @@ export interface ConnectorFieldEvidence {
   sourceUrl: string;
   retrievedAt: Date;
   citationExcerpt: string;
-  archiveCandidates?: CatchScannerCandidate[];
 }

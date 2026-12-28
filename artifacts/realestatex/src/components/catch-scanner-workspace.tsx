@@ -91,7 +91,6 @@ function stateLabel(state: string) {
     credential_missing: "Credential ontbreekt",
     completed: "Verwerkt",
     partial: "Gedeeltelijk verwerkt",
-    permission_needed: "Toestemmingsbewijs nodig",
   };
   return labels[state] ?? state;
 }
@@ -205,7 +204,7 @@ export function CatchScannerWorkspace() {
       setSourceError("Voeg een HTTPS-link naar het gecontroleerde toestemmingsbewijs toe.");
       return;
     }
-    if (connectorKind === "realworks_json" && !/^[A-Z_][A-Z0-9_]{0,127}$/u.test(sourceCredentialEnvName.trim())) {
+    if (sourceType === "api" && !/^[A-Z_][A-Z0-9_]{0,127}$/u.test(sourceCredentialEnvName.trim())) {
       setSourceError("Vul alleen de naam van de credential-omgevingsvariabele in, nooit de waarde.");
       return;
     }
@@ -215,7 +214,7 @@ export function CatchScannerWorkspace() {
         url: sourceUrl.trim(),
         sourceType,
         connectorKind,
-        credentialEnvName: connectorKind === "realworks_json" ? sourceCredentialEnvName.trim() : null,
+        credentialEnvName: sourceType === "api" ? sourceCredentialEnvName.trim() : null,
         permissionEvidenceUrl: sourcePermissionEvidenceUrl.trim() || null,
         permissionStatus: sourcePermission,
         targetIds: sourceTargets,
@@ -269,7 +268,7 @@ export function CatchScannerWorkspace() {
   }
   async function updatePermission(source: CatchScannerSource, permissionStatus: CatchScannerSource["permissionStatus"]) {
     const evidenceUrl = permissionEvidenceBySource[source.id]?.trim() || source.permissionEvidenceUrl || "";
-    if (permissionStatus === "owner_confirmed" && !isHttps(evidenceUrl)) {
+    if (permissionStatus === "owner_confirmed" && source.connectorKind !== "manual" && !isHttps(evidenceUrl)) {
       setLocalError("Vul eerst een geldige HTTPS-link naar het toestemmingsbewijs in.");
       return;
     }
@@ -373,7 +372,7 @@ export function CatchScannerWorkspace() {
                <label className="text-[10px] font-semibold">Toestemmingsbewijs-link<input type="url" value={permissionEvidenceBySource[source.id] ?? source.permissionEvidenceUrl ?? ""} onChange={(event) => setPermissionEvidenceBySource((current) => ({ ...current, [source.id]: event.target.value }))} className={field} placeholder="https://" data-testid={`input-source-permission-evidence-${source.id}`} /></label>
                <div className="flex flex-wrap items-end gap-2"><button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "owner_confirmed")} className="rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-confirm-source-permission-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Toestemming bevestigen"}</button>{source.permissionStatus !== "revoked" && <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "revoked")} className="rounded-lg border border-[#d9bdb4] px-2.5 py-2 text-[10px] font-bold text-[#8c5146] disabled:opacity-60" data-testid={`button-revoke-source-permission-${source.id}`}>Intrekken</button>}</div>
              </div>
-             <p className="mt-2 text-[10px] text-muted-foreground">{source.permissionStatus === "owner_confirmed" ? "Eigenaar bevestigde toestemming" : "Toestemming niet bevestigd"} · {source.credentialConfigured ? "credential-variabele aanwezig" : source.connectorKind === "realworks_json" ? "credential-variabele ontbreekt" : "geen credential nodig"}{source.permissionEvidenceUrl ? <> · <a href={source.permissionEvidenceUrl} target="_blank" rel="noreferrer" className="underline">toestemmingsbewijs openen</a></> : ""}</p>
+             <p className="mt-2 text-[10px] text-muted-foreground">{source.permissionStatus === "owner_confirmed" ? "Eigenaar bevestigde toestemming" : "Toestemming niet bevestigd"} · {source.credentialConfigured ? "credential-variabele aanwezig" : source.sourceType === "api" ? "credential-variabele ontbreekt" : "geen credential nodig"}{source.permissionEvidenceUrl ? <> · <a href={source.permissionEvidenceUrl} target="_blank" rel="noreferrer" className="underline">toestemmingsbewijs openen</a></> : ""}</p>
           </article>) : <p className="w-full rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground" data-testid="empty-scanner-sources">Nog geen bronnen geregistreerd.</p>}
         </div>
       </div>
@@ -388,7 +387,7 @@ export function CatchScannerWorkspace() {
             setConnectorKind(nextType === "manual" ? "manual" : nextType === "rss" ? "rss" : "json_api");
           }} className={field} data-testid="select-scanner-source-type"><option value="manual">Handmatige bron</option><option value="rss">RSS-feed</option><option value="api">API</option><option value="open_data">Open data-API</option></select></label>
           {(sourceType === "api" || sourceType === "open_data") && <label className="text-[11px] font-semibold">Connector<select value={connectorKind} onChange={(event) => setConnectorKind(event.target.value as typeof connectorKind)} className={field} data-testid="select-scanner-connector-kind">{sourceType === "api" && <option value="realworks_json">Realworks genormaliseerde JSON</option>}<option value="json_api">Genormaliseerde JSON API</option></select><span className="mt-1 block font-normal text-muted-foreground">De bron moet items leveren volgens het connectorcontract; er wordt niet gescrapet.</span></label>}
-          {connectorKind === "realworks_json" && <label className="text-[11px] font-semibold">Naam credential-variabele<input value={sourceCredentialEnvName} onChange={(event) => setSourceCredentialEnvName(event.target.value.toUpperCase())} className={field} maxLength={128} placeholder="REALWORKS_API_TOKEN" data-testid="input-connector-credential-env-name" /><span className="mt-1 block font-normal text-muted-foreground">Voer alleen de env-varnaam in. Zet de waarde apart in secrets; plak die nooit hier.</span></label>}
+          {sourceType === "api" && <label className="text-[11px] font-semibold">Naam credential-variabele<input value={sourceCredentialEnvName} onChange={(event) => setSourceCredentialEnvName(event.target.value.toUpperCase())} className={field} maxLength={128} placeholder="REALWORKS_API_TOKEN" data-testid="input-connector-credential-env-name" /><span className="mt-1 block font-normal text-muted-foreground">Voer alleen de env-varnaam in. Zet de waarde apart in secrets; plak die nooit hier.</span></label>}
           <label className="text-[11px] font-semibold">Toestemming<select value={sourcePermission} onChange={(event) => setSourcePermission(event.target.value as typeof sourcePermission)} className={field} data-testid="select-scanner-source-permission"><option value="needs_permission">Nog nodig</option><option value="owner_confirmed">Eigenaar bevestigd</option><option value="revoked">Ingetrokken</option></select><span className="mt-1 block font-normal text-muted-foreground">Bevestig alleen na controle van bronvoorwaarden/licentie.</span></label>
           <label className="text-[11px] font-semibold sm:col-span-2">Toestemmingsbewijs HTTPS-link<input type="url" value={sourcePermissionEvidenceUrl} onChange={(event) => setSourcePermissionEvidenceUrl(event.target.value)} className={field} placeholder="https://..." data-testid="input-create-source-permission-evidence" /><span className="mt-1 block font-normal text-muted-foreground">Verplicht voordat een RSS/API-connector mag ophalen.</span></label>
           <fieldset className="sm:col-span-2"><legend className="text-[11px] font-semibold">Actieve doelgebieden</legend><div className="mt-2 flex flex-wrap gap-2">{activeTargets.map((target) => <label key={target.id} className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 text-[10px]"><input type="checkbox" checked={sourceTargets.includes(target.id)} onChange={() => toggleSourceTarget(target.id)} className="accent-[#51755d]" data-testid={`checkbox-source-target-${target.id}`} />{target.label}</label>)}</div><p className="mt-2 text-[10px] text-muted-foreground">Portugal en Panama zijn in ontwikkeling en kunnen niet als actief doel worden toegevoegd.</p></fieldset>
@@ -412,7 +411,7 @@ export function CatchScannerWorkspace() {
         })}</div>
          {Object.keys(candidate.enrichmentEvidence ?? {}).length > 0 && <details className="mt-3 rounded-xl border border-border p-3" data-testid={`details-candidate-enrichment-${candidate.id}`}>
            <summary className="cursor-pointer text-[10px] font-bold">Afzonderlijke PDOK/BAG/EP-Online-registratievelden</summary>
-           <div className="mt-2 space-y-2">{Object.entries(candidate.enrichmentEvidence).map(([key, item]) => <div key={key} className="rounded-lg bg-muted/30 p-2 text-[10px]"><p className="font-semibold">{key}: {item.value}</p><p className="mt-1 text-muted-foreground">{item.sourceName} · {item.citationExcerpt}</p><a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex underline">{item.sourceUrl}</a></div>)}</div>
+           <div className="mt-2 space-y-2">{Object.entries(candidate.enrichmentEvidence ?? {}).map(([key, item]) => <div key={key} className="rounded-lg bg-muted/30 p-2 text-[10px]"><p className="font-semibold">{key}: {item.value}</p><p className="mt-1 text-muted-foreground">{item.sourceName} · {item.citationExcerpt}</p><a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex underline">{item.sourceUrl}</a></div>)}</div>
          </details>}
         {candidate.status === "concept" && <button type="button" onClick={() => void convert(candidate.id)} disabled={convertCandidate.isPending} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#b9d2c2] px-3.5 text-xs font-bold text-[#287b6a] disabled:opacity-60" data-testid={`button-convert-candidate-${candidate.id}`}><Check size={13} />{convertCandidate.isPending ? "Omzetten…" : "Maak ongepubliceerd Catch-concept"}</button>}
       </article>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-border p-5" data-testid="empty-private-candidates"><div className="flex gap-3"><CircleHelp size={16} className="mt-0.5 text-muted-foreground" /><div><p className="text-sm font-semibold">Nog geen dagelijkse concepten.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Er is geen automatische listingfeed. Een eigenaar kan hieronder alleen gegevens uit een geregistreerde bron met citaten vastleggen.</p></div></div></div>}

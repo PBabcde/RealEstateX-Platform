@@ -95,7 +95,9 @@ test("carousel cycles only over the supplied published list and has an honest em
 
 test("PIN scanner workspace makes no scraping, feed, or automatic publication claim", () => {
   assert.match(management, /<CatchScannerWorkspace \/>/u);
-  assert.match(scannerWorkspace, /voert geen webophaling uit/u);
+  assert.match(scannerWorkspace, /Alleen geregistreerde bronnen met vastgelegd toestemmingsbewijs worden opgehaald/u);
+  assert.match(scannerWorkspace, /geplakte links worden nooit opgehaald/u);
+  assert.match(scannerWorkspace, /Catches zijn niet gepubliceerd/u);
   assert.match(scannerWorkspace, /not_linked: "Niet gekoppeld"/u);
   assert.match(scannerWorkspace, /omzetten maakt uitsluitend een ongepubliceerd Catch-concept/u);
   assert.match(scannerWorkspace, /useCreateCatchScannerCandidate/u);

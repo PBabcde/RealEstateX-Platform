@@ -13,8 +13,8 @@ The authenticated PIN workspace can also start a run.
 - RSS and JSON sources require an owner-confirmed status and a URL documenting
   the source permission or licence. Revoked or undocumented sources are never
   fetched.
-- A Realworks JSON source also requires a credential *environment variable
-  name* in the registry and that variable's value in the runtime secrets. The
+- An API source, including Realworks JSON, also requires a credential
+  *environment variable name* in the registry and that variable's value in the runtime secrets. The
   value is sent as a bearer token and is never persisted or written to logs.
 - `CATCH_CONNECTOR_ALLOWED_HOSTS` is a comma-separated runtime allowlist for
   non-Realworks hosts. Realworks endpoints are restricted to `realworks.nl`

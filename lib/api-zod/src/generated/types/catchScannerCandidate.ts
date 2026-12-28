@@ -17,6 +17,8 @@ export interface CatchScannerCandidate {
   dayKey: Date;
   /** @nullable */
   sourceId?: string | null;
+  /** @nullable */
+  connectorRunId: string | null;
   sourceName: string;
   sourceUrl: string;
   title: string;

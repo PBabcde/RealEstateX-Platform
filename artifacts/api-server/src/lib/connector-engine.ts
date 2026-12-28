@@ -128,8 +128,18 @@ export function classifyConnectorNews(
 
 function isAllowedConnectorHost(source: EngineSource, env: NodeJS.ProcessEnv): boolean {
   const url = parseCleanHttpsUrl(source.url);
-  if (!url || url.hostname.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/u.test(url.hostname)) return false;
+  if (
+    !url ||
+    url.port ||
+    url.hostname.includes(":") ||
+    url.hostname === "localhost" ||
+    url.hostname.endsWith(".localhost") ||
+    url.hostname.endsWith(".local") ||
+    url.hostname.endsWith(".internal") ||
+    /^\d{1,3}(?:\.\d{1,3}){3}$/u.test(url.hostname)
+  ) return false;
   const host = url.hostname.toLowerCase();
+  if (host === "funda.nl" || host.endsWith(".funda.nl")) return false;
   if (host === "realworks.nl" || host.endsWith(".realworks.nl")) return true;
   const allowed = (env.CATCH_CONNECTOR_ALLOWED_HOSTS ?? "")
     .split(",")
@@ -159,7 +169,9 @@ export function plainText(value: string): string {
 
 function xmlTag(block: string, name: string): string {
   const match = block.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`, "iu"));
-  return match?.[1] ? cleanText(match[1]) : "";
+  return match?.[1]
+    ? cleanText(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/giu, "$1"))
+    : "";
 }
 
 export function parseRssNews(xml: string, sourceUrl: string): NormalizedNewsItem[] {
@@ -212,9 +224,6 @@ export async function fetchConnectorItems(
   ) {
     return { status: "connector_unavailable", items: [], errorCategory: "connector_type_mismatch" };
   }
-  if (!isAllowedConnectorHost(source, env)) {
-    return { status: "connector_unavailable", items: [], errorCategory: "host_not_allowlisted" };
-  }
   const url = parseCleanHttpsUrl(source.url);
   if (!url) return { status: "connector_unavailable", items: [], errorCategory: "invalid_source_url" };
 
@@ -222,12 +231,15 @@ export async function fetchConnectorItems(
   if (envName && !/^[A-Z_][A-Z0-9_]{0,127}$/u.test(envName)) {
     return { status: "connector_unavailable", items: [], errorCategory: "credential_env_name_invalid" };
   }
-  if (source.connectorKind === "realworks_json" && !envName) {
+  if (source.sourceType === "api" && !envName) {
     return { status: "credential_missing", items: [], errorCategory: "credential_env_name_missing" };
   }
   const credential = envName ? env[envName]?.trim() : undefined;
-  if (source.connectorKind === "realworks_json" && !credential) {
+  if (source.sourceType === "api" && !credential) {
     return { status: "credential_missing", items: [], errorCategory: "credential_missing" };
+  }
+  if (!isAllowedConnectorHost(source, env)) {
+    return { status: "connector_unavailable", items: [], errorCategory: "host_not_allowlisted" };
   }
 
   try {

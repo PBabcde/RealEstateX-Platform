@@ -34,9 +34,17 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
       SELECT
         (SELECT count(*)::int FROM catch_scan_sources) AS sources,
         (SELECT count(*)::int FROM catch_scan_candidates) AS candidates,
-        (SELECT count(*)::int FROM homepage_catch_of_the_day) AS catches
+        (SELECT count(*)::int FROM homepage_catch_of_the_day) AS catches,
+        (SELECT count(*)::int FROM catch_connector_runs) AS connector_runs,
+        (SELECT count(*)::int FROM catch_connector_source_runs) AS connector_source_runs
     `);
-    assert.deepEqual(afterEmptyStartup.rows[0], { sources: 0, candidates: 0, catches: 0 });
+    assert.deepEqual(afterEmptyStartup.rows[0], {
+      sources: 0,
+      candidates: 0,
+      catches: 0,
+      connector_runs: 0,
+      connector_source_runs: 0,
+    });
 
     const sourceId = randomUUID();
     const candidateId = randomUUID();
@@ -133,8 +141,9 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
     await initializeStartupTables(legacyPool);
     await initializeStartupTables(legacyPool);
     const legacySource = await legacyPool.query(`
-      SELECT id, name, url, source_type, permission_status, target_ids,
-             last_run_status, tenant_id
+       SELECT id, name, url, source_type, connector_kind, credential_env_name,
+              permission_evidence_url, permission_status, target_ids,
+              last_run_status, tenant_id
       FROM catch_scan_sources WHERE id = $1
     `, [legacySourceId]);
     assert.equal(legacySource.rowCount, 1);
@@ -142,11 +151,16 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
     assert.equal(legacySource.rows[0].name, "Legacy source row");
     assert.equal(legacySource.rows[0].url, "https://legacy.invalid/catalog");
     assert.equal(legacySource.rows[0].source_type, "manual");
+    assert.equal(legacySource.rows[0].connector_kind, "manual");
+    assert.equal(legacySource.rows[0].credential_env_name, null);
+    assert.equal(legacySource.rows[0].permission_evidence_url, null);
     assert.equal(legacySource.rows[0].permission_status, "needs_permission");
     assert.deepEqual(legacySource.rows[0].target_ids, []);
     assert.equal(legacySource.rows[0].last_run_status, null);
     const legacyCandidate = await legacyPool.query(`
-      SELECT id, source_id, source_url, title, status, feature_evidence, intake_type
+       SELECT id, source_id, source_url, title, status, feature_evidence,
+              connector_run_id,
+              enrichment_evidence, external_id, intake_type
       FROM catch_scan_candidates WHERE id = $1
     `, [legacyCandidateId]);
     assert.equal(legacyCandidate.rowCount, 1);
@@ -156,6 +170,9 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
     assert.equal(legacyCandidate.rows[0].title, "Legacy candidate row");
     assert.equal(legacyCandidate.rows[0].status, "concept");
     assert.deepEqual(legacyCandidate.rows[0].feature_evidence, {});
+    assert.equal(legacyCandidate.rows[0].connector_run_id, null);
+    assert.deepEqual(legacyCandidate.rows[0].enrichment_evidence, {});
+    assert.equal(legacyCandidate.rows[0].external_id, null);
     assert.equal(legacyCandidate.rows[0].intake_type, "scanner");
     const legacyIndex = await legacyPool.query(`
       SELECT indexname FROM pg_indexes

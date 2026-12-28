@@ -129,8 +129,10 @@ async function runOneSource(
 
   if (result.status === "completed") {
     for (const entry of result.items) {
+      let stage = "candidate_prepare";
       try {
         if (entry.kind === "news") {
+          stage = "news_insert";
           const classified = classifyConnectorNews(entry.title, entry.excerpt);
           if (!classified) continue;
           const [inserted] = await database.insert(newsfeedPostsTable).values({
@@ -155,6 +157,7 @@ async function runOneSource(
 
         const targetId = source.targetIds[0];
         if (!targetId) continue;
+        stage = "property_enrichment";
         const sourceFeatureEvidence = itemEvidence(entry) ?? {};
         const evidencedPrice = sourceFeatureEvidence.asking_price?.value.trim() === String(entry.askingPrice)
           ? entry.askingPrice
@@ -168,6 +171,7 @@ async function runOneSource(
           ...(sourceFeatureEvidence.energy_label ? {} : mappedEvidence.energy_label ? { energy_label: mappedEvidence.energy_label } : {}),
           ...(mappedEvidence.build_year ? { build_year: mappedEvidence.build_year } : {}),
         };
+        stage = "candidate_validate";
         const checked = validateScannerCandidate({
           targetId,
           title: entry.title,
@@ -184,17 +188,23 @@ async function runOneSource(
           permissionStatus: source.permissionStatus,
           targetIds: source.targetIds,
         });
-        if (!checked.ok) continue;
+        if (!checked.ok) {
+          result = { ...result, errorCategory: "candidate_validation_failed" };
+          continue;
+        }
+        stage = "candidate_score";
         const score = scoreCatchScannerCandidate({
           sourceUrl: checked.sourceUrl,
           location: entry.location ?? enrichment.municipality ?? undefined,
           askingPrice: evidencedPrice,
           featureEvidence,
         });
+        stage = "candidate_insert";
         const [inserted] = await database.insert(catchScanCandidatesTable).values({
           tenantId: DEFAULT_TENANT_ID,
           sourceId: source.id,
-          runId,
+          runId: null,
+          connectorRunId: runId,
           targetId,
           dayKey: getAmsterdamDayKey(now),
           sourceName: source.name,
@@ -216,15 +226,32 @@ async function runOneSource(
           createdBy: actorId,
         }).onConflictDoNothing().returning({ id: catchScanCandidatesTable.id });
         if (inserted) candidateCount += 1;
-      } catch {
-        result = { ...result, errorCategory: "feed_item_rejected" };
+      } catch (error) {
+        const rawCode = error && typeof error === "object" &&
+          "code" in error && typeof error.code === "string" &&
+          /^[0-9A-Z_]{1,32}$/u.test(error.code)
+          ? error.code
+          : undefined;
+        const cause = error && typeof error === "object" && "cause" in error ? error.cause : undefined;
+        const causeCode = cause && typeof cause === "object" &&
+          "code" in cause && typeof cause.code === "string" &&
+          /^[0-9A-Z_]{1,32}$/u.test(cause.code)
+          ? cause.code
+          : undefined;
+        const dbCode = rawCode ?? causeCode;
+        const code = dbCode
+          ? `database_${dbCode}`
+          : `${stage}_failed`;
+        result = { ...result, errorCategory: code };
       }
     }
   }
 
-  const status = result.status === "completed" && candidateCount === 0 && newsCount === 0
-    ? "empty"
-    : result.status;
+  const status = result.errorCategory
+    ? "failed"
+    : result.status === "completed" && candidateCount === 0 && newsCount === 0
+      ? "empty"
+      : result.status;
   const [saved] = await database.insert(catchConnectorSourceRunsTable).values({
     tenantId: DEFAULT_TENANT_ID,
     runId,
@@ -257,6 +284,7 @@ export async function executeCatchConnectorRun(options: {
   env?: NodeJS.ProcessEnv;
   fetcher?: typeof fetch;
   propertyLookup?: typeof lookupPropertyEnrichment;
+  sourceIds?: string[];
 }): Promise<ReturnType<typeof runResponse>> {
   const { db: database } = requireDb();
   if (!database) throw new Error("Connector engine requires PostgreSQL.");
@@ -290,8 +318,10 @@ export async function executeCatchConnectorRun(options: {
   let newsCount = 0;
   let failureCount = 0;
   let eligibleSourceCount = 0;
+  const sourceConditions = [eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID)];
+  if (options.sourceIds) sourceConditions.push(inArray(catchScanSourcesTable.id, options.sourceIds));
   const sourceRows = await database.select().from(catchScanSourcesTable)
-    .where(eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID))
+    .where(and(...sourceConditions))
     .orderBy(desc(catchScanSourcesTable.createdAt))
     .limit(MAX_SOURCES_PER_RUN);
   for (const row of sourceRows) {

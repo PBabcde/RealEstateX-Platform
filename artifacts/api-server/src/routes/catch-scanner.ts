@@ -81,7 +81,7 @@ function sourceResponse(source: typeof catchScanSourcesTable.$inferSelect) {
     ? "not_linked"
     : !permissionReady
       ? "permission_needed"
-      : source.connectorKind === "realworks_json" && !credentialConfigured
+      : source.sourceType === "api" && !credentialConfigured
         ? "credential_missing"
         : "ready";
   return {
@@ -120,6 +120,7 @@ function candidateResponse(candidate: typeof catchScanCandidatesTable.$inferSele
     targetId: isCatchScannerTargetId(candidate.targetId) ? candidate.targetId : "own",
     dayKey: candidate.dayKey,
     sourceId: candidate.sourceId ?? null,
+    connectorRunId: candidate.connectorRunId ?? null,
     sourceName: candidate.sourceName,
     sourceUrl: candidate.sourceUrl,
     title: candidate.title,
@@ -293,7 +294,7 @@ router.post("/admin/catch-scanner/sources", async (req, res): Promise<void> => {
     (connectorKind === "realworks_json" && parsed.data.sourceType !== "api") ||
     (parsed.data.permissionStatus === "owner_confirmed" && connectorKind !== "manual" &&
       !safeSourceUrl(parsed.data.permissionEvidenceUrl)) ||
-    (connectorKind === "realworks_json" && !parsed.data.credentialEnvName?.trim())
+    (parsed.data.sourceType === "api" && !parsed.data.credentialEnvName?.trim())
   ) {
     res.status(400).json({ error: "Controleer connector-type, toestemmingsbewijs en de naam van de credential-omgevingsvariabele." });
     return;
@@ -362,15 +363,24 @@ router.patch("/admin/catch-scanner/sources/:id", async (req, res): Promise<void>
     res.status(400).json({ error: "Vul alleen de naam van een omgevingsvariabele in, nooit de geheime waarde." });
     return;
   }
-  if (
-    parsed.data.permissionStatus === "owner_confirmed" &&
-    !safeSourceUrl(parsed.data.permissionEvidenceUrl)
-  ) {
-    res.status(400).json({ error: "Een bron voor geautomatiseerde verwerking vereist een HTTPS-link naar het toestemmingsbewijs." });
-    return;
-  }
   try {
     const { db } = requireDb();
+    const [existingSource] = await db.select().from(catchScanSourcesTable).where(and(
+      eq(catchScanSourcesTable.id, params.data.id),
+      eq(catchScanSourcesTable.tenantId, DEFAULT_TENANT_ID),
+    )).limit(1);
+    if (!existingSource) {
+      res.status(404).json({ error: "Bron niet gevonden." });
+      return;
+    }
+    if (
+      parsed.data.permissionStatus === "owner_confirmed" &&
+      existingSource.connectorKind !== "manual" &&
+      !safeSourceUrl(parsed.data.permissionEvidenceUrl ?? existingSource.permissionEvidenceUrl)
+    ) {
+      res.status(400).json({ error: "Een bron voor geautomatiseerde verwerking vereist een HTTPS-link naar het toestemmingsbewijs." });
+      return;
+    }
     const [updated] = await db.update(catchScanSourcesTable).set({
       ...(parsed.data.permissionStatus ? { permissionStatus: parsed.data.permissionStatus } : {}),
       ...(parsed.data.permissionEvidenceUrl !== undefined
