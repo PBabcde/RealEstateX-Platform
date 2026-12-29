@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 const disposableDatabaseUrl = process.env.CATCH_SCANNER_STARTUP_TEST_DATABASE_URL;
@@ -16,9 +17,13 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
   process.env.DATABASE_URL = disposableDatabaseUrl;
   let pool;
   let legacyPool;
+  let migrationPool;
   let legacySchemaName;
+  let migrationSchemaName;
   try {
     const { initializeStartupTables, pool: databasePool } = await import("@workspace/db");
+    const { seedOfficialPublicConnectorSources, PUBLIC_CONNECTOR_SOURCES } =
+      await import("../src/lib/public-source-registry.ts");
     pool = databasePool;
     assert.ok(pool);
 
@@ -45,6 +50,23 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
       connector_runs: 0,
       connector_source_runs: 0,
     });
+    const seededPublicSources = await seedOfficialPublicConnectorSources(pool);
+    const repeatedPublicSourceSeed = await seedOfficialPublicConnectorSources(pool);
+    assert.deepEqual(seededPublicSources, { status: "seeded", inserted: 2 });
+    assert.deepEqual(repeatedPublicSourceSeed, { status: "seeded", inserted: 0 });
+    const publicSourceRows = await pool.query(`
+      SELECT url, permission_status, source_type, connector_kind, license_terms_url
+      FROM catch_scan_sources
+      WHERE name IN ('Officiële bekendmakingen · Omgevingsvergunningen', 'RVO · openbare subsidieregelingen')
+      ORDER BY url
+    `);
+    assert.equal(publicSourceRows.rowCount, PUBLIC_CONNECTOR_SOURCES.length);
+    assert.ok(publicSourceRows.rows.every((row) =>
+      row.permission_status === "open_public_data" &&
+      row.source_type === "open_data" &&
+      row.connector_kind === "json_api" &&
+      row.license_terms_url,
+    ));
     const autonomyColumns = await pool.query(`
       SELECT table_name, column_name
       FROM information_schema.columns
@@ -163,6 +185,10 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
     `, [legacyCandidateId, legacySourceId]);
     await initializeStartupTables(legacyPool);
     await initializeStartupTables(legacyPool);
+    const legacySeed = await seedOfficialPublicConnectorSources(legacyPool);
+    const legacySeedRepeat = await seedOfficialPublicConnectorSources(legacyPool);
+    assert.deepEqual(legacySeed, { status: "seeded", inserted: 2 });
+    assert.deepEqual(legacySeedRepeat, { status: "seeded", inserted: 0 });
     const legacySource = await legacyPool.query(`
         SELECT id, name, url, source_type, connector_kind, credential_env_name,
                permission_evidence_url, permission_status, permission_requested_at,
@@ -215,8 +241,47 @@ test("Catch scanner startup upgrades empty and partial schemas without losing ro
       WHERE schemaname = current_schema() AND tablename = 'catch_scan_sources'
     `);
     assert.ok(legacyIndex.rows.some((row) => row.indexname === "catch_scan_sources_tenant_url_key"));
+
+    migrationSchemaName = `scanner_migration_${randomUUID().replaceAll("-", "")}`;
+    await pool.query(`CREATE SCHEMA "${migrationSchemaName}"`);
+    migrationPool = new PoolConstructor({
+      connectionString: disposableDatabaseUrl,
+      options: `-c search_path=${migrationSchemaName}`,
+    });
+    await migrationPool.query(`
+      CREATE TABLE catch_scan_sources (
+        permission_status text NOT NULL,
+        CONSTRAINT catch_scan_sources_permission_check
+          CHECK (permission_status IN ('needs_permission', 'permission_requested', 'owner_confirmed', 'revoked'))
+      )
+    `);
+    await migrationPool.query(`
+      INSERT INTO catch_scan_sources (permission_status) VALUES ('owner_confirmed')
+    `);
+    const forwardMigration = await readFile(
+      new URL("../../../lib/db/drizzle/0024_official_public_source_permission.sql", import.meta.url),
+      "utf8",
+    );
+    await migrationPool.query(forwardMigration);
+    await migrationPool.query(forwardMigration);
+    const migratedLegacyRow = await migrationPool.query(`
+      SELECT permission_status FROM catch_scan_sources
+    `);
+    assert.deepEqual(migratedLegacyRow.rows, [{ permission_status: "owner_confirmed" }]);
+    const migratedConstraint = await migrationPool.query(`
+      SELECT pg_get_constraintdef(oid) AS definition
+      FROM pg_constraint
+      WHERE conname = 'catch_scan_sources_permission_check'
+        AND connamespace = current_schema()::regnamespace
+    `);
+    assert.equal(migratedConstraint.rowCount, 1);
+    assert.match(migratedConstraint.rows[0].definition, /open_public_data/u);
   } finally {
+    if (migrationPool) await migrationPool.end();
     if (legacyPool) await legacyPool.end();
+    if (migrationSchemaName && pool) {
+      await pool.query(`DROP SCHEMA IF EXISTS "${migrationSchemaName}" CASCADE`);
+    }
     if (legacySchemaName && pool) {
       await pool.query(`DROP SCHEMA IF EXISTS "${legacySchemaName}" CASCADE`);
     }

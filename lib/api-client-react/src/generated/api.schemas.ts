@@ -765,6 +765,7 @@ export const CatchScannerPermissionStatus = {
   needs_permission: 'needs_permission',
   permission_requested: 'permission_requested',
   owner_confirmed: 'owner_confirmed',
+  open_public_data: 'open_public_data',
   revoked: 'revoked',
 } as const;
 
@@ -775,6 +776,7 @@ export const CatchScannerTargetState = {
   not_linked: 'not_linked',
   permission_needed: 'permission_needed',
   permission_requested: 'permission_requested',
+  connector_ready: 'connector_ready',
   connector_unavailable: 'connector_unavailable',
   in_development: 'in_development',
   empty: 'empty',
@@ -1548,6 +1550,7 @@ export const PropertyEnrichmentSourceStateStatus = {
   unavailable: 'unavailable',
   partial: 'partial',
   not_checked: 'not_checked',
+  not_configured: 'not_configured',
 } as const;
 
 export interface PropertyEnrichmentSourceState {

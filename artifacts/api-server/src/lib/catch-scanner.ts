@@ -1,3 +1,75 @@
+export const OFFICIAL_PUBLIC_CONNECTOR_SOURCES = [
+  {
+    id: "6ebff5bd-7b49-4e59-8c5b-4b12cc86d621",
+    name: "Officiële bekendmakingen · Omgevingsvergunningen",
+    url: "https://repository.overheid.nl/sru",
+    sourceType: "open_data",
+    connectorKind: "json_api",
+    permissionEvidenceUrl: "https://data.overheid.nl/dataset/officiele-bekendmakingen",
+    licenseTermsUrl: "https://data.overheid.nl/dataset/officiele-bekendmakingen",
+    targetIds: ["ring1", "ring2"],
+  },
+  {
+    id: "f3d15f0d-2df8-44f7-b5fd-f385b18793e7",
+    name: "RVO · openbare subsidieregelingen",
+    url: "https://www.rvo.nl/api/v1/opendata/subsidies",
+    sourceType: "open_data",
+    connectorKind: "json_api",
+    permissionEvidenceUrl: "https://www.rvo.nl/onderwerpen/open-data",
+    licenseTermsUrl: "https://www.rvo.nl/onderwerpen/open-data",
+    targetIds: ["ring1", "ring2"],
+  },
+] as const;
+
+const VERIFIED_PUBLIC_CONNECTOR_URLS = new Set<string>(
+  OFFICIAL_PUBLIC_CONNECTOR_SOURCES.map((source) => source.url),
+);
+
+export function isVerifiedPublicConnectorUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      VERIFIED_PUBLIC_CONNECTOR_URLS.has(url.toString());
+  } catch {
+    return false;
+  }
+}
+
+export function isVerifiedPublicConnectorRegistration(input: {
+  url: string | null | undefined;
+  permissionEvidenceUrl: string | null | undefined;
+  licenseTermsUrl: string | null | undefined;
+}): boolean {
+  const source = OFFICIAL_PUBLIC_CONNECTOR_SOURCES.find((item) => item.url === input.url);
+  return Boolean(source &&
+    source.permissionEvidenceUrl === input.permissionEvidenceUrl &&
+    source.licenseTermsUrl === input.licenseTermsUrl);
+}
+
+export function isVerifiedPublicConnectorCitation(
+  registeredUrl: string | null | undefined,
+  citationUrl: string | null | undefined,
+): boolean {
+  if (!registeredUrl || !citationUrl || !isVerifiedPublicConnectorUrl(registeredUrl)) return false;
+  try {
+    const registered = new URL(registeredUrl);
+    const citation = new URL(citationUrl);
+    if (citation.protocol !== "https:" || citation.username || citation.password) return false;
+    if (registered.hostname === "repository.overheid.nl" && registered.pathname === "/sru") {
+      return citation.hostname === "zoek.officielebekendmakingen.nl" &&
+        /^\/(?:gmb|stcrt|wsb|prb|blg|kst|trb|bgr)-\d{4}-\d+(?:\.html|\/metadata\.xml)?$/u.test(citation.pathname);
+    }
+    return citation.hostname === registered.hostname;
+  } catch {
+    return false;
+  }
+}
+
 export const CATCH_SCANNER_TARGETS = [
   { id: "own", label: "Eigen objecten", region: "Eigen invoer" },
   { id: "ring1", label: "Ring 1 · Gorinchem e.o.", region: "Gorinchem e.o." },
@@ -14,11 +86,13 @@ export type CatchScannerPermission =
   | "needs_permission"
   | "permission_requested"
   | "owner_confirmed"
+  | "open_public_data"
   | "revoked";
 export type CatchScannerTargetState =
   | "not_linked"
   | "permission_needed"
   | "permission_requested"
+  | "connector_ready"
   | "connector_unavailable"
   | "in_development"
   | "empty"
@@ -138,7 +212,7 @@ export function isCatchScannerSourceType(value: unknown): value is CatchScannerS
 
 export function isCatchScannerPermission(value: unknown): value is CatchScannerPermission {
   return value === "needs_permission" || value === "permission_requested" ||
-    value === "owner_confirmed" || value === "revoked";
+    value === "owner_confirmed" || value === "open_public_data" || value === "revoked";
 }
 
 export function getAmsterdamDayKey(date: Date = new Date()): string {
@@ -188,6 +262,8 @@ export function getDailyCatchScannerTargets(
 export interface ScannerSourceStateInput {
   permissionStatus: CatchScannerPermission;
   targetIds: readonly string[];
+  url?: string | null;
+  publicDataVerified?: boolean;
 }
 
 export function getCatchScannerTargetState(
@@ -207,7 +283,10 @@ export function getCatchScannerTargetState(
       explanation: "Er is geen bron aan dit doel gekoppeld; er is niets opgehaald.",
     };
   }
-  if (!matching.some((source) => source.permissionStatus === "owner_confirmed")) {
+  if (!matching.some((source) =>
+    source.permissionStatus === "owner_confirmed" ||
+    (source.permissionStatus === "open_public_data" && source.publicDataVerified),
+  )) {
     if (matching.some((source) => source.permissionStatus === "permission_requested")) {
       return {
         state: "permission_requested",
@@ -219,9 +298,17 @@ export function getCatchScannerTargetState(
       explanation: "Een bron is geregistreerd, maar toestemming of licentie is nog niet bevestigd.",
     };
   }
+  if (matching.some((source) =>
+    source.permissionStatus === "open_public_data" && source.publicDataVerified,
+  )) {
+    return {
+      state: "connector_ready",
+      explanation: "De officiële openbare bron en adapter zijn gekoppeld; er is nog geen resultaat van een bronrun.",
+    };
+  }
   return {
     state: "connector_unavailable",
-    explanation: "Toestemming is door de eigenaar bevestigd, maar er is nog geen werkende connector gekoppeld.",
+    explanation: "De toegestane bron is gekoppeld, maar er is nog geen werkende connector voor dit doel.",
   };
 }
 
@@ -317,6 +404,7 @@ export interface ScannerSourceForCandidate {
   url: string | null;
   permissionStatus: string;
   targetIds: string[];
+  publicDataVerified?: boolean;
 }
 
 export type ScannerScoreCriterion = {
@@ -511,7 +599,10 @@ export function validateScannerCandidate(
 ): { ok: true; sourceUrl: string; sourceUrlKey: string; normalizedAddress: string | null } |
   { ok: false; error: ScannerCandidateBuildError } {
   if (!isCatchScannerTargetId(input.targetId)) return { ok: false, error: "invalid_target" };
-  if (source.permissionStatus !== "owner_confirmed") return { ok: false, error: "source_not_confirmed" };
+  if (source.permissionStatus !== "owner_confirmed" &&
+    !(source.permissionStatus === "open_public_data" && source.publicDataVerified)) {
+    return { ok: false, error: "source_not_confirmed" };
+  }
   if (!source.targetIds.includes(input.targetId)) return { ok: false, error: "source_target_mismatch" };
   if (!source.name?.trim() || !source.url) return { ok: false, error: "source_missing_identity" };
 
@@ -617,8 +708,12 @@ export function isCitationFromPermittedSource(
   const url = parseCleanHttpsUrl(sourceUrl);
   if (!url) return false;
   return sources.some((source) => {
-    if (source.permissionStatus !== "owner_confirmed") return false;
+    if (source.permissionStatus !== "owner_confirmed" &&
+      !(source.permissionStatus === "open_public_data" &&
+        isVerifiedPublicConnectorCitation(source.url, sourceUrl))) return false;
     const registered = parseCleanHttpsUrl(source.url);
-    return registered?.hostname.toLowerCase() === url.hostname.toLowerCase();
+    return registered?.hostname.toLowerCase() === url.hostname.toLowerCase() ||
+      (source.permissionStatus === "open_public_data" &&
+        isVerifiedPublicConnectorCitation(source.url, sourceUrl));
   });
 }

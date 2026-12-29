@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
   canonicalScannerUrl,
+  isVerifiedPublicConnectorCitation,
+  isVerifiedPublicConnectorRegistration,
+  isVerifiedPublicConnectorUrl,
   parseCleanHttpsUrl,
   type CatchFeatureEvidenceMap,
 } from "./catch-scanner";
@@ -35,6 +38,8 @@ const newsItemSchema = z.object({
   title: z.string().trim().min(3).max(180),
   sourceUrl: z.string().url(),
   excerpt: z.string().trim().min(10).max(1200),
+  sourceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+  sourceDateLabel: z.enum(["Publicatiedatum", "Bron bijgewerkt", "Bron aangemaakt"]).optional(),
 });
 
 const normalizedFeedSchema = z.object({
@@ -62,6 +67,7 @@ export type EngineSource = {
   permissionStatus: string;
   permissionEvidenceUrl: string | null;
   credentialEnvName: string | null;
+  licenseTermsUrl: string | null;
 };
 
 export type ConnectorFetchResult = {
@@ -73,6 +79,7 @@ export type ConnectorFetchResult = {
 export type ClassifiedConnectorNews = {
   topic: "splitting_rules" | "energy_prices" | "municipal_policy" | "subsidies";
   whyRelevant: string;
+  riskNote: string;
   actionLabel: string;
 };
 
@@ -97,8 +104,8 @@ const NEWS_TOPICS: Array<{
   {
     topic: "municipal_policy",
     label: "gemeentelijk transformatiebeleid",
-    actionLabel: "Controleer het gemeentebeleid",
-    keywords: /\b(gemeente.{0,50}(transformatie|herbestemming|woningbouw|omgevingsplan)|transformatie.{0,50}gemeente)\b/iu,
+    actionLabel: "Controleer de gemeentelijke bekendmaking",
+    keywords: /\b(gemeente.{0,50}(transformatie|herbestemming|woningbouw|omgevingsplan)|transformatie.{0,50}gemeente|omgevingsvergunning|omgevingsplan)\b/iu,
   },
   {
     topic: "subsidies",
@@ -118,7 +125,8 @@ export function classifyConnectorNews(
     if (match?.[0]) {
       return {
         topic: topic.topic,
-        whyRelevant: `Automatisch geselecteerd: de bron noemt “${match[0].trim()}”, relevant voor ${topic.label}.`,
+        whyRelevant: `Regelgebaseerd geselecteerd: de bron noemt “${match[0].trim()}”, relevant voor ${topic.label}.`,
+        riskNote: "Dit is broninformatie, geen oordeel over een individueel pand of een verleende vergunning.",
         actionLabel: topic.actionLabel,
       };
     }
@@ -141,6 +149,7 @@ function isAllowedConnectorHost(source: EngineSource, env: NodeJS.ProcessEnv): b
   const host = url.hostname.toLowerCase();
   if (host === "funda.nl" || host.endsWith(".funda.nl")) return false;
   if (host === "realworks.nl" || host.endsWith(".realworks.nl")) return true;
+  if (source.permissionStatus === "open_public_data" && isVerifiedPublicConnectorUrl(source.url)) return true;
   const allowed = (env.CATCH_CONNECTOR_ALLOWED_HOSTS ?? "")
     .split(",")
     .map((value) => value.trim().toLowerCase())
@@ -188,17 +197,161 @@ export function parseRssNews(xml: string, sourceUrl: string): NormalizedNewsItem
     const link = canonicalScannerUrl(rawLink);
     const parsedLink = link ? parseCleanHttpsUrl(link) : null;
     const id = xmlTag(block, "guid") || xmlTag(block, "id") || link;
+    const rawDate = xmlTag(block, "pubDate") || xmlTag(block, "published") || xmlTag(block, "updated");
+    const parsedDate = rawDate ? new Date(rawDate) : null;
+    const sourceDateLabel = xmlTag(block, "pubDate") || xmlTag(block, "published")
+      ? "Publicatiedatum" as const
+      : "Bron bijgewerkt" as const;
     if (
       !title || title.length > 180 || excerpt.length < 10 || excerpt.length > 1200 ||
       !id || id.length > 240 || !link || parsedLink?.hostname.toLowerCase() !== source.hostname.toLowerCase()
     ) return [];
-    return [{ kind: "news" as const, externalId: id, title, sourceUrl: link, excerpt }];
+    return [{
+      kind: "news" as const,
+      externalId: id,
+      title,
+      sourceUrl: link,
+      excerpt,
+      ...(parsedDate && Number.isFinite(parsedDate.getTime())
+        ? { sourceDate: parsedDate.toISOString().slice(0, 10), sourceDateLabel }
+        : {}),
+    }];
   });
 }
 
 function sourcePermissionIsReady(source: EngineSource): boolean {
-  return source.permissionStatus === "owner_confirmed" &&
+  const ownerPermission = source.permissionStatus === "owner_confirmed" &&
     Boolean(parseCleanHttpsUrl(source.permissionEvidenceUrl));
+  const verifiedOpenData = source.permissionStatus === "open_public_data" &&
+    isVerifiedPublicConnectorRegistration({
+      url: source.url,
+      permissionEvidenceUrl: source.permissionEvidenceUrl,
+      licenseTermsUrl: source.licenseTermsUrl,
+    });
+  return ownerPermission || verifiedOpenData;
+}
+
+function dateOnly(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T.*)?$/u.exec(value.trim());
+  if (!match?.[1]) return undefined;
+  const parsed = new Date(`${match[1]}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === match[1]
+    ? match[1]
+    : undefined;
+}
+
+function officialMetadataDate(xml: string): string | undefined {
+  if (xml.length > 100_000 || /<!DOCTYPE|<!ENTITY/iu.test(xml)) return undefined;
+  const metadata = xml.match(/<metadata\b[^>]*name=["']DCTERMS\.available["'][^>]*>/iu)?.[0];
+  const content = metadata?.match(/\bcontent=["']([^"']+)["']/iu)?.[1];
+  return dateOnly(content);
+}
+
+function isDutchPropertySubsidy(record: Record<string, unknown>): boolean {
+  if (typeof record.type !== "string" || !/subsid/iu.test(record.type)) return false;
+  const countries = Array.isArray(record.countries) ? record.countries : [];
+  const appliesToNetherlands = countries.some((value) =>
+    Boolean(value && typeof value === "object" &&
+      "isoalpha2" in value &&
+      (value.isoalpha2 === "NL" || value.isoalpha2 === "BQ")),
+  );
+  if (!appliesToNetherlands) return false;
+  const searchable = [record.title, record.intro, ...(Array.isArray(record.sectors) ? record.sectors : []),
+    ...(Array.isArray(record.subjects) ? record.subjects : []), ...(Array.isArray(record.tags) ? record.tags : [])]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ");
+  return /\b(gebouw|woning|vastgoed|verduurzam|isolatie|warmtepomp|zonnepaneel|energiebespar|renovatie|monument|isde|duurzaam|bouw en infrastructuur)\b/iu.test(searchable);
+}
+
+export function parseRvoSubsidies(body: unknown): NormalizedNewsItem[] {
+  const records = Array.isArray(body) ? body : [];
+  return records.flatMap((entry): NormalizedNewsItem[] => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const record = entry as Record<string, unknown>;
+    if (!isDutchPropertySubsidy(record)) return [];
+    const id = typeof record.id === "string" ? record.id.trim() : "";
+    const title = plainText(typeof record.title === "string" ? record.title : "");
+    const excerpt = plainText(typeof record.intro === "string" ? record.intro : "").slice(0, 1100);
+    const relative = typeof record.url === "string" ? record.url.trim() : "";
+    if (!/^[a-f0-9-]{16,80}$/iu.test(id) || title.length < 3 || title.length > 180 ||
+      excerpt.length < 10 || excerpt.length > 1200 || !relative.startsWith("/") || relative.startsWith("//")) {
+      return [];
+    }
+    const changedDate = dateOnly(record.changed);
+    const createdDate = dateOnly(record.created);
+    const sourceDate = changedDate ?? createdDate;
+    if (!sourceDate) return [];
+    return [{
+      kind: "news",
+      externalId: `rvo:${id}`,
+      title,
+      sourceUrl: `https://www.rvo.nl${relative}`,
+      excerpt: `Officiële RVO-subsidieregeling. ${excerpt}`,
+      sourceDate,
+      sourceDateLabel: changedDate ? "Bron bijgewerkt" : "Bron aangemaakt",
+    }];
+  }).slice(0, MAX_FEED_ITEMS);
+}
+
+async function fetchOfficialNotices(
+  source: EngineSource,
+  fetcher: typeof fetch,
+  now: Date,
+): Promise<NormalizedNewsItem[]> {
+  const since = new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+  const query = new URL(source.url);
+  query.searchParams.set("version", "2.0");
+  query.searchParams.set("operation", "searchRetrieve");
+  query.searchParams.set("query", `c.product-area==officielepublicaties AND dt.date>=${since} AND dt.title=omgevingsvergunning`);
+  query.searchParams.set("maximumRecords", "20");
+  query.searchParams.set("recordSchema", "http://standaarden.overheid.nl/short");
+  const response = await fetcher(query, {
+    headers: { Accept: "application/xml, text/xml" },
+    redirect: "error",
+    signal: AbortSignal.timeout(CONNECTOR_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`upstream_http_${response.status}`);
+  const body = await response.text();
+  if (body.length > MAX_FEED_BYTES || /<!DOCTYPE|<!ENTITY/iu.test(body)) throw new Error("feed_too_large");
+  const records = [...body.matchAll(/<(?:sru:)?record\b[^>]*>([\s\S]*?)<\/(?:sru:)?record>/giu)]
+    .slice(0, 8);
+  const recordsWithIds = records.flatMap((match) => {
+    const data = match[1] ?? "";
+    const id = xmlTag(data, "dcterms:identifier");
+    const title = plainText(xmlTag(data, "dcterms:title"));
+    if (!/^(?:gmb|stcrt|wsb|prb|blg|kst|trb|bgr)-\d{4}-\d+$/u.test(id) ||
+      title.length < 3 || title.length > 180) return [];
+    return [{ id, title }];
+  });
+  const items = await Promise.all(recordsWithIds.map(async ({ id, title }): Promise<NormalizedNewsItem | null> => {
+    try {
+      const metadataUrl = new URL(`/${id}/metadata.xml`, "https://zoek.officielebekendmakingen.nl");
+      const metadataResponse = await fetcher(metadataUrl, {
+        headers: { Accept: "application/xml, text/xml" },
+        redirect: "error",
+        signal: AbortSignal.timeout(CONNECTOR_TIMEOUT_MS),
+      });
+      if (!metadataResponse.ok) return null;
+      const metadata = await metadataResponse.text();
+      const sourceDate = officialMetadataDate(metadata);
+      if (!sourceDate) return null;
+      const sourceUrl = `https://zoek.officielebekendmakingen.nl/${id}.html`;
+      const excerpt = `Officiële bekendmaking, gepubliceerd op ${sourceDate}. ${title}`;
+      return {
+        kind: "news",
+        externalId: `officiele-bekendmaking:${id}`,
+        title,
+        sourceUrl,
+        excerpt: excerpt.slice(0, 1200),
+        sourceDate,
+        sourceDateLabel: "Publicatiedatum",
+      };
+    } catch {
+      return null;
+    }
+  }));
+  return items.filter((item): item is NormalizedNewsItem => item !== null);
 }
 
 export async function fetchConnectorItems(
@@ -206,10 +359,12 @@ export async function fetchConnectorItems(
   options: {
     fetcher?: typeof fetch;
     env?: NodeJS.ProcessEnv;
+    now?: Date;
   } = {},
 ): Promise<ConnectorFetchResult> {
   const fetcher = options.fetcher ?? fetch;
   const env = options.env ?? process.env;
+  const now = options.now ?? new Date();
   if (!sourcePermissionIsReady(source)) {
     return { status: "permission_needed", items: [], errorCategory: "permission_unconfirmed" };
   }
@@ -242,13 +397,33 @@ export async function fetchConnectorItems(
     return { status: "connector_unavailable", items: [], errorCategory: "host_not_allowlisted" };
   }
 
+  if (
+    source.permissionStatus === "open_public_data" &&
+    isVerifiedPublicConnectorUrl(source.url) &&
+    new URL(source.url).hostname === "repository.overheid.nl"
+  ) {
+    try {
+      const items = await fetchOfficialNotices(source, fetcher, now);
+      return {
+        status: items.length ? "completed" : "empty",
+        items,
+        errorCategory: null,
+      };
+    } catch {
+      return { status: "failed", items: [], errorCategory: "official_notices_unavailable" };
+    }
+  }
+
   try {
     const response = await fetcher(url, {
       method: "GET",
       headers: {
         Accept: source.connectorKind === "rss"
           ? "application/rss+xml, application/atom+xml, application/xml, text/xml"
-          : "application/json",
+          : isVerifiedPublicConnectorUrl(source.url) &&
+            new URL(source.url).hostname === "repository.overheid.nl"
+            ? "application/xml, text/xml"
+            : "application/json",
         ...(credential ? { Authorization: `Bearer ${credential}` } : {}),
       },
       redirect: "error",
@@ -264,6 +439,9 @@ export async function fetchConnectorItems(
     let items: NormalizedConnectorItem[];
     if (source.connectorKind === "rss") {
       items = parseRssNews(body, source.url);
+    } else if (source.permissionStatus === "open_public_data" &&
+      new URL(source.url).hostname === "www.rvo.nl") {
+      items = parseRvoSubsidies(JSON.parse(body));
     } else {
       const parsedBody: unknown = JSON.parse(body);
       const parsed = normalizedFeedSchema.safeParse(parsedBody);
@@ -276,8 +454,11 @@ export async function fetchConnectorItems(
         const itemHost = itemUrl ? parseCleanHttpsUrl(itemUrl)?.hostname.toLowerCase() : undefined;
         const title = plainText(item.title);
         const excerpt = plainText(item.excerpt);
+        const sourceCitationAllowed = itemHost === sourceHost ||
+          (source.permissionStatus === "open_public_data" &&
+            isVerifiedPublicConnectorCitation(source.url, itemUrl));
         if (
-          itemHost !== sourceHost || title.length < 3 || title.length > 180 ||
+          !sourceCitationAllowed || title.length < 3 || title.length > 180 ||
           excerpt.length < (item.kind === "news" ? 10 : 20) ||
           excerpt.length > (item.kind === "news" ? 1200 : 2000)
         ) return [];

@@ -44,6 +44,7 @@ function fixtureFetcher(options = {}) {
             id: "adr-test-langendijk-15",
             weergavenaam: "Langendijk 15, 4201CG Gorinchem",
             gemeentenaam: "Gorinchem",
+            buurtcode: "BU05120102",
             nummeraanduiding_id: "0512200000034921",
             adresseerbaarobject_id: "0512010000016309",
           }, ...(options.additionalLocations ?? [])],
@@ -76,6 +77,20 @@ function fixtureFetcher(options = {}) {
           bouwjaar: LANGENDIJK_TEST_FIXTURE.expectedPrivateListingFacts.buildYear,
           status: "Pand in gebruik",
         },
+      });
+    }
+    if (url.hostname === "opendata.cbs.nl") {
+      return Response.json({
+        value: [{
+          WijkenEnBuurten: "BU05120102",
+          SoortRegio_2: "Buurt",
+          Gemeentenaam_1: "Gorinchem",
+          AantalInwoners_5: 2100,
+          Woningvoorraad_35: 1040,
+          GemiddeldeWOZWaardeVanWoningen_39: 370,
+          PercentageMeergezinswoning_45: 43,
+          MateVanStedelijkheid_120: 2,
+        }],
       });
     }
     return new Response("not found", { status: 404 });
@@ -147,8 +162,13 @@ test("Langendijk fixture keeps the 147 m2 listing separate from 133 m2 mixed-use
   assert.equal(item.evidence.floorAreaSqm?.value, "133 m²");
   assert.equal(item.evidence.floorAreaSqm?.retrievedAt, retrievedAt);
   assert.equal(item.evidence.buildYear?.sourceName, "BAG · PDOK OGC API");
+  assert.match(item.evidence.cbsAreaContext?.value ?? "", /CBS-buurtgemiddelde WOZ/u);
+  assert.match(item.evidence.cbsAreaContext?.citationExcerpt ?? "", /geen taxatie of individuele objectwaarde/u);
+  assert.equal(item.evidence.cbsAreaContext?.sourceName, "CBS StatLine · Kerncijfers wijken en buurten 2025");
+  assert.equal(result.sourceStates.find((state) => state.provider === "CBS StatLine")?.status, "active");
   assert.equal(new URL(item.evidence.address?.sourceUrl).searchParams.get("id"), "adr-test-langendijk-15");
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
+  assert.equal(calls.some((url) => url.hostname === "opendata.cbs.nl"), true);
   const serialized = JSON.stringify(result);
   assert.doesNotMatch(serialized, /525000|473000|80056722|https:\/\/www\.funda\.nl/u);
 });
@@ -171,6 +191,22 @@ test("EP-Online without a configured key stays unknown and makes no EP-Online re
   assert.equal(epState?.status, "not_configured");
   assert.match(epState?.message ?? "", /EP_ONLINE_API_KEY ontbreekt/u);
   assert.equal(calls.some((url) => url.hostname === "public.ep-online.nl"), false);
+});
+
+test("CBS area context is unknown when PDOK does not provide a buurtcode", async () => {
+  const { fetcher } = fixtureFetcher({
+    additionalLocations: [{
+      id: "adr-no-buurtcode",
+      weergavenaam: "Langendijk 17, 4201CG Gorinchem",
+      gemeentenaam: "Gorinchem",
+      nummeraanduiding_id: "0512200000034922",
+      adresseerbaarobject_id: "0512010000016310",
+    }],
+  });
+  const lookup = createPropertyEnrichmentLookup({ fetcher, now: () => new Date(retrievedAt) });
+  const result = await lookup("Langendijk 17 Gorinchem");
+  assert.equal(result.sourceStates.find((state) => state.provider === "CBS StatLine")?.status, "not_checked");
+  assert.equal(result.results[0]?.evidence.cbsAreaContext, undefined);
 });
 
 test("EP-Online with a configured key enriches only the mocked label with source evidence", async () => {
@@ -296,7 +332,7 @@ test("the short cache keys normalized input without repeating provider calls", a
   });
   await lookup("Langendijk 15 Gorinchem");
   await lookup("  LANGENDIJK 15   GORINCHEM ");
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
 });
 
 test("city and centre searches return only an exact official area summary, not sample properties", async () => {

@@ -30,6 +30,7 @@ import {
   getCatchScannerTargetState,
   getCatchScannerTargetStatusAfterRun,
   getDailyCatchScannerTargets,
+  isVerifiedPublicConnectorRegistration,
   isCatchScannerPermission,
   isCatchScannerSourceType,
   isCatchScannerTargetId,
@@ -75,8 +76,17 @@ function targetLabel(targetId: string): string {
 }
 
 function sourceResponse(source: typeof catchScanSourcesTable.$inferSelect) {
-  const permissionReady = source.permissionStatus === "owner_confirmed" &&
-    Boolean(parseCleanHttpsUrl(source.permissionEvidenceUrl));
+  const permissionReady = (
+    source.permissionStatus === "owner_confirmed" &&
+    Boolean(parseCleanHttpsUrl(source.permissionEvidenceUrl))
+  ) || (
+    source.permissionStatus === "open_public_data" &&
+    isVerifiedPublicConnectorRegistration({
+      url: source.url,
+      permissionEvidenceUrl: source.permissionEvidenceUrl,
+      licenseTermsUrl: source.licenseTermsUrl,
+    })
+  );
   const credentialConfigured = Boolean(
     source.credentialEnvName && process.env[source.credentialEnvName]?.trim(),
   );
@@ -221,6 +231,13 @@ async function loadDashboard(req: Request, res: Response): Promise<void> {
           ? source.permissionStatus
           : "needs_permission",
         targetIds: source.targetIds ?? [],
+        url: source.url,
+        publicDataVerified: source.permissionStatus === "open_public_data" &&
+          isVerifiedPublicConnectorRegistration({
+            url: source.url,
+            permissionEvidenceUrl: source.permissionEvidenceUrl,
+            licenseTermsUrl: source.licenseTermsUrl,
+          }),
       }));
       const latestRun = latestRunByTarget.get(target.id);
       const resolved = getCatchScannerTargetStatusAfterRun(target.id, sourceStateInputs, latestRun ?? null);
@@ -312,6 +329,7 @@ router.post("/admin/catch-scanner/sources", async (req, res): Promise<void> => {
     !safeSourceUrl(parsed.data.url) ||
     !isCatchScannerSourceType(parsed.data.sourceType) ||
     !isCatchScannerPermission(parsed.data.permissionStatus) ||
+    parsed.data.permissionStatus === "open_public_data" ||
     parsed.data.targetIds.some((target) => !isCatchScannerTargetId(target))
   ) {
     res.status(400).json({ error: "Bron vereist een HTTPS-adres, geldig bron-type, toestemmingstatus en scan-doel." });
@@ -429,6 +447,15 @@ router.patch("/admin/catch-scanner/sources/:id", async (req, res): Promise<void>
       res.status(404).json({ error: "Bron niet gevonden." });
       return;
     }
+    if (parsed.data.permissionStatus === "open_public_data" &&
+      !isVerifiedPublicConnectorRegistration({
+        url: existingSource.url,
+        permissionEvidenceUrl: parsed.data.permissionEvidenceUrl ?? existingSource.permissionEvidenceUrl,
+        licenseTermsUrl: parsed.data.licenseTermsUrl ?? existingSource.licenseTermsUrl,
+      })) {
+      res.status(400).json({ error: "Alleen de vaste officiële openbare bronnen kunnen deze status gebruiken." });
+      return;
+    }
     if (
       parsed.data.permissionStatus === "owner_confirmed" &&
       existingSource.connectorKind !== "manual" &&
@@ -507,6 +534,13 @@ router.post("/admin/catch-scanner/runs", async (req, res): Promise<void> => {
           ? source.permissionStatus
           : "needs_permission",
         targetIds: source.targetIds ?? [],
+        url: source.url,
+        publicDataVerified: source.permissionStatus === "open_public_data" &&
+          isVerifiedPublicConnectorRegistration({
+            url: source.url,
+            permissionEvidenceUrl: source.permissionEvidenceUrl,
+            licenseTermsUrl: source.licenseTermsUrl,
+          }),
       })));
       const [run] = await db.insert(catchScanRunsTable).values({
         tenantId: DEFAULT_TENANT_ID,
@@ -598,6 +632,12 @@ router.post("/admin/catch-scanner/candidates", async (req, res): Promise<void> =
       url: source.url,
       permissionStatus: source.permissionStatus,
       targetIds: source.targetIds ?? [],
+      publicDataVerified: source.permissionStatus === "open_public_data" &&
+        isVerifiedPublicConnectorRegistration({
+          url: source.url,
+          permissionEvidenceUrl: source.permissionEvidenceUrl,
+          licenseTermsUrl: source.licenseTermsUrl,
+        }),
     });
     if (!checked.ok) {
       res.status(400).json({

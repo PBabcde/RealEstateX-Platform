@@ -71,7 +71,7 @@ export const catchScanSourcesTable = pgTable(
     check("catch_scan_sources_type_check", sql`${table.sourceType} in ('rss', 'api', 'open_data', 'manual')`),
     check("catch_scan_sources_connector_kind_check", sql`${table.connectorKind} in ('manual', 'rss', 'json_api', 'realworks_json')`),
     check("catch_scan_sources_credential_env_name_check", sql`${table.credentialEnvName} is null or ${table.credentialEnvName} ~ '^[A-Z_][A-Z0-9_]{0,127}$'`),
-    check("catch_scan_sources_permission_check", sql`${table.permissionStatus} in ('needs_permission', 'permission_requested', 'owner_confirmed', 'revoked')`),
+    check("catch_scan_sources_permission_check", sql`${table.permissionStatus} in ('needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked')`),
     check("catch_scan_sources_photo_rights_check", sql`${table.photoRightsStatus} in ('yes', 'no', 'unknown')`),
   ],
 );

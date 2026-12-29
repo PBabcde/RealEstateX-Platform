@@ -61,7 +61,7 @@ export const LookupPropertyEnrichmentResponse = zod.object({
 })),
   "sourceStates": zod.array(zod.object({
   "provider": zod.string(),
-  "status": zod.enum(['active', 'empty', 'unavailable', 'partial', 'not_checked']),
+  "status": zod.enum(['active', 'empty', 'unavailable', 'partial', 'not_checked', 'not_configured']),
   "message": zod.string()
 })),
   "results": zod.array(zod.object({
@@ -893,7 +893,7 @@ export const GetAdminCatchScannerResponse = zod.object({
   "targets": zod.array(zod.object({
   "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
   "label": zod.string(),
-  "state": zod.enum(['not_linked', 'permission_needed', 'permission_requested', 'connector_unavailable', 'in_development', 'empty', 'failed']),
+  "state": zod.enum(['not_linked', 'permission_needed', 'permission_requested', 'connector_ready', 'connector_unavailable', 'in_development', 'empty', 'failed']),
   "sourceCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemSourceCountMin),
   "resultCount": zod.number().int().min(getAdminCatchScannerResponseTargetsItemResultCountMin),
   "explanation": zod.string(),
@@ -906,7 +906,7 @@ export const GetAdminCatchScannerResponse = zod.object({
   "url": zod.string().url().nullish(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']),
-  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked']),
   "permissionEvidenceUrl": zod.string().url().nullable(),
   "permissionRequestedAt": zod.coerce.date().nullable(),
   "permissionConfirmedAt": zod.coerce.date().nullable(),
@@ -1110,7 +1110,7 @@ export const CreateCatchScannerSourceBody = zod.object({
   "name": zod.string().min(createCatchScannerSourceBodyNameMin).max(createCatchScannerSourceBodyNameMax),
   "url": zod.string().url(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
-  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked']),
   "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])).min(1),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']).optional(),
   "credentialEnvName": zod.string().regex(createCatchScannerSourceBodyCredentialEnvNameRegExp).nullish().describe('Environment variable name only; never the credential value.'),
@@ -1125,7 +1125,7 @@ export const CreateCatchScannerSourceResponse = zod.object({
   "url": zod.string().url().nullish(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']),
-  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked']),
   "permissionEvidenceUrl": zod.string().url().nullable(),
   "permissionRequestedAt": zod.coerce.date().nullable(),
   "permissionConfirmedAt": zod.coerce.date().nullable(),
@@ -1155,7 +1155,7 @@ export const updateCatchScannerSourceBodyCredentialEnvNameRegExp = new RegExp('^
 
 
 export const UpdateCatchScannerSourceBody = zod.object({
-  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']).optional(),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked']).optional(),
   "targetIds": zod.array(zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama'])).min(1).optional(),
   "permissionEvidenceUrl": zod.string().url().nullish(),
   "licenseTermsUrl": zod.string().url().nullish(),
@@ -1169,7 +1169,7 @@ export const UpdateCatchScannerSourceResponse = zod.object({
   "url": zod.string().url().nullish(),
   "sourceType": zod.enum(['rss', 'api', 'open_data', 'manual']),
   "connectorKind": zod.enum(['manual', 'rss', 'json_api', 'realworks_json']),
-  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'revoked']),
+  "permissionStatus": zod.enum(['needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked']),
   "permissionEvidenceUrl": zod.string().url().nullable(),
   "permissionRequestedAt": zod.coerce.date().nullable(),
   "permissionConfirmedAt": zod.coerce.date().nullable(),
@@ -1199,7 +1199,7 @@ export const runCatchScannerResponseResultCountMin = 0;
 export const RunCatchScannerResponseItem = zod.object({
   "id": zod.enum(['own', 'ring1', 'ring2', 'ring3-vlaanderen', 'ring3-spain', 'ring3-portugal', 'ring3-panama']),
   "label": zod.string(),
-  "state": zod.enum(['not_linked', 'permission_needed', 'permission_requested', 'connector_unavailable', 'in_development', 'empty', 'failed']),
+  "state": zod.enum(['not_linked', 'permission_needed', 'permission_requested', 'connector_ready', 'connector_unavailable', 'in_development', 'empty', 'failed']),
   "sourceCount": zod.number().int().min(runCatchScannerResponseSourceCountMin),
   "resultCount": zod.number().int().min(runCatchScannerResponseResultCountMin),
   "explanation": zod.string(),

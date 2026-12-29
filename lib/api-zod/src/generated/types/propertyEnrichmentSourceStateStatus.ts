@@ -15,4 +15,5 @@ export const PropertyEnrichmentSourceStateStatus = {
   unavailable: 'unavailable',
   partial: 'partial',
   not_checked: 'not_checked',
+  not_configured: 'not_configured',
 } as const;

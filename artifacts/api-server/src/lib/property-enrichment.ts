@@ -19,6 +19,7 @@ const locationResponseSchema = z.object({
       gemeentenaam: z.string().min(1),
       nummeraanduiding_id: z.string().regex(/^\d{16}$/u),
       adresseerbaarobject_id: z.string().regex(/^\d{16}$/u),
+      buurtcode: z.string().regex(/^BU\d{8}$/u).nullable().optional(),
       id: z.string().optional(),
     }).passthrough()),
   }),
@@ -82,6 +83,19 @@ type Criterion = {
   status: "match" | "mismatch" | "unknown";
   evidence?: Evidence;
 };
+
+const cbsAreaResponseSchema = z.object({
+  value: z.array(z.object({
+    WijkenEnBuurten: z.string(),
+    SoortRegio_2: z.string().nullable().optional(),
+    Gemeentenaam_1: z.string().nullable().optional(),
+    AantalInwoners_5: z.number().int().nullable().optional(),
+    Woningvoorraad_35: z.number().int().nullable().optional(),
+    GemiddeldeWOZWaardeVanWoningen_39: z.number().finite().nullable().optional(),
+    PercentageMeergezinswoning_45: z.number().finite().nullable().optional(),
+    MateVanStedelijkheid_120: z.number().int().nullable().optional(),
+  }).passthrough()),
+});
 export type PropertyEnrichmentItem = {
   address: string;
   municipality: string;
@@ -333,6 +347,61 @@ function itemFromLocation(
   };
 }
 
+async function addCbsAreaEvidence(
+  item: PropertyEnrichmentItem,
+  buurtcode: string | null | undefined,
+  retrievedAt: string,
+  fetcher: Fetcher,
+): Promise<"active" | "empty" | "unavailable" | "not_checked"> {
+  if (!buurtcode || !/^BU\d{8}$/u.test(buurtcode)) return "not_checked";
+  const url = new URL("https://opendata.cbs.nl/ODataApi/OData/86165NED/TypedDataSet");
+  url.searchParams.set("$filter", `WijkenEnBuurten eq '${buurtcode}'`);
+  url.searchParams.set("$select", [
+    "WijkenEnBuurten",
+    "SoortRegio_2",
+    "Gemeentenaam_1",
+    "AantalInwoners_5",
+    "Woningvoorraad_35",
+    "GemiddeldeWOZWaardeVanWoningen_39",
+    "PercentageMeergezinswoning_45",
+    "MateVanStedelijkheid_120",
+  ].join(","));
+  url.searchParams.set("$top", "1");
+  try {
+    const body = cbsAreaResponseSchema.parse(
+      await readJson(fetcher, url, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)),
+    );
+    const row = body.value.find((entry) => entry.WijkenEnBuurten.trim() === buurtcode);
+    if (!row) return "empty";
+    const municipality = row.Gemeentenaam_1?.trim() || item.municipality;
+    const facts = [
+      `gemeente ${municipality}`,
+      row.AantalInwoners_5 == null ? null : `${row.AantalInwoners_5} inwoners`,
+      row.Woningvoorraad_35 == null ? null : `${row.Woningvoorraad_35} woningen`,
+      row.GemiddeldeWOZWaardeVanWoningen_39 == null
+        ? null
+        : `CBS-buurtgemiddelde WOZ €${Math.round(row.GemiddeldeWOZWaardeVanWoningen_39 * 1_000).toLocaleString("nl-NL")} (geen individuele WOZ-waarde)`,
+      row.PercentageMeergezinswoning_45 == null
+        ? null
+        : `${row.PercentageMeergezinswoning_45}% meergezinswoningen`,
+      row.MateVanStedelijkheid_120 == null
+        ? null
+        : `stedelijkheidscategorie ${row.MateVanStedelijkheid_120}`,
+    ].filter((value): value is string => Boolean(value));
+    if (facts.length <= 1) return "empty";
+    item.evidence.cbsAreaContext = evidence(
+      facts.slice(1).join(" · "),
+      "CBS StatLine · Kerncijfers wijken en buurten 2025",
+      url.toString(),
+      retrievedAt,
+      `CBS StatLine tabel 86165NED koppelt buurt ${buurtcode} aan ${facts.join("; ")}. Gebiedsstatistiek voor 2025; de gemiddelde WOZ is geen taxatie of individuele objectwaarde.`,
+    );
+    return "active";
+  } catch {
+    return "unavailable";
+  }
+}
+
 function safeBagItemUrl(raw: string): URL | null {
   try {
     const parsed = new URL(raw);
@@ -510,6 +579,7 @@ function buildUnsupportedResult(): PropertyEnrichmentResponse {
       { provider: "PDOK Locatieserver", status: "not_checked", message: "Niet aangeroepen voor een webadres." },
       { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen zonder gevonden BAG-adres." },
       { provider: "EP-Online", status: "not_checked", message: "Niet aangeroepen voor een webadres; er is geen adresobject gekozen." },
+      { provider: "CBS StatLine", status: "not_checked", message: "Niet aangeroepen zonder vastgesteld BAG-buurtnummer." },
     ],
     results: [],
   };
@@ -578,6 +648,11 @@ async function fetchAreaSummary(
           status: "not_checked",
           message: "EP-Online is niet geraadpleegd omdat een gebiedsnaam geen gekozen BAG-adresseerbaar object is.",
         },
+        {
+          provider: "CBS StatLine",
+          status: "not_checked",
+          message: "CBS-buurtcijfers zijn niet geraadpleegd omdat geen exact BAG-adres met buurtcode is gekozen.",
+        },
       ],
       results: [],
     };
@@ -613,6 +688,11 @@ async function fetchAreaSummary(
         status: "not_checked",
         message: "EP-Online is niet geraadpleegd omdat geen BAG-adresseerbaar object is vastgesteld.",
       },
+      {
+        provider: "CBS StatLine",
+        status: "not_checked",
+        message: "CBS-buurtcijfers zijn niet geraadpleegd omdat geen exact BAG-adres met buurtcode is gekozen.",
+      },
     ],
     results: [],
   };
@@ -647,6 +727,7 @@ async function fetchEnrichment(
         { provider: "PDOK Locatieserver", status: "unavailable", message: "Openbare adresdienst gaf geen bruikbaar antwoord." },
         { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen omdat adresresolutie niet lukte." },
         { provider: "EP-Online", status: "not_checked", message: "Niet aangeroepen omdat adresresolutie niet lukte." },
+        { provider: "CBS StatLine", status: "not_checked", message: "Niet aangeroepen omdat PDOK geen BAG-buurtcode kon bevestigen." },
       ],
       results: [],
     };
@@ -668,6 +749,7 @@ async function fetchEnrichment(
         { provider: "PDOK Locatieserver", status: "empty", message: "De openbare adresdienst gaf geen adressen terug." },
         { provider: "BAG · PDOK OGC API", status: "not_checked", message: "Niet aangeroepen omdat geen adres is gevonden." },
         { provider: "EP-Online", status: "not_checked", message: "Niet aangeroepen omdat geen BAG-adresseerbaar object is gevonden." },
+        { provider: "CBS StatLine", status: "not_checked", message: "Niet aangeroepen omdat geen exact adres met BAG-buurtcode is gevonden." },
       ],
       results: [],
     };
@@ -690,6 +772,10 @@ async function fetchEnrichment(
       now,
     ));
   }
+  const cbsStates: Array<Awaited<ReturnType<typeof addCbsAreaEvidence>>> = [];
+  for (const [index, doc] of docs.entries()) {
+    cbsStates.push(await addCbsAreaEvidence(results[index]!, doc.buurtcode, retrievedAt, fetcher));
+  }
   const activeBagCount = bagStates.filter((state) => state === "active").length;
   const emptyBagCount = bagStates.filter((state) => state === "empty").length;
   const bagStatus = activeBagCount === bagStates.length
@@ -704,6 +790,15 @@ async function fetchEnrichment(
     : epStates.some((state) => state.status === "active")
       ? "partial"
       : epStates[0]?.status ?? "not_checked";
+  const cbsStatus = cbsStates.length === 0 || cbsStates.every((state) => state === "not_checked")
+    ? "not_checked"
+    : cbsStates.every((state) => state === "active")
+      ? "active"
+      : cbsStates.some((state) => state === "active")
+        ? "partial"
+        : cbsStates.every((state) => state === "empty")
+          ? "empty"
+          : "unavailable";
 
   return {
     status: results.length === 1 ? "matched" : "multiple",
@@ -735,6 +830,19 @@ async function fetchEnrichment(
             : epStatus === "partial"
               ? "EP-Online heeft slechts voor een deel van de gekozen BAG-objecten labelgegevens; overige labels blijven onbekend."
               : epStates[0]?.message ?? "EP-Online is niet geraadpleegd; energielabels blijven onbekend.",
+      },
+      {
+        provider: "CBS StatLine",
+        status: cbsStatus,
+        message: cbsStatus === "active"
+          ? "CBS buurtcijfers zijn gekoppeld via de BAG-buurtcode; gemiddelde WOZ blijft een gebiedsgemiddelde, geen individuele objectwaarde."
+          : cbsStatus === "partial"
+            ? "CBS heeft buurtcijfers voor een deel van de adressen teruggegeven; overige gebiedsgegevens blijven onbekend."
+            : cbsStatus === "empty"
+              ? "CBS gaf voor deze buurtcode geen cijfers terug."
+              : cbsStatus === "not_checked"
+                ? "CBS is niet aangeroepen omdat PDOK geen buurtcode gaf."
+                : "CBS buurtcijfers zijn tijdelijk niet beschikbaar; deze gebiedsgegevens blijven onbekend.",
       },
     ],
     results,

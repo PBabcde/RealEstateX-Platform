@@ -104,6 +104,18 @@ try {
     `Boolean(document.querySelector('[data-testid="empty-newsfeed-daily-catch"]')) && Boolean(document.querySelector('[data-testid="empty-homepage-newsfeed"]'))`,
     "De lege Catch- en nieuwsfeedstatus verscheen niet.",
   );
+  await waitFor(
+    `Boolean(document.querySelector('[data-testid="public-source-status"]')) && Boolean(document.querySelector('[data-testid="public-source-cbs-statline"]'))`,
+    "De openbare bronstatus verscheen niet.",
+  );
+  const sourceCatalogText = await evaluate(`(() => {
+    document.querySelector('[data-testid="public-source-status"] summary').click();
+    return document.querySelector('[data-testid="public-source-status"]').innerText;
+  })()`);
+  assert.match(sourceCatalogText, /CBS StatLine/u);
+  assert.match(sourceCatalogText, /gemiddelde WOZ is gebiedsstatistiek/u);
+  assert.match(sourceCatalogText, /Geen scraping/u);
+  assert.match(sourceCatalogText, /Niet gekoppeld/u);
   const inputPrompt = await evaluate(`document.querySelector('[data-testid="input-quick-catch"]')?.getAttribute("placeholder")`);
   assert.equal(inputPrompt, "Zoek op straat, plaats of omgeving");
   await evaluate(`(() => {
@@ -223,6 +235,10 @@ try {
     "De homepage-highlight en nieuwsfeed gebruikten niet dezelfde dagselectie.",
   );
   await waitFor(
+    `document.querySelector('[data-testid="newsfeed-coach-pick"] h3')?.textContent === "Geciteerd testobject"`,
+    "Coach Pick koos geen bestaande, gepubliceerde bron-Catch.",
+  );
+  await waitFor(
     `Boolean(document.querySelector('[data-testid="catch-scene-placeholder"]'))`,
     "Het veilige schematische Catch-beeld verscheen niet.",
   );
@@ -236,6 +252,7 @@ try {
     sceneLabel: document.querySelector('[data-testid="catch-scene-placeholder"]')?.getAttribute("aria-label"),
     realPhotoClaim: document.querySelector('[data-testid="catch-scene-placeholder"]')?.textContent,
     citedNews: document.querySelectorAll('[data-testid^="link-news-source-"]').length,
+     coachPick: document.querySelector('[data-testid="newsfeed-coach-pick"]')?.innerText,
     hiddenUncited: document.body.textContent.includes("Niet tonen zonder bron"),
     hiddenDraft: document.body.textContent.includes("Niet tonen als concept"),
     emptyState: Boolean(document.querySelector('[data-testid="empty-homepage-newsfeed"]'))
@@ -245,6 +262,8 @@ try {
   assert.match(newsfeedResult.sceneLabel, /geen echte objectfoto/u);
   assert.match(newsfeedResult.realPhotoClaim, /geen echte objectfoto/u);
   assert.equal(newsfeedResult.citedNews, 1);
+  assert.match(newsfeedResult.coachPick, /niet op uiterlijk of hoogste score/u);
+  assert.match(newsfeedResult.coachPick, /Bron van deze Catch/u);
   assert.equal(newsfeedResult.hiddenUncited, false);
   assert.equal(newsfeedResult.hiddenDraft, false);
   assert.equal(newsfeedResult.emptyState, false);

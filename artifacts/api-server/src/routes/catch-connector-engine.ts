@@ -26,6 +26,7 @@ import {
 import {
   canonicalScannerUrl,
   getAmsterdamDayKey,
+  isVerifiedPublicConnectorUrl,
   scoreCatchScannerCandidate,
   validateCatchFeatureEvidence,
   validateScannerCandidate,
@@ -127,7 +128,7 @@ async function runOneSource(
   const startedAt = performance.now();
   let candidateCount = 0;
   let newsCount = 0;
-  let result = await fetchConnectorItems(source, { fetcher, env });
+  let result = await fetchConnectorItems(source, { fetcher, env, now });
 
   if (result.status === "completed") {
     for (const entry of result.items) {
@@ -137,16 +138,20 @@ async function runOneSource(
           stage = "news_insert";
           const classified = classifyConnectorNews(entry.title, entry.excerpt);
           if (!classified) continue;
+          const sourceDateNote = entry.sourceDate
+            ? `${entry.sourceDateLabel ?? "Bron datum"}: ${entry.sourceDate}. `
+            : "";
+          const citedSummary = `${sourceDateNote}${entry.excerpt}`.slice(0, 1200);
           const [inserted] = await database.insert(newsfeedPostsTable).values({
             title: entry.title,
-            summary: entry.excerpt.slice(0, 1200),
-            content: entry.excerpt,
+            summary: citedSummary,
+            content: citedSummary,
             sourceLabel: source.name,
             sourceUrl: entry.sourceUrl,
             sourceId: source.id,
             sourceExternalId: entry.externalId,
             sourceTopic: classified.topic,
-            whyRelevant: classified.whyRelevant,
+            whyRelevant: `${classified.whyRelevant} Risico: ${classified.riskNote}`,
             actionLabel: classified.actionLabel,
             isAutomated: true,
             isPublished: true,
@@ -189,6 +194,8 @@ async function runOneSource(
           url: source.url,
           permissionStatus: source.permissionStatus,
           targetIds: source.targetIds,
+          publicDataVerified: source.permissionStatus === "open_public_data" &&
+            isVerifiedPublicConnectorUrl(source.url),
         });
         if (!checked.ok) {
           result = { ...result, errorCategory: "candidate_validation_failed" };
@@ -342,6 +349,7 @@ export async function executeCatchConnectorRun(options: {
       permissionStatus: row.permissionStatus,
       permissionEvidenceUrl: row.permissionEvidenceUrl,
       credentialEnvName: row.credentialEnvName,
+      licenseTermsUrl: row.licenseTermsUrl,
       targetIds: row.targetIds ?? [],
     };
     if (source.connectorKind !== "manual") eligibleSourceCount += 1;

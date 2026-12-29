@@ -24,7 +24,9 @@ import {
   type GoldenCatchFilter,
 } from "@/lib/catch-golden";
 import { getAmsterdamDayKey, getDailyCatchSelection, groupCatchArchiveByDay } from "@/lib/catch-creation";
+import { PUBLIC_SOURCE_CATALOG } from "@/lib/public-source-catalog";
 import {
+  getCoachPickOfTheDay,
   getPublishedCatchCarouselItem,
   getPublishedCatchCarouselItems,
   getPublishedNewsfeedItems,
@@ -74,6 +76,7 @@ export function HomepageCatchOfTheDay() {
   const dailyCatchQuery = useGetHomepageCatchOfTheDay({
     query: { retry: false, queryKey: [...getGetHomepageCatchOfTheDayQueryKey(), dailyKey] },
   });
+  const dailyCatch = dailyCatchQuery.data ?? null;
 
   useEffect(() => {
     const timer = window.setInterval(() => setDailyKey(getAmsterdamDayKey()), 60_000);
@@ -314,6 +317,26 @@ function ringLabel(item: HomepageCatch): string {
   return "Zoekring onbekend";
 }
 
+function catchCategoryLabels(item: HomepageCatch): string[] {
+  const labels: string[] = [];
+  const propertyType = item.propertyType?.toLocaleLowerCase("nl-NL") ?? "";
+  const sourceText = `${item.sourceLabel ?? ""} ${item.sourceUrl ?? ""}`.toLocaleLowerCase("nl-NL");
+  const transformationEvidence = item.featureEvidence?.transformation ??
+    item.featureEvidence?.transformation_cost;
+  if (/\b(veiling(?:en)?|executie|faillissement)\b/u.test(sourceText)) labels.push("Veilingen");
+  if (/\b(winkel|kantoor|bedrijf|commercieel|bedrijfsruimte)\b/u.test(propertyType)) labels.push("Commercieel");
+  if (transformationEvidence?.value?.trim() && isHttpsCitation(transformationEvidence.sourceUrl)) {
+    labels.push("Transformatie");
+  }
+  if (["e", "f", "g"].includes((item.energyLabel ?? "").trim().toLowerCase())) {
+    labels.push("Energy Upgrade");
+  }
+  if (/\b(woon|woning|woonhuis|huis|appartement|residentieel|villa)\b/u.test(propertyType)) {
+    labels.push("Residentieel");
+  }
+  return labels.length ? labels : ["Categorie onbekend"];
+}
+
 function PublicCatchCard({ item, match }: { item: HomepageCatch; match: ReturnType<typeof scoreGoldenMatch> }) {
   const facts: [string, string][] = [
     ["Vraagprijs", item.askingPrice == null ? "Onbekend" : euro.format(item.askingPrice)],
@@ -345,6 +368,11 @@ function PublicCatchCard({ item, match }: { item: HomepageCatch; match: ReturnTy
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0"><p className="mono text-[9px] font-semibold uppercase tracking-[.16em] text-[#788978]">{ringLabel(item)}</p><h3 className="display mt-2 text-xl font-bold tracking-[-.04em] text-[#263b34]">{item.title || "Titel onbekend"}</h3><p className="mt-1 text-xs font-semibold text-[#718077]">{item.address || "Adres onbekend"} · {item.location || "Locatie onbekend"} · {item.propertyType || "Type onbekend"}</p></div>
         <div className="shrink-0 rounded-xl bg-[#eff3e9] px-3 py-2 text-right"><span className="mono text-xl font-bold text-[#345a43]">{match.score ?? "—"}</span><span className="text-[9px] text-[#718077]"> / 100</span><p className="text-[9px] text-[#718077]">indicatieve match</p></div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Catch-categorieën" data-testid={`public-catch-categories-${item.id}`}>
+        {catchCategoryLabels(item).map((category) => category === "Energy Upgrade"
+          ? <a key={category} href="https://energyxsuite.nl" target="_blank" rel="noreferrer" className="rounded-full bg-[#edf4ef] px-2.5 py-1 text-[9px] font-bold text-[#315c45] underline" data-testid={`public-catch-category-${item.id}-energy-upgrade`}>Energy Upgrade · EnergyX Suite</a>
+          : <span key={category} className="rounded-full bg-[#f4f1e8] px-2.5 py-1 text-[9px] font-bold text-[#82724f]" data-testid={`public-catch-category-${item.id}-${category.toLowerCase().replaceAll(" ", "-")}`}>{category}</span>)}
       </div>
       <p className="mt-3 text-sm leading-6 text-[#5f6e64]">{item.summary || "Omschrijving onbekend."}</p>
       <div className="mt-4 flex flex-wrap gap-2 text-[10px] font-semibold">
@@ -390,20 +418,77 @@ function HomepageNewsfeed() {
       actionLabel?: string | null; isAutomated?: boolean; isPublished: boolean; publishedAt?: string | null;
     }>>("/api/homepage/newsfeed"),
   });
+  const catchCandidatesQuery = useListHomepageCatches({
+    query: { retry: false, queryKey: getListHomepageCatchesQueryKey() },
+  });
   const [dailyKey, setDailyKey] = useState(() => getAmsterdamDayKey());
   const dailyCatchQuery = useGetHomepageCatchOfTheDay({
     query: { retry: false, queryKey: [...getGetHomepageCatchOfTheDayQueryKey(), dailyKey] },
   });
+  const dailyCatch = dailyCatchQuery.data ?? null;
   useEffect(() => {
     const timer = window.setInterval(() => setDailyKey(getAmsterdamDayKey()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
   const citedNews = useMemo(() => getPublishedNewsfeedItems(query.data ?? []), [query.data]);
-  const dailyCatch = dailyCatchQuery.data ?? null;
+  const coachPick = useMemo(
+    () => getCoachPickOfTheDay(catchCandidatesQuery.data ?? []),
+    [catchCandidatesQuery.data],
+  );
+  const coachRisks = coachPick?.score.criteria
+    .filter((criterion) => criterion.status === "mismatch" || criterion.status === "unknown")
+    .slice(0, 3) ?? [];
+  const coachOpportunities = coachPick?.score.criteria
+    .filter((criterion) => criterion.status === "match")
+    .slice(0, 3) ?? [];
   return (
     <section className={cardClass} aria-labelledby="homepage-news-title" data-testid="section-homepage-newsfeed">
       <div className="flex items-center gap-2 text-[#287b6a]"><Newspaper size={15} /><p className="mono text-[10px] uppercase tracking-[0.16em]">Markt & inzichten</p></div>
       <h2 id="homepage-news-title" className="display mt-3 text-xl font-bold">Nieuwsfeed</h2>
+      <article className="mt-4 rounded-xl border border-[#d8e2d8] bg-[#f5f8f3] p-4" data-testid="newsfeed-insight-of-day">
+        <p className="mono text-[9px] font-semibold uppercase tracking-[.13em] text-[#64806d]">Insight of the Day · regelgebaseerd</p>
+        {citedNews[0] ? <>
+          <h3 className="mt-1 text-sm font-bold text-[#33483c]">{citedNews[0].title}</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{citedNews[0].whyRelevant || citedNews[0].summary}</p>
+          <div className="mt-2 flex flex-wrap gap-3 text-[10px]">
+            <span>{citedNews[0].publishedAt ? `${citedNews[0].isAutomated ? "Ingelezen" : "Gepubliceerd"} ${dateFormatter.format(new Date(citedNews[0].publishedAt))}` : "Ingelezen datum onbekend"}</span>
+            {citedNews[0].sourceUrl && <a href={citedNews[0].sourceUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#287b6a] underline">Officiële bron</a>}
+            {citedNews[0].actionLabel && citedNews[0].sourceUrl && <a href={citedNews[0].sourceUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#287b6a] underline">{citedNews[0].actionLabel}</a>}
+          </div>
+          <p className="mt-2 text-[10px] text-muted-foreground">Vaste onderwerpregels selecteerden dit item; er is geen AI-beoordeling of voorspelling gedaan.</p>
+        </> : coachPick ? <>
+          <h3 className="mt-1 text-sm font-bold text-[#33483c]">Waarom {coachPick.candidate.title} scoort zoals het doet</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Er is geen nieuwe relevante nieuwsbron. Deze regelgebaseerde uitleg gebruikt een al gepubliceerde Catch met bron: {coachPick.score.score}/{coachPick.score.possiblePoints}; onbekende criteria leveren geen punten op.</p>
+          <ul className="mt-2 space-y-1 text-[10px] leading-4 text-muted-foreground">
+            {coachPick.score.criteria.filter((criterion) => criterion.status !== "match").slice(0, 3).map((criterion) => <li key={criterion.key}><strong>{criterion.label} · {criterion.status === "mismatch" ? "wijkt af" : "onbekend"}:</strong> {criterion.detail}</li>)}
+          </ul>
+          {coachPick.candidate.sourceUrl && <a href={coachPick.candidate.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-[10px] font-semibold text-[#287b6a] underline">Bron bij deze score-uitleg</a>}
+          <p className="mt-2 text-[10px] text-muted-foreground">Er is geen nieuw object of nieuwsfeit verzonnen.</p>
+        </> : <p className="mt-2 text-xs leading-5 text-muted-foreground" data-testid="empty-insight-of-day">Geen relevante, bronvermelde openbare update of gepubliceerde Catch beschikbaar. Er is geen inzicht verzonnen.</p>}
+      </article>
+      <article className="mt-3 rounded-xl border border-[#e2d8c6] bg-[#fbf7ef] p-4" data-testid="newsfeed-coach-pick">
+        <p className="mono text-[9px] font-semibold uppercase tracking-[.13em] text-[#8b704b]">Coach Pick van de Dag · bronanalyse, geen AI-selectie</p>
+        {catchCandidatesQuery.isLoading ? <p className="mt-2 text-xs text-muted-foreground" role="status">Gepubliceerde kandidaten met bron laden…</p>
+          : catchCandidatesQuery.isError ? <p className="mt-2 text-xs text-muted-foreground" role="alert">De Coach Pick is tijdelijk niet beschikbaar.</p>
+            : coachPick ? <>
+              <h3 className="mt-1 text-sm font-bold text-[#493b2a]">{coachPick.candidate.title}</h3>
+              <p className="mt-1 text-[10px] text-muted-foreground">Gekozen op bron-onderbouwde criteria en zichtbare afwijkingen, niet op uiterlijk of hoogste score. Er worden alleen al gepubliceerde Catches met bron bekeken.</p>
+              <p className="mt-2 text-[10px]"><strong>Analyse:</strong> {coachPick.score.score}/{coachPick.score.possiblePoints} · {coachPick.evidenceCount}/8 criteria bekend · {coachPick.mismatchCount} bekende afwijkingen.</p>
+              <p className="mt-1 text-[10px]"><strong>Kansen:</strong> {coachOpportunities.length ? coachOpportunities.map((item) => item.label).join(" · ") : "Geen bron-onderbouwde pluspunten."}</p>
+              <p className="mt-1 text-[10px]"><strong>Risico’s / onbekend:</strong> {coachRisks.length ? coachRisks.map((item) => item.label).join(" · ") : "Geen open criteria in de standaard Golden-match."}</p>
+              <p className="mt-1 text-[10px]"><strong>Volgende stap:</strong> controleer de genoemde criteria bij de bron vóór een besluit.</p>
+              {coachPick.candidate.sourceUrl && <a href={coachPick.candidate.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-[10px] font-semibold text-[#287b6a] underline">Bron van deze Catch</a>}
+            </> : <p className="mt-2 text-xs leading-5 text-muted-foreground" data-testid="empty-coach-pick">Er is geen gepubliceerde Catch om te analyseren; de Coach Pick blijft leeg.</p>}
+      </article>
+      <details className="mt-3 rounded-xl border border-border bg-background p-4" data-testid="public-source-status">
+        <summary className="cursor-pointer text-xs font-bold">Openbare bronstatus en grenzen</summary>
+        <ul className="mt-3 space-y-2 text-[10px] leading-4 text-muted-foreground">
+          {PUBLIC_SOURCE_CATALOG.map((source) => <li key={source.id} data-testid={`public-source-${source.id}`}>
+            <strong>{source.name} · {source.status}:</strong> {source.detail}
+            {"sourceUrl" in source && <><a href={source.sourceUrl} target="_blank" rel="noreferrer" className="ml-1 font-semibold text-[#287b6a] underline">bron</a></>}
+          </li>)}
+        </ul>
+      </details>
       <article className="mt-4 rounded-xl border border-[#d8e2d8] bg-[#f5f8f3] p-4" data-testid="newsfeed-daily-catch">
         <p className="mono text-[9px] font-semibold uppercase tracking-[.13em] text-[#64806d]">Dagelijkse Catch · {dailyKey}</p>
         {dailyCatchQuery.isLoading ? <p className="mt-2 text-xs text-muted-foreground" role="status">Gepubliceerde Catch met bron laden…</p>
@@ -434,7 +519,7 @@ function HomepageNewsfeed() {
                     <p className="mt-2 whitespace-pre-wrap leading-5">{post.content}</p>
                   </details>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
-                    {post.publishedAt && <span className="inline-flex items-center gap-1"><CalendarDays size={11} />{dateFormatter.format(new Date(post.publishedAt))}</span>}
+                    {post.publishedAt && <span className="inline-flex items-center gap-1"><CalendarDays size={11} />{post.isAutomated ? "Ingelezen " : ""}{dateFormatter.format(new Date(post.publishedAt))}</span>}
                     {post.sourceLabel && <span>{post.sourceLabel}</span>}
                     <a href={post.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2" data-testid={`link-news-source-${post.id}`}>Bron openen <ArrowUpRight size={11} /></a>
                     {post.isAutomated && post.actionLabel && <a href={post.sourceUrl!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#287b6a] underline underline-offset-2" data-testid={`link-news-action-${post.id}`}>{post.actionLabel} <ArrowUpRight size={11} /></a>}

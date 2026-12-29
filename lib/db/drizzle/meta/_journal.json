@@ -169,6 +169,13 @@
       "when": 1798473532235,
       "tag": "0023_realestatex_autonomy",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798527800000,
+      "tag": "0024_official_public_source_permission",
+      "breakpoints": true
     }
   ]
 }

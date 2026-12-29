@@ -1,5 +1,17 @@
 import { getDailyCatchSelection } from "./catch-creation";
-import type { GoldenCatchRecord } from "./catch-golden";
+import {
+  createDefaultGoldenProfile,
+  scoreGoldenMatch,
+  type GoldenCatchRecord,
+  type MatchScore,
+} from "./catch-golden";
+
+export type CoachPick<T extends GoldenCatchRecord = GoldenCatchRecord> = {
+  candidate: T;
+  score: MatchScore;
+  evidenceCount: number;
+  mismatchCount: number;
+};
 
 export function getPublishedCatchCarouselItems<T extends {
   isActive: boolean;
@@ -33,6 +45,28 @@ export function getDailyPublishedCatchHighlight<T extends GoldenCatchRecord & {
 ): T | null {
   const published = getPublishedCatchCarouselItems(items);
   return getDailyCatchSelection(published, day, undefined, 1)[0]?.candidate ?? null;
+}
+
+export function getCoachPickOfTheDay<T extends GoldenCatchRecord & {
+  sourceUrl?: string | null;
+}>(items: readonly T[]): CoachPick<T> | null {
+  const profile = createDefaultGoldenProfile();
+  const ranked = getPublishedCatchCarouselItems(items).map((candidate): CoachPick<T> => {
+    const score = scoreGoldenMatch(profile, candidate);
+    return {
+      candidate,
+      score,
+      evidenceCount: score.criteria.filter((criterion) => criterion.status !== "unknown").length,
+      mismatchCount: score.criteria.filter((criterion) => criterion.status === "mismatch").length,
+    };
+  });
+  ranked.sort((a, b) =>
+    b.evidenceCount - a.evidenceCount ||
+    b.mismatchCount - a.mismatchCount ||
+    (Date.parse(b.candidate.publishedAt ?? "") || 0) - (Date.parse(a.candidate.publishedAt ?? "") || 0) ||
+    a.candidate.id.localeCompare(b.candidate.id),
+  );
+  return ranked[0] ?? null;
 }
 
 export function getPublishedNewsfeedItems<T extends {

@@ -8,7 +8,9 @@ export type CatchScannerTargetOption = {
 export function getCatchScannerSourceOptions(sources: CatchScannerSource[]) {
   return sources.map((source) => ({
     source,
-    permissionLabel: source.permissionStatus === "owner_confirmed"
+    permissionLabel: source.permissionStatus === "open_public_data"
+      ? "officiële openbare data"
+      : source.permissionStatus === "owner_confirmed"
       ? "toestemming bevestigd"
       : source.permissionStatus === "revoked"
         ? "toestemming ingetrokken"

@@ -13,5 +13,6 @@ export const CatchScannerPermissionStatus = {
   needs_permission: 'needs_permission',
   permission_requested: 'permission_requested',
   owner_confirmed: 'owner_confirmed',
+  open_public_data: 'open_public_data',
   revoked: 'revoked',
 } as const;

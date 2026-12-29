@@ -815,7 +815,7 @@ const STARTUP_TABLE_STATEMENTS = [
     CONSTRAINT "catch_scan_sources_type_check"
       CHECK ("source_type" IN ('rss', 'api', 'open_data', 'manual')),
     CONSTRAINT "catch_scan_sources_permission_check"
-      CHECK ("permission_status" IN ('needs_permission', 'permission_requested', 'owner_confirmed', 'revoked')),
+      CHECK ("permission_status" IN ('needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked')),
     CONSTRAINT "catch_scan_sources_photo_rights_check"
       CHECK ("photo_rights_status" IN ('yes', 'no', 'unknown'))
   )`,
@@ -865,13 +865,13 @@ const STARTUP_TABLE_STATEMENTS = [
        SELECT 1 FROM pg_constraint
        WHERE conname = 'catch_scan_sources_permission_check'
          AND conrelid = 'catch_scan_sources'::regclass
-         AND position('permission_requested' IN pg_get_constraintdef(oid)) = 0
+         AND position('open_public_data' IN pg_get_constraintdef(oid)) = 0
      ) THEN
        ALTER TABLE "catch_scan_sources" DROP CONSTRAINT "catch_scan_sources_permission_check";
      END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_permission_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_permission_check"
-         CHECK ("permission_status" IN ('needs_permission', 'permission_requested', 'owner_confirmed', 'revoked')) NOT VALID;
+         CHECK ("permission_status" IN ('needs_permission', 'permission_requested', 'owner_confirmed', 'open_public_data', 'revoked')) NOT VALID;
      END IF;
      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'catch_scan_sources_photo_rights_check' AND conrelid = 'catch_scan_sources'::regclass) THEN
        ALTER TABLE "catch_scan_sources" ADD CONSTRAINT "catch_scan_sources_photo_rights_check"

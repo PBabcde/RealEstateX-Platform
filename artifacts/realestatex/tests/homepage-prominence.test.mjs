@@ -34,6 +34,10 @@ const enrichmentResults = readFileSync(
   new URL("../src/components/catch-enrichment-results.tsx", import.meta.url),
   "utf8",
 );
+const publicSourceCatalog = readFileSync(
+  new URL("../src/lib/public-source-catalog.ts", import.meta.url),
+  "utf8",
+);
 
 test("Catch and Golden are prominent on the public homepage", () => {
   assert.match(landing, /data-testid="button-hero-catch"/u);
@@ -128,6 +132,22 @@ test("newsfeed repeats the exact daily source-backed Catch and keeps empty separ
   assert.match(homepageModules, /data-testid="empty-homepage-newsfeed"/u);
   assert.match(homepageModules, /De dagelijkse Catch is tijdelijk niet beschikbaar/u);
   assert.match(homepageModules, /De nieuwsfeed is tijdelijk niet beschikbaar/u);
+  assert.match(homepageModules, /data-testid="newsfeed-insight-of-day"/u);
+  assert.match(homepageModules, /regelgebaseerd/u);
+  assert.match(homepageModules, /Er is geen nieuwe relevante nieuwsbron/u);
+  assert.match(homepageModules, /Bron bij deze score-uitleg/u);
+  assert.match(homepageModules, /data-testid="newsfeed-coach-pick"/u);
+  assert.match(homepageModules, /Coach Pick van de Dag · bronanalyse, geen AI-selectie/u);
+  assert.match(homepageModules, /getCoachPickOfTheDay\(catchCandidatesQuery\.data \?\? \[\]\)/u);
+  assert.match(homepageModules, /niet op uiterlijk of hoogste score/u);
+  assert.match(homepageModules, /data-testid="public-source-status"/u);
+  assert.match(publicSourceCatalog, /id: "auctions"[\s\S]*status: "Niet gekoppeld"/u);
+  assert.match(publicSourceCatalog, /id: "bankruptcies"[\s\S]*status: "Niet gekoppeld"/u);
+  assert.match(publicSourceCatalog, /id: "energy-prices"[\s\S]*Geen officiële prijsfeed gekoppeld/u);
+  assert.match(publicSourceCatalog, /id: "funda"[\s\S]*status: "Niet opgehaald"/u);
+  assert.match(homepageModules, /PUBLIC_SOURCE_CATALOG\.map/u);
+  assert.match(homepageModules, /data-testid=\{`public-catch-categories-\$\{item\.id\}`\}/u);
+  assert.match(homepageModules, /https:\/\/energyxsuite\.nl/u);
 });
 
 test("two-click quick start stays on homepage and keeps source management under advanced PIN control", () => {
@@ -153,6 +173,7 @@ test("two-click quick start stays on homepage and keeps source management under 
   assert.match(quickStart, /!hasScorableGoldenFacts \|\| match\.golden\.score == null \? "Niet te scoren"/u);
   assert.match(quickStartLogic, /alle kenmerken blijven onbekend en krijgen geen punten/u);
   assert.match(enrichmentResults, /BAG-oppervlakte VBO/u);
+  assert.match(enrichmentResults, /CBS-buurtcontext/u);
   assert.match(enrichmentResults, /Vraagprijs, energielabel en WOZ zijn onbekend/u);
   assert.match(enrichmentResults, /Geen aanbod is opgehaald/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-sources/u);

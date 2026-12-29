@@ -4,6 +4,7 @@ import { initialiseEnterpriseCore } from "./lib/enterprise-core";
 import { initializeStartupTables, pool } from "@workspace/db";
 import { seedApprovedLangendijkFirstCatch } from "./lib/homepage-catch-seed";
 import { getConnectorSchedulerStatus } from "./lib/connector-scheduler";
+import { seedOfficialPublicConnectorSources } from "./lib/public-source-registry";
 
 const rawPort = process.env["PORT"] ?? "3000";
 const port = Number(rawPort);
@@ -14,6 +15,12 @@ if (Number.isNaN(port) || port <= 0) {
 
 void initializeStartupTables(pool)
   .then(async () => {
+    const publicSources = await seedOfficialPublicConnectorSources(pool);
+    if (publicSources.status === "no-database") {
+      logger.warn({ status: publicSources.status }, "Public connector catalog was not seeded because PostgreSQL is unavailable");
+    } else {
+      logger.info({ inserted: publicSources.inserted }, "Official public connector catalog checked");
+    }
     if (process.env.NODE_ENV !== "production") return;
     const result = await seedApprovedLangendijkFirstCatch(pool);
     if (result !== "created" && result !== "already-exists") {

@@ -61,6 +61,12 @@ test("Portugal and Panama remain visible as development targets, not scan source
     permissionStatus: "owner_confirmed",
     targetIds: ["ring1"],
   }]).state, "connector_unavailable");
+  assert.equal(getCatchScannerTargetState("ring1", [{
+    permissionStatus: "open_public_data",
+    targetIds: ["ring1"],
+    url: "https://repository.overheid.nl/sru",
+    publicDataVerified: true,
+  }]).state, "connector_ready");
 });
 
 test("a successful empty run and a failed run stay distinguishable from no linked source", () => {
@@ -69,7 +75,7 @@ test("a successful empty run and a failed run stay distinguishable from no linke
     getCatchScannerTargetStatusAfterRun("ring1", sources, null),
     {
       state: "connector_unavailable",
-      explanation: "Toestemming is door de eigenaar bevestigd, maar er is nog geen werkende connector gekoppeld.",
+      explanation: "De toegestane bron is gekoppeld, maar er is nog geen werkende connector voor dit doel.",
       resultCount: 0,
     },
   );
@@ -339,4 +345,18 @@ test("news citations require HTTPS and a permission-confirmed registered source"
   assert.equal(isCitationFromPermittedSource("Bron", "https://revoked.invalid/article", sources), false);
   assert.equal(isCitationFromPermittedSource("Bron", "http://example.invalid/article", sources), false);
   assert.equal(isCitationFromPermittedSource(null, "https://example.invalid/article", sources), false);
+  const officialSources = [{
+    url: "https://repository.overheid.nl/sru",
+    permissionStatus: "open_public_data",
+  }];
+  assert.equal(isCitationFromPermittedSource(
+    "Officiële bekendmakingen",
+    "https://zoek.officielebekendmakingen.nl/gmb-2026-454792.html",
+    officialSources,
+  ), true);
+  assert.equal(isCitationFromPermittedSource(
+    "Officiële bekendmakingen",
+    "https://unrelated.example.test/gmb-2026-454792.html",
+    officialSources,
+  ), false);
 });

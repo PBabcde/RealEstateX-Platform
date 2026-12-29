@@ -148,6 +148,7 @@ function fieldLabel(key: string): string {
     case "buildYear": return "Bouwjaar";
     case "usePurposes": return "BAG-gebruiksdoel";
     case "buildingStatus": return "BAG-pandstatus";
+    case "cbsAreaContext": return "CBS-buurtcontext";
     default: return key;
   }
 }

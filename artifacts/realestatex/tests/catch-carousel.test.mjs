@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getCoachPickOfTheDay,
   getDailyPublishedCatchHighlight,
   getPublishedCatchCarouselItem,
   getPublishedCatchCarouselItems,
@@ -38,6 +39,45 @@ test("daily Catch highlight rotates only across active published source-backed c
   assert.ok(["one", "two"].includes(firstDay.id));
   assert.ok(["one", "two"].includes(nextDay.id));
   assert.equal(getDailyPublishedCatchHighlight(items.slice(2), "2026-12-25"), null);
+});
+
+test("Coach Pick prioritizes evidence-rich risk analysis instead of the highest score", () => {
+  const cite = (value) => ({
+    value,
+    sourceName: "Fixturebron",
+    sourceUrl: "https://example.org/property",
+    citationExcerpt: `De fixturebron vermeldt expliciet: ${value}.`,
+  });
+  const highestScore = {
+    id: "highest-score",
+    title: "Veel positieve punten",
+    isActive: true,
+    sourceLabel: "Bron",
+    sourceUrl: "https://example.org/property",
+    publishedAt: "2026-12-28T10:00:00Z",
+    featureEvidence: {
+      energy_label: cite("A"),
+      floor_area: cite("300 m²"),
+    },
+  };
+  const riskAnalysis = {
+    id: "risk-analysis",
+    title: "Meer broninformatie met risico’s",
+    isActive: true,
+    sourceLabel: "Bron",
+    sourceUrl: "https://example.org/property",
+    publishedAt: "2026-12-28T09:00:00Z",
+    featureEvidence: {
+      energy_label: cite("F"),
+      floor_area: cite("147 m²"),
+      a1_location: cite("Geen A1-locatie"),
+    },
+  };
+  const pick = getCoachPickOfTheDay([highestScore, riskAnalysis]);
+  assert.equal(pick?.candidate.id, "risk-analysis");
+  assert.equal(pick?.score.score, 0);
+  assert.equal(pick?.evidenceCount, 3);
+  assert.equal(pick?.mismatchCount, 3);
 });
 
 test("homepage newsfeed keeps only published items with a complete HTTPS citation", () => {

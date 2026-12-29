@@ -4,8 +4,10 @@ import { test } from "node:test";
 import {
   classifyConnectorNews,
   fetchConnectorItems,
+  parseRvoSubsidies,
   parseRssNews,
 } from "../src/lib/connector-engine.ts";
+import { getCatchScannerTargetState } from "../src/lib/catch-scanner.ts";
 
 const permissionUrl = "https://broker.example.test/terms";
 
@@ -18,6 +20,7 @@ function source(overrides = {}) {
     connectorKind: "json_api",
     permissionStatus: "owner_confirmed",
     permissionEvidenceUrl: permissionUrl,
+    licenseTermsUrl: null,
     credentialEnvName: null,
     ...overrides,
   };
@@ -44,6 +47,71 @@ test("RSS parsing keeps cited same-host items and ignores external article links
   assert.equal(parsed[0].externalId, "item-1");
 });
 
+test("public RVO adapter keeps only cited Netherlands building-energy subsidies with a source date", () => {
+  const items = parseRvoSubsidies([
+    {
+      id: "89c4fee3-4683-4916-b7f7-50c6e3d7b3b7",
+      type: "subsidy",
+      title: "ISDE voor isolatie",
+      intro: "De regeling ondersteunt isolatiemaatregelen aan woningen.",
+      countries: [{ name: "Nederland", isoalpha2: "NL" }],
+      url: "/subsidies-financiering/isde",
+      changed: "2026-12-12T10:00:00+00:00",
+    },
+    {
+      id: "530035f0-7833-448f-adee-a36988bc6dc7",
+      type: "subsidy",
+      title: "Buitenlandse handelssteun",
+      intro: "Ondersteuning voor handel.",
+      countries: [{ name: "Vietnam", isoalpha2: "VN" }],
+      url: "/subsidies-financiering/foreign",
+      changed: "2026-12-12T10:00:00+00:00",
+    },
+  ]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.sourceUrl, "https://www.rvo.nl/subsidies-financiering/isde");
+  assert.equal(items[0]?.sourceDate, "2026-12-12");
+  assert.equal(items[0]?.sourceDateLabel, "Bron bijgewerkt");
+});
+
+test("official notices connector uses the official SRU API and cited publication metadata", async () => {
+  const officialSource = source({
+    name: "Officiële bekendmakingen",
+    url: "https://repository.overheid.nl/sru",
+    permissionStatus: "open_public_data",
+    permissionEvidenceUrl: "https://data.overheid.nl/dataset/officiele-bekendmakingen",
+    licenseTermsUrl: "https://data.overheid.nl/dataset/officiele-bekendmakingen",
+  });
+  const calls = [];
+  const fetcher = async (input) => {
+    const url = new URL(String(input));
+    calls.push(url);
+    if (url.hostname === "repository.overheid.nl") {
+      assert.equal(url.searchParams.get("operation"), "searchRetrieve");
+      assert.match(url.searchParams.get("query") ?? "", /dt\.date>=/u);
+      return new Response(`<sru:searchRetrieveResponse><sru:records>
+        <sru:record><sru:recordData>
+          <dcterms:identifier>gmb-2026-454792</dcterms:identifier>
+          <dcterms:title>Omgevingsvergunning voor verbouwing woning</dcterms:title>
+        </sru:recordData></sru:record>
+      </sru:records></sru:searchRetrieveResponse>`, { status: 200 });
+    }
+    assert.equal(url.hostname, "zoek.officielebekendmakingen.nl");
+    assert.equal(url.pathname, "/gmb-2026-454792/metadata.xml");
+    return new Response(`<metadata_gegevens><metadata name="DCTERMS.available" content="2026-12-10" /></metadata_gegevens>`, { status: 200 });
+  };
+  const result = await fetchConnectorItems(officialSource, {
+    fetcher,
+    now: new Date("2026-12-29T09:00:00.000Z"),
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0]?.sourceUrl, "https://zoek.officielebekendmakingen.nl/gmb-2026-454792.html");
+  assert.equal(result.items[0]?.sourceDate, "2026-12-10");
+  assert.match(result.items[0]?.excerpt ?? "", /gepubliceerd op 2026-12-10/u);
+  assert.equal(calls.length, 2);
+});
+
 test("manual, unapproved, uncredentialed API, and non-allowlisted sources do not fetch", async () => {
   let calls = 0;
   const fetcher = async () => {
@@ -67,6 +135,12 @@ test("manual, unapproved, uncredentialed API, and non-allowlisted sources do not
     credentialEnvName: "BROKER_FEED_TOKEN",
   }), { fetcher, env: {} });
   const notAllowlisted = await fetchConnectorItems(source(), { fetcher, env: {} });
+  const forgedPublicSource = await fetchConnectorItems(source({
+    url: "https://unverified.example.test/public-feed",
+    permissionStatus: "open_public_data",
+    permissionEvidenceUrl: permissionUrl,
+    licenseTermsUrl: permissionUrl,
+  }), { fetcher, env: {} });
   const fundaEvenIfAllowlisted = await fetchConnectorItems(source({
     sourceType: "open_data",
     connectorKind: "json_api",
@@ -81,6 +155,7 @@ test("manual, unapproved, uncredentialed API, and non-allowlisted sources do not
   assert.equal(realworksWithoutCredential.status, "credential_missing");
   assert.equal(protectedApiWithoutValue.status, "credential_missing");
   assert.equal(notAllowlisted.errorCategory, "host_not_allowlisted");
+  assert.equal(forgedPublicSource.status, "permission_needed");
   assert.equal(fundaEvenIfAllowlisted.errorCategory, "host_not_allowlisted");
   assert.equal(calls, 0);
 });
@@ -172,6 +247,7 @@ test("connector import stays a private concept and the Amsterdam daily run is id
       createdBy: "test",
     }).returning();
     assert.ok(registered, "source registration must complete before it can be selected");
+    assert.equal(getCatchScannerTargetState("ring1", [registered]).state, "permission_needed");
 
     const payload = {
       items: [
@@ -345,6 +421,9 @@ test("connector import stays a private concept and the Amsterdam daily run is id
     assert.equal(news.isPublished, true);
     assert.equal(news.isAutomated, true);
     assert.equal(news.sourceTopic, "subsidies");
+    assert.match(news.whyRelevant ?? "", /Regelgebaseerd geselecteerd/u);
+    assert.match(news.whyRelevant ?? "", /Risico:/u);
+    assert.ok(news.actionLabel);
 
     const pendingCatch = await prepareDailyCatchApproval("2026-12-28");
     assert.equal(pendingCatch?.id, positive.id);

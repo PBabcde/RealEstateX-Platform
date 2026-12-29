@@ -94,6 +94,7 @@ function stateLabel(state: string) {
     not_linked: "Niet gekoppeld",
     permission_needed: "Toestemming nodig",
     permission_requested: "Toestemming aangevraagd",
+    connector_ready: "Open-dataadapter klaar",
     connector_unavailable: "Connector niet beschikbaar",
     in_development: "In ontwikkeling",
     empty: "Geen resultaten",
@@ -468,7 +469,13 @@ export function CatchScannerWorkspace() {
           {sources.length ? sources.map((source) => <article key={source.id} className="w-full rounded-xl border border-border bg-background p-3" data-testid={`card-scanner-source-${source.id}`}>
             <div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="text-xs font-bold">{source.name || "Naam onbekend"}</h4><a href={source.url || undefined} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 break-all text-[10px] text-[#42664e] underline" data-testid={`link-scanner-source-${source.id}`}>{source.url || "URL onbekend"} <ArrowUpRight size={10} /></a></div><span className="rounded-full bg-[#f2eee4] px-2 py-1 text-[9px] font-bold">{stateLabel(source.connectionStatus)}</span></div>
              <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{source.sourceType} · {source.connectorKind} · {source.targetIds.map(targetLabel).join(", ") || "Geen doel"} · laatste run: {formatDate(source.lastRunAt)} · {source.lastRunStatus ? stateLabel(source.lastRunStatus) : "nog geen run"} · resultaten: {source.lastResultCount ?? "onbekend"}{source.lastErrorCategory ? ` · fout: ${source.lastErrorCategory}` : ""}</p>
-             <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+              {source.permissionStatus === "open_public_data" ? <div className="mt-3 rounded-lg bg-[#f4f6ef] p-3 text-[10px] leading-4 text-muted-foreground">
+                <p className="font-semibold text-foreground">Officiële open data · geen makelaars- of fotorechtenclaim</p>
+                <p className="mt-1">De bron en hergebruikvoorwaarden zijn vooraf vastgelegd. Deze bron is alleen geschikt voor de aangesloten officiële nieuwsadapter.</p>
+                <div className="mt-2 flex flex-wrap gap-3">{source.permissionEvidenceUrl && <a href={source.permissionEvidenceUrl} target="_blank" rel="noreferrer" className="underline">Bronstatus</a>}{source.licenseTermsUrl && <a href={source.licenseTermsUrl} target="_blank" rel="noreferrer" className="underline">Open-data-voorwaarden</a>}</div>
+                <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "revoked")} className="mt-2 rounded-lg border border-[#d9bdb4] px-2.5 py-2 text-[10px] font-bold text-[#8c5146] disabled:opacity-60" data-testid={`button-revoke-source-permission-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Bron uitschakelen"}</button>
+              </div> : <>
+              <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
                <label className="text-[10px] font-semibold">Toestemmingsbewijs-link<input type="url" value={permissionEvidenceBySource[source.id] ?? source.permissionEvidenceUrl ?? ""} onChange={(event) => setPermissionEvidenceBySource((current) => ({ ...current, [source.id]: event.target.value }))} className={field} placeholder="https://" data-testid={`input-source-permission-evidence-${source.id}`} /></label>
                 <div className="flex flex-wrap items-end gap-2"><button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "permission_requested")} className="rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-request-source-permission-${source.id}`}>Toestemming aangevraagd</button><button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "owner_confirmed")} className="rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-confirm-source-permission-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Toestemming bevestigen"}</button>{source.permissionStatus !== "revoked" && <button type="button" disabled={updateSource.isPending} onClick={() => void updatePermission(source, "revoked")} className="rounded-lg border border-[#d9bdb4] px-2.5 py-2 text-[10px] font-bold text-[#8c5146] disabled:opacity-60" data-testid={`button-revoke-source-permission-${source.id}`}>Intrekken</button>}</div>
              </div>
@@ -478,6 +485,7 @@ export function CatchScannerWorkspace() {
                 <button type="button" disabled={updateSource.isPending} onClick={() => void saveSourceRights(source)} className="self-end rounded-lg border border-border px-2.5 py-2 text-[10px] font-bold disabled:opacity-60" data-testid={`button-save-source-rights-${source.id}`}>{updateSource.isPending ? "Opslaan…" : "Rechten opslaan"}</button>
               </div>
               <p className="mt-2 text-[10px] text-muted-foreground">{source.permissionStatus === "owner_confirmed" ? "Eigenaar bevestigde toestemming" : source.permissionStatus === "permission_requested" ? "Toestemming aangevraagd; bron blijft inactief" : "Toestemming niet bevestigd"} · fotorechten: {source.photoRightsStatus} · {source.credentialConfigured ? "credential-variabele aanwezig" : source.sourceType === "api" ? "credential-variabele ontbreekt" : "geen credential nodig"}{source.permissionEvidenceUrl ? <> · <a href={source.permissionEvidenceUrl} target="_blank" rel="noreferrer" className="underline">toestemmingsbewijs openen</a></> : ""}{source.licenseTermsUrl ? <> · <a href={source.licenseTermsUrl} target="_blank" rel="noreferrer" className="underline">voorwaarden openen</a></> : ""}</p>
+              </>}
           </article>) : <p className="w-full rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground" data-testid="empty-scanner-sources">Nog geen bronnen geregistreerd.</p>}
         </div>
       </div>
