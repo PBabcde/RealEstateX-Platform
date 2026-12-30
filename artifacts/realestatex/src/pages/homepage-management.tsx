@@ -22,6 +22,7 @@ import { Link } from "wouter";
 import { ArrowLeft, ArrowUpRight, Check, FileSearch, Plus, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
 import { isValidCatchSourceInput } from "@/lib/catch-creation";
 import { CatchScannerWorkspace } from "@/components/catch-scanner-workspace";
+import { CatchGenerationAction, NewsfeedPublishWorkflow } from "@/components/one-touch-publish-workflow";
 
 const inputClass = "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm";
 const panelClass = "rounded-2xl border border-border bg-card p-5 sm:p-7";
@@ -128,6 +129,8 @@ export function CatchAdminSection() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [publishFeedback, setPublishFeedback] = useState<Record<string, PublishFeedback>>({});
+  const [sourceUrlDrafts, setSourceUrlDrafts] = useState<Record<string, string>>({});
+  const [approvedCatchSources, setApprovedCatchSources] = useState<Record<string, string>>({});
   const refresh = async () => Promise.all([
     queryClient.invalidateQueries({ queryKey: getListAdminHomepageCatchItemsQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getListHomepageCatchesQueryKey() }),
@@ -156,7 +159,16 @@ export function CatchAdminSection() {
   }
 
   async function toggle(item: HomepageCatch) {
-    if (!window.confirm(item.isActive ? `Publicatie van “${item.title}” stoppen?` : `“${item.title}” expliciet publiceren op de publieke Catch-pagina?`)) return;
+    if (item.isActive && !window.confirm(`Publicatie van “${item.title}” stoppen?`)) return;
+    const hasApprovedSource = approvedCatchSources[item.id] === (item.sourceUrl ?? "");
+    if (!item.isActive && !hasApprovedSource) {
+      setPublishFeedback((current) => ({ ...current, [item.id]: { state: "error", message: "Keur dit concept eerst goed na controle van de samenvatting en bron." } }));
+      return;
+    }
+    if (!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "")) {
+      setPublishFeedback((current) => ({ ...current, [item.id]: { state: "error", message: "Publiceren geblokkeerd: een bronnaam en geldige HTTPS-bronlink ontbreken." } }));
+      return;
+    }
     setError(""); setNotice("");
     const pendingMessage = item.isActive ? "Publicatie stoppen…" : "Publiceren…";
     setPublishFeedback((current) => ({
@@ -167,6 +179,11 @@ export function CatchAdminSection() {
       await update.mutateAsync({ id: item.id, data: { isActive: !item.isActive } });
       const message = item.isActive ? "Catch niet langer gepubliceerd." : "Catch expliciet gepubliceerd.";
       setNotice(message);
+      setApprovedCatchSources((current) => {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
       setPublishFeedback((current) => ({
         ...current,
         [item.id]: { state: "success", message },
@@ -183,6 +200,22 @@ export function CatchAdminSection() {
     setError(""); setNotice("");
     try { await remove.mutateAsync({ id: item.id }); setNotice("Catch verwijderd."); }
     catch (caught) { setError(errorText(caught)); }
+  }
+  async function saveCatchSourceUrl(item: HomepageCatch) {
+    const sourceUrl = (sourceUrlDrafts[item.id] ?? item.sourceUrl ?? "").trim();
+    setPublishFeedback((current) => ({ ...current, [item.id]: { state: "pending", message: "Bronlink opslaan…" } }));
+    if (!isValidCatchSourceInput(item.sourceLabel ?? "", sourceUrl)) {
+      setPublishFeedback((current) => ({ ...current, [item.id]: { state: "error", message: "Vul een geldige HTTPS-bronlink in; de bestaande bronnaam blijft behouden." } }));
+      return;
+    }
+    try {
+      await update.mutateAsync({ id: item.id, data: { sourceUrl } });
+      setSourceUrlDrafts((current) => { const next = { ...current }; delete next[item.id]; return next; });
+      setApprovedCatchSources((current) => { const next = { ...current }; delete next[item.id]; return next; });
+      setPublishFeedback((current) => ({ ...current, [item.id]: { state: "success", message: "Bronlink opgeslagen. Controleer de bron en keur het concept opnieuw goed." } }));
+    } catch (caught) {
+      setPublishFeedback((current) => ({ ...current, [item.id]: { state: "error", message: errorText(caught) } }));
+    }
   }
   function edit(item: HomepageCatch) { setEditing(item.id); form.reset(valuesFrom(item)); setError(""); setNotice(""); }
 
@@ -239,15 +272,27 @@ export function CatchAdminSection() {
           : items.isError ? <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-xs text-destructive" role="alert" data-testid="error-catch-list">Catch-items konden niet worden geladen. <button onClick={() => items.refetch()} className="ml-1 font-bold underline" data-testid="button-retry-catch-list">Opnieuw proberen</button></div>
             : items.data?.length ? items.data.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between" data-testid={`admin-catch-item-${item.id}`}>
               <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h4 className="text-sm font-bold">{item.title || "Titel onbekend"}</h4><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${item.isActive ? "bg-[#e5efe6] text-[#36704c]" : "bg-muted text-muted-foreground"}`} data-testid={`status-catch-${item.id}`}>{item.isActive ? "Gepubliceerd" : "Concept"}</span><span className="rounded-full bg-secondary px-2 py-1 text-[9px] font-bold">{item.ownerEntered ? "Eigenaar ingevoerd" : "Eigenaar-invoer onbekend"}</span></div>
-                 <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{item.address || "Adres onbekend"} · {item.location || "Locatie onbekend"} · {item.searchRing === "ring1" ? "Ring 1 · Gorinchem e.o." : item.searchRing === "ring2" ? "Ring 2 · Het Gooi" : item.searchRing === "ring3" ? `Ring 3 · ${item.ring3Region ?? "regio onbekend"}` : "Zoekring onbekend"} · {item.propertyType || "Type onbekend"} · {euro(item.askingPrice)} · {item.sourceLabel && item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline" data-testid={`admin-source-link-${item.id}`}>{item.sourceLabel}<ArrowUpRight size={10} /></a> : "Bronverwijzing onbekend"} · {item.publishedAt ? `Gepubliceerd ${new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.publishedAt))}` : "Nog niet gepubliceerd"}</p>
+                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{item.address || "Adres onbekend"} · {item.location || "Locatie onbekend"} · {item.searchRing === "ring1" ? "Ring 1 · Gorinchem e.o." : item.searchRing === "ring2" ? "Ring 2 · Het Gooi" : item.searchRing === "ring3" ? `Ring 3 · ${item.ring3Region ?? "regio onbekend"}` : "Zoekring onbekend"} · {item.propertyType || "Type onbekend"} · {euro(item.askingPrice)} · {item.sourceLabel && item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline" data-testid={`admin-source-link-${item.id}`}>{item.sourceLabel}<ArrowUpRight size={10} /></a> : item.sourceLabel ? `${item.sourceLabel} · bron-URL ontbreekt` : "Bronverwijzing onbekend"} · {item.publishedAt ? `Gepubliceerd ${new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.publishedAt))}` : "Nog niet gepubliceerd"}</p>
+                  <p className="mt-2 text-sm leading-6 text-foreground" data-testid={`summary-catch-${item.id}`}>{item.summary || "Samenvatting onbekend."}</p>
               </div>
               <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-start">
                 <Link href={`/control-room/catch-creatie?catchId=${encodeURIComponent(item.id)}`} className="rounded-lg border border-[#b9d2c2] px-3 py-2 text-[11px] font-bold text-[#287b6a]" data-testid={`link-catch-scenario-${item.id}`}>Scenario</Link>
                 <button type="button" onClick={() => edit(item)} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold" data-testid={`button-edit-catch-${item.id}`}>Bewerken</button>
-                <div className="flex w-full min-w-56 flex-col gap-1 sm:w-56">
+                {!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "") && <div className="flex w-full flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 sm:min-w-72 sm:max-w-md">
+                  <p className="text-sm font-bold text-amber-950">Stap 3 geblokkeerd: bron-URL ontbreekt</p>
+                  <p className="text-xs leading-5 text-amber-900">Plak alleen de oorspronkelijke HTTPS-bronlink. Er wordt geen objectpagina opgehaald.</p>
+                  <label className="text-xs font-semibold text-amber-950">Bron-URL<input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={sourceUrlDrafts[item.id] ?? item.sourceUrl ?? ""} onChange={(event) => setSourceUrlDrafts((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="https://" className="mt-1 min-h-12 w-full rounded-lg border border-amber-400 bg-white px-3 text-base" data-testid={`input-catch-source-url-inline-${item.id}`} /></label>
+                  <button type="button" onClick={() => void saveCatchSourceUrl(item)} disabled={update.isPending} className="min-h-12 touch-manipulation rounded-lg border border-amber-500 bg-white px-4 text-sm font-bold text-amber-950 disabled:opacity-55" data-testid={`button-save-catch-source-url-${item.id}`}>{publishFeedback[item.id]?.state === "pending" ? "Bronlink opslaan…" : "Bronlink opslaan"}</button>
+                </div>}
+                <div className="flex w-full min-w-56 flex-col gap-2 sm:w-64">
+                  {!item.isActive && <div className="rounded-lg border border-[#dce8dc] bg-[#f5f8f3] p-3">
+                    <p className="text-xs font-bold text-[#315b40]">Stap 2 · controle en goedkeuring</p>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">{approvedCatchSources[item.id] === (item.sourceUrl ?? "") ? "Goedgekeurd in deze beheersessie." : "Controleer de samenvatting en bron voordat je goedkeurt."}</p>
+                    <button type="button" disabled={approvedCatchSources[item.id] === (item.sourceUrl ?? "")} onClick={() => { setApprovedCatchSources((current) => ({ ...current, [item.id]: item.sourceUrl ?? "" })); setPublishFeedback((current) => ({ ...current, [item.id]: { state: "success", message: "Concept goedgekeurd voor deze beheersessie. Publiceren is nog een aparte stap." } })); }} className="mt-2 min-h-12 w-full touch-manipulation rounded-lg border border-[#9ab99f] bg-white px-4 text-sm font-bold text-[#315b40] disabled:opacity-55" data-testid={`button-approve-catch-${item.id}`}>Goedkeuren</button>
+                  </div>}
                   <button
                     type="button"
-                    disabled={update.isPending || (!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? ""))}
+                    disabled={update.isPending || (!item.isActive && (approvedCatchSources[item.id] !== (item.sourceUrl ?? "") || !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "")))}
                     onClick={() => void toggle(item)}
                     aria-busy={publishFeedback[item.id]?.state === "pending"}
                     aria-describedby={!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "") ? `publish-source-required-${item.id}` : undefined}
@@ -257,9 +302,10 @@ export function CatchAdminSection() {
                   >
                     {publishFeedback[item.id]?.state === "pending"
                       ? item.isActive ? "Intrekken…" : "Publiceren…"
-                      : item.isActive ? "Publicatie stoppen" : "Expliciet publiceren"}
+                      : item.isActive ? "Publicatie stoppen" : "Publiceren"}
                   </button>
-                  {!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "") && <p id={`publish-source-required-${item.id}`} className="text-xs font-semibold text-[#755a38]" role="status" data-testid={`status-source-required-${item.id}`}>Voeg eerst een geldige HTTPS-bronlink toe om dit concept te publiceren.</p>}
+                  {!item.isActive && approvedCatchSources[item.id] !== (item.sourceUrl ?? "") && <p className="text-xs text-muted-foreground">Publiceren wordt actief na goedkeuring.</p>}
+                  {!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "") && <p id={`publish-source-required-${item.id}`} className="text-xs font-semibold text-[#755a38]" role="status" data-testid={`status-source-required-${item.id}`}>Een bronnaam en geldige HTTPS-bronlink zijn verplicht. De bron moet ook in het bronregister toegestaan zijn.</p>}
                   {publishFeedback[item.id] && <p className={`text-xs font-semibold ${publishFeedback[item.id].state === "error" ? "text-destructive" : "text-[#387153]"}`} role={publishFeedback[item.id].state === "error" ? "alert" : "status"} data-state={publishFeedback[item.id].state} data-testid={`feedback-catch-action-${item.id}`}>{publishFeedback[item.id].message}</p>}
                 </div>
                 <button type="button" disabled={remove.isPending} onClick={() => void deleteItem(item)} className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-2 text-[11px] font-bold text-destructive disabled:opacity-60" data-testid={`button-delete-catch-${item.id}`}><Trash2 size={12} /> Verwijderen</button>
@@ -297,11 +343,13 @@ export function HomepageManagement() {
       <div><p className="text-sm font-bold text-[#315b40]">Publiceren blijft een bewuste actie</p><p className="mt-1 text-xs leading-5 text-[#52675a]">Controleer het concept en de bron. Alleen de eigenaar kan met de bestaande PIN de Catch publiceren.</p></div>
       <a href="#catch-concept-list" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#9ab99f] bg-white px-4 py-2.5 text-xs font-bold text-[#315b40]" data-testid="link-admin-publish-list">Naar Catch-concepten</a>
     </section>
+    <CatchGenerationAction />
      <CatchScannerWorkspace />
     <details id="catch-concepts" open className={panelClass}>
       <summary className="cursor-pointer text-base font-bold" data-testid="summary-advanced-catch-management">Catch-concepten en publicaties</summary>
       <div className="mt-4"><CatchAdminSection /></div>
     </details>
+    <NewsfeedPublishWorkflow />
     <details className={panelClass}>
       <summary className="cursor-pointer text-sm font-bold" data-testid="summary-document-source-search">Bestaande documenten doorzoeken</summary>
       <div className="mt-4"><RagSourceScan /></div>

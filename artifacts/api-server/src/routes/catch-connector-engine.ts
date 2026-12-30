@@ -154,8 +154,8 @@ async function runOneSource(
             whyRelevant: `${classified.whyRelevant} Risico: ${classified.riskNote}`,
             actionLabel: classified.actionLabel,
             isAutomated: true,
-            isPublished: true,
-            publishedAt: now,
+            isPublished: false,
+            publishedAt: null,
             createdBy: "connector-engine",
           }).onConflictDoNothing().returning({ id: newsfeedPostsTable.id });
           if (inserted) newsCount += 1;

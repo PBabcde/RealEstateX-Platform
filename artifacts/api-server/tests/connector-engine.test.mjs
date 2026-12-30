@@ -418,7 +418,8 @@ test("connector import stays a private concept and the Amsterdam daily run is id
     assert.equal(fetchCalls, 1);
     const [news] = await db.select().from(newsfeedPostsTable)
       .where(eq(newsfeedPostsTable.sourceId, sourceId));
-    assert.equal(news.isPublished, true);
+    assert.equal(news.isPublished, false);
+    assert.equal(news.publishedAt, null);
     assert.equal(news.isAutomated, true);
     assert.equal(news.sourceTopic, "subsidies");
     assert.match(news.whyRelevant ?? "", /Regelgebaseerd geselecteerd/u);

@@ -26,6 +26,10 @@ const scannerWorkspace = readFileSync(
   new URL("../src/components/catch-scanner-workspace.tsx", import.meta.url),
   "utf8",
 );
+const oneTouchWorkflow = readFileSync(
+  new URL("../src/components/one-touch-publish-workflow.tsx", import.meta.url),
+  "utf8",
+);
 const quickStart = readFileSync(
   new URL("../src/components/catch-quick-start.tsx", import.meta.url),
   "utf8",
@@ -195,8 +199,15 @@ test("publish entry is prominent on homepage and Catch concepts open in admin", 
   assert.match(homepageManagement, /id="catch-concept-list"/u);
   assert.match(homepageManagement, /Catch-concepten en publicaties/u);
   assert.match(homepageManagement, /data-testid=\{`button-toggle-catch-\$\{item\.id\}`\}/u);
-  assert.match(homepageManagement, /Expliciet publiceren/u);
+  assert.match(homepageManagement, /button-approve-catch-/u);
+  assert.match(homepageManagement, /button-save-catch-source-url-/u);
+  assert.match(homepageManagement, /"Publiceren"/u);
   assert.match(homepageManagement, /data-testid=\{`feedback-catch-action-\$\{item\.id\}`\}/u);
+  assert.match(homepageManagement, /CatchGenerationAction/u);
+  assert.match(oneTouchWorkflow, /data-testid="button-generate-catch-concepts"/u);
+  assert.match(oneTouchWorkflow, /data-testid="button-approve-news-/u);
+  assert.match(oneTouchWorkflow, /data-testid="button-publish-news-/u);
+  assert.match(oneTouchWorkflow, /Niets wordt gepubliceerd/u);
 });
 
 test("daily Catch highlight and single search field appear before the hero", () => {

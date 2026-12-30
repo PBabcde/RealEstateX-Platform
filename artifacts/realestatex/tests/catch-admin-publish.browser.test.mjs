@@ -93,6 +93,19 @@ try {
   };
 
   await waitFor(`Boolean(document.querySelector('[data-testid="admin-catch-section"]'))`, "Catch-conceptenlijst verscheen niet.");
+  await evaluate(`document.querySelector('[data-testid="button-generate-catch-concepts"]').click()`);
+  await waitFor(`Boolean(document.querySelector('[data-testid="feedback-generate-catch"][data-state="success"]'))`, "Genereren gaf geen succesfeedback.");
+  const generatedState = await evaluate(`({
+    message: document.querySelector('[data-testid="feedback-generate-catch"]')?.textContent,
+    generated: Boolean(document.querySelector('[data-testid="admin-catch-item-generated-catch-candidate-for-one-touch"]')),
+    boer: Boolean(document.querySelector('[data-testid="admin-catch-item-b0242026-1228-4d24-9240-000000000001"]')),
+    active: window.__catchAdminItems.some((item) => item.isActive)
+  })`);
+  assert.equal(generatedState.generated, true);
+  assert.equal(generatedState.boer, true);
+  assert.equal(generatedState.active, false);
+  assert.match(generatedState.message, /Niets is gepubliceerd/u);
+
   const draftBefore = await evaluate(`(() => ({
     title: document.querySelector('[data-testid="admin-catch-item-b0242026-1228-4d24-9240-000000000001"] h4')?.textContent,
     status: document.querySelector('[data-testid="status-catch-b0242026-1228-4d24-9240-000000000001"]')?.textContent,
@@ -107,7 +120,28 @@ try {
   assert.equal(draftBefore.publishDisabled, true);
   assert.ok(draftBefore.touchHeight >= 48, `Publish button should be touch-friendly on iPad: ${draftBefore.touchHeight}px`);
   assert.match(draftBefore.sourceHint, /geldige HTTPS-bronlink/u);
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="input-catch-source-url-inline-b0242026-1228-4d24-9240-000000000001"]');
+    input.value = "https://pararius.example/boerenstraat-24";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector('[data-testid="button-save-catch-source-url-b0242026-1228-4d24-9240-000000000001"]').click();
+  })()`);
+  await waitFor(`document.querySelector('[data-testid="feedback-catch-action-b0242026-1228-4d24-9240-000000000001"]')?.dataset.state === "success"`, "Bronlink-feedback verscheen niet.");
+  const sourceSavedBeforeApproval = await evaluate(`({
+    status: document.querySelector('[data-testid="status-catch-b0242026-1228-4d24-9240-000000000001"]')?.textContent,
+    publishDisabled: document.querySelector('[data-testid="button-toggle-catch-b0242026-1228-4d24-9240-000000000001"]')?.disabled,
+    url: window.__catchAdminItems.find((item) => item.id === "b0242026-1228-4d24-9240-000000000001")?.sourceUrl
+  })`);
+  assert.equal(sourceSavedBeforeApproval.status, "Concept");
+  assert.equal(sourceSavedBeforeApproval.publishDisabled, true);
+  assert.equal(sourceSavedBeforeApproval.url, "https://pararius.example/boerenstraat-24");
+  await evaluate(`document.querySelector('[data-testid="button-approve-catch-b0242026-1228-4d24-9240-000000000001"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="button-toggle-catch-b0242026-1228-4d24-9240-000000000001"]')?.disabled === false`, "Catch-publicatie werd niet actief na goedkeuring en bronlink.");
 
+  await evaluate(`document.querySelector('[data-testid="button-approve-catch-browser-publish-failure-case"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="button-toggle-catch-browser-publish-failure-case"]')?.disabled === false`, "Publicatieknop werd niet actief na goedkeuring.");
+  await evaluate(`window.__catchAdminPublishShouldFail = true`);
   await evaluate(`document.querySelector('[data-testid="button-toggle-catch-browser-publish-failure-case"]').click()`);
   await waitFor(`Boolean(document.querySelector('[data-testid="feedback-catch-action-browser-publish-failure-case"][data-state="pending"]'))`, "Bezig-feedback verscheen niet.");
   const pendingLabel = await evaluate(`document.querySelector('[data-testid="button-toggle-catch-browser-publish-failure-case"]')?.textContent`);
@@ -122,7 +156,7 @@ try {
     publishedAt: window.__catchAdminItems.find((item) => item.id === "browser-publish-failure-case")?.publishedAt
   })`);
   assert.equal(afterFailure.status, "Concept");
-  assert.equal(afterFailure.button, "Expliciet publiceren");
+  assert.equal(afterFailure.button, "Publiceren");
   assert.match(afterFailure.feedback, /bron kan niet worden bevestigd/u);
   assert.equal(afterFailure.active, false);
   assert.equal(afterFailure.publishedAt, null);
@@ -140,7 +174,24 @@ try {
   assert.equal(afterSuccess.button, "Publicatie stoppen");
   assert.match(afterSuccess.feedback, /Catch expliciet gepubliceerd/u);
   assert.equal(afterSuccess.active, true);
-  console.log("Browserflow: Boerenstraat blijft concept zonder bron-URL; publicatiefout behoudt status; succesfeedback zichtbaar op iPad-viewport.");
+
+  await evaluate(`document.querySelector('[data-testid="button-approve-news-news-draft-test"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="button-publish-news-news-draft-test"]')?.disabled === false`, "Newsfeed-publicatie werd niet actief na goedkeuring.");
+  await evaluate(`document.querySelector('[data-testid="button-publish-news-news-draft-test"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="feedback-news-news-draft-test"]')?.dataset.state === "error"`, "Newsfeed-foutfeedback verscheen niet.");
+  const newsFailure = await evaluate(`({
+    publishDisabled: document.querySelector('[data-testid="button-publish-news-news-draft-test"]')?.disabled,
+    message: document.querySelector('[data-testid="feedback-news-news-draft-test"]')?.textContent,
+    published: window.__newsAdminPosts.find((post) => post.id === "news-draft-test")?.isPublished
+  })`);
+  assert.equal(newsFailure.publishDisabled, false);
+  assert.equal(newsFailure.published, false);
+  assert.match(newsFailure.message, /bron kan niet worden bevestigd/u);
+  await evaluate(`window.__newsPublishShouldFail = false; document.querySelector('[data-testid="button-publish-news-news-draft-test"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="feedback-news-news-draft-test"]')?.dataset.state === "success"`, "Newsfeed-succesfeedback verscheen niet.");
+  const newsSuccess = await evaluate(`window.__newsAdminPosts.find((post) => post.id === "news-draft-test")?.isPublished`);
+  assert.equal(newsSuccess, true);
+  console.log("Browserflow: genereren zet kandidaten klaar zonder publicatie; Catch vereist goedkeuring en bronlink; Catch- en Newsfeed-fouten behouden status en zijn opnieuw te proberen.");
 } finally {
   await closeBrowser?.().catch(() => {});
   socket?.close();
