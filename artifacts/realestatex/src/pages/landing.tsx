@@ -51,10 +51,10 @@ export function Landing() {
   };
   return <div className="min-h-[100dvh] overflow-hidden bg-[#f1f1e9] text-[#293d35]" data-testid="page-public-catch">
     <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-      <Link href="/" className="inline-flex items-center gap-3" data-testid="link-realestatex-home"><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="RealEstateX" className="h-8" /><span className="hidden border-l border-[#d4d7cd] pl-3 text-[10px] font-semibold uppercase tracking-[.14em] text-[#738077] sm:block">Objectonderzoek</span></Link>
-      <nav className="flex items-center gap-2" aria-label="Hoofdnavigatie">
-        <Link href="/admin-access" className="rounded-xl border border-[#cdd5ca] bg-[#f8f8f2] px-3.5 py-2.5 text-xs font-bold text-[#3e654a] transition hover:bg-[#e8eee5]" data-testid="link-admin-pin">Beheer · PIN</Link>
-        <Link href="/golden-profiel" className="rounded-xl border border-[#cdd5ca] bg-[#f8f8f2] px-3.5 py-2.5 text-xs font-bold text-[#3e654a] transition hover:bg-[#e8eee5]" data-testid="nav-link-golden-profile">Golden-profiel</Link>
+      <Link href="/" className="inline-flex items-center gap-3" data-testid="link-realestatex-home"><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="RealEstateX" className="h-8" /><span className="hidden border-l border-[#d4d7cd] pl-3 text-[10px] font-semibold uppercase tracking-[.14em] text-[#738077] lg:block">Objectonderzoek</span></Link>
+      <nav className="flex shrink-0 items-center gap-2" aria-label="Hoofdnavigatie">
+        <Link href="/admin-access" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-xl border border-[#9fb8a3] bg-[#e8f0e8] px-3 py-2.5 text-[11px] font-bold text-[#2f5d40] transition hover:bg-[#dce9dc] sm:px-3.5 sm:text-xs" data-testid="link-admin-pin">Publiceren · PIN</Link>
+        <Link href="/golden-profiel" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-xl border border-[#cdd5ca] bg-[#f8f8f2] px-3 py-2.5 text-[11px] font-bold text-[#3e654a] transition hover:bg-[#e8eee5] sm:px-3.5 sm:text-xs" data-testid="nav-link-golden-profile">Golden-profiel</Link>
         <Link href="/sign-in" className="px-3 py-2 text-xs font-bold text-[#607067] hover:text-[#293d35]" data-testid="link-login">Aanmelden</Link>
       </nav>
     </header>
@@ -86,7 +86,7 @@ export function Landing() {
         </Link>
         <Link href="/control-room/homepage" className="col-span-2 flex min-h-16 items-center gap-2 rounded-xl border border-[#d9ddd1] bg-[#f9f8f1] px-3 py-2 text-[#3e654a] transition-colors hover:bg-white sm:col-span-1" data-testid="link-quick-source-scan">
           <BookOpenCheck size={17} className="shrink-0 text-[#287b6a]" aria-hidden="true" />
-          <span><strong className="block text-xs">Geavanceerd beheer</strong><span className="block text-[10px] leading-4">Bronregister · bestaande PIN-toegang</span></span>
+          <span><strong className="block text-xs">Catch beheren &amp; publiceren</strong><span className="block text-[10px] leading-4">Concepten en bronregister · PIN</span></span>
         </Link>
       </section>
 

@@ -83,7 +83,12 @@ export function CatchQuickStart() {
     try {
       const response = await enrichmentLookup.mutateAsync({ data: { query } });
       setEnriched(response);
-      setSubmitState(response.status === "unavailable" ? "error" : response.status === "empty" ? "empty" : response.status === "unsupported" ? "unfetched" : "ready");
+      if (response.status === "unavailable") {
+        setSubmitState("error");
+        setError("PDOK/BAG kon geen gegevens leveren door een tijdelijke service- of verbindingsfout. Dit is geen lege zoekuitkomst; niet opgehaalde kenmerken blijven onbekend.");
+      } else {
+        setSubmitState(response.status === "empty" ? "empty" : response.status === "unsupported" ? "unfetched" : "ready");
+      }
     } catch {
       setResult(next);
       setSubmitState("error");

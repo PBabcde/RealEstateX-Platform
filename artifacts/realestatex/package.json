@@ -13,6 +13,7 @@
     "test:catch-creation": "tsx --test ./tests/catch-creation.test.mjs",
     "test:catch-quick-start": "tsx --test ./tests/catch-quick-start.test.mjs",
     "test:catch-quick-start-browser": "node ./tests/catch-quick-start.browser.test.mjs",
+    "test:homepage-publish-browser": "node ./tests/catch-admin-publish.browser.test.mjs",
     "test:property-enrichment-route": "tsx --test ../api-server/tests/property-enrichment-route.test.mjs",
     "test:catch-carousel": "tsx --test ./tests/catch-carousel.test.mjs",
     "test:catch-scan-queue": "tsx --test ./tests/catch-scan-queue.test.mjs",

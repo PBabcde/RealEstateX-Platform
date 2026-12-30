@@ -6,6 +6,10 @@ const landing = readFileSync(
   new URL("../src/pages/landing.tsx", import.meta.url),
   "utf8",
 );
+const homepageManagement = readFileSync(
+  new URL("../src/pages/homepage-management.tsx", import.meta.url),
+  "utf8",
+);
 const homepageModules = readFileSync(
   new URL("../src/components/homepage-modules.tsx", import.meta.url),
   "utf8",
@@ -178,6 +182,21 @@ test("two-click quick start stays on homepage and keeps source management under 
   assert.match(enrichmentResults, /Geen aanbod is opgehaald/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-sources/u);
   assert.match(scannerWorkspace, /details-advanced-scanner-manual-entry/u);
+});
+
+test("publish entry is prominent on homepage and Catch concepts open in admin", () => {
+  assert.match(landing, /Publiceren · PIN/u);
+  assert.match(landing, /Catch beheren &amp; publiceren/u);
+  assert.match(homepageManagement, /data-testid="admin-publish-entry"/u);
+  assert.match(homepageManagement, /data-testid="link-admin-publish-entry"/u);
+  assert.match(homepageManagement, /data-testid="link-admin-publish-list"/u);
+  assert.match(homepageManagement, /href="#catch-concept-list"/u);
+  assert.match(homepageManagement, /<details id="catch-concepts" open/u);
+  assert.match(homepageManagement, /id="catch-concept-list"/u);
+  assert.match(homepageManagement, /Catch-concepten en publicaties/u);
+  assert.match(homepageManagement, /data-testid=\{`button-toggle-catch-\$\{item\.id\}`\}/u);
+  assert.match(homepageManagement, /Expliciet publiceren/u);
+  assert.match(homepageManagement, /data-testid=\{`feedback-catch-action-\$\{item\.id\}`\}/u);
 });
 
 test("daily Catch highlight and single search field appear before the hero", () => {

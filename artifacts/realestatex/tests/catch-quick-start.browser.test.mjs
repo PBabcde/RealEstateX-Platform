@@ -217,6 +217,29 @@ try {
     "Verbindingsfout gaf geen zichtbare knopstatus.",
   );
 
+  await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="input-quick-catch"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, "PDOK-service-onbereikbaar");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector('[data-testid="button-quick-catch-submit"]').click();
+  })()`);
+  await waitFor(
+    `document.querySelector('[data-testid="error-quick-catch-input"]')?.textContent.includes("service- of verbindingsfout")`,
+    "PDOK/BAG servicefout werd niet als verbindingsfout onderscheiden.",
+  );
+  const unavailableResult = await evaluate(`({
+    error: document.querySelector('[data-testid="error-quick-catch-input"]')?.textContent,
+    summary: document.querySelector('[data-testid="property-enrichment-summary"]')?.textContent,
+    sourceStates: document.querySelector('[data-testid="property-enrichment-source-states"]')?.textContent,
+    enrichedProperties: document.querySelectorAll('[data-testid^="enriched-property-"]').length
+  })`);
+  assert.match(unavailableResult.error, /geen lege zoekuitkomst/u);
+  assert.match(unavailableResult.summary, /geen objectgegevens opgehaald/u);
+  assert.match(unavailableResult.sourceStates, /tijdelijk onbereikbaar/u);
+  assert.equal(unavailableResult.enrichedProperties, 0);
+
   await send("Page.navigate", { url: `${url}?source=published` });
   await waitFor(
     `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="form-quick-catch"]'))`,

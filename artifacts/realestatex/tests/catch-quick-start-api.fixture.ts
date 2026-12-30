@@ -282,6 +282,19 @@ export function useLookupPropertyEnrichment() {
           results: [],
         } satisfies PropertyEnrichmentResponse;
       }
+      if (data.query === "PDOK-service-onbereikbaar") {
+        return {
+          status: "unavailable",
+          message: "PDOK/BAG is tijdelijk niet bereikbaar; er zijn geen objectgegevens opgehaald.",
+          searchScope: "address",
+          areaSummaries: [],
+          sourceStates: [
+            { provider: "PDOK Locatieserver", status: "unavailable", message: "De adresdienst antwoordt tijdelijk niet." },
+            { provider: "BAG · PDOK OGC API", status: "unavailable", message: "De BAG-dienst antwoordt tijdelijk niet." },
+          ],
+          results: [],
+        } satisfies PropertyEnrichmentResponse;
+      }
       if (data.query === "Het Gooi") {
         return {
           status: "empty",

@@ -34,6 +34,10 @@ type CatchFormValues = {
   sourceLabel: string; sourceUrl: string; detailUrl: string;
   transformationPotential: string; observedAt: string; remainderUse: string;
 };
+type PublishFeedback = {
+  state: "pending" | "success" | "error";
+  message: string;
+};
 const emptyValues: CatchFormValues = {
   title: "", address: "", summary: "", location: "", searchRing: "", ring3Region: "", propertyType: "",
   askingPrice: "", grossYieldPercent: "", energyLabel: "", offeringType: "", floorAreaSqm: "",
@@ -116,13 +120,14 @@ function errorText(error: unknown) {
   return "De wijziging is niet opgeslagen. Probeer het opnieuw.";
 }
 
-function CatchAdminSection() {
+export function CatchAdminSection() {
   const queryClient = useQueryClient();
   const items = useListAdminHomepageCatchItems({ query: { retry: false, queryKey: getListAdminHomepageCatchItemsQueryKey() } });
   const form = useForm<CatchFormValues>({ defaultValues: emptyValues });
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [publishFeedback, setPublishFeedback] = useState<Record<string, PublishFeedback>>({});
   const refresh = async () => Promise.all([
     queryClient.invalidateQueries({ queryKey: getListAdminHomepageCatchItemsQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getListHomepageCatchesQueryKey() }),
@@ -153,10 +158,25 @@ function CatchAdminSection() {
   async function toggle(item: HomepageCatch) {
     if (!window.confirm(item.isActive ? `Publicatie van “${item.title}” stoppen?` : `“${item.title}” expliciet publiceren op de publieke Catch-pagina?`)) return;
     setError(""); setNotice("");
+    const pendingMessage = item.isActive ? "Publicatie stoppen…" : "Publiceren…";
+    setPublishFeedback((current) => ({
+      ...current,
+      [item.id]: { state: "pending", message: pendingMessage },
+    }));
     try {
       await update.mutateAsync({ id: item.id, data: { isActive: !item.isActive } });
-      setNotice(item.isActive ? "Catch niet langer gepubliceerd." : "Catch expliciet gepubliceerd.");
-    } catch (caught) { setError(errorText(caught)); }
+      const message = item.isActive ? "Catch niet langer gepubliceerd." : "Catch expliciet gepubliceerd.";
+      setNotice(message);
+      setPublishFeedback((current) => ({
+        ...current,
+        [item.id]: { state: "success", message },
+      }));
+    } catch (caught) {
+      setPublishFeedback((current) => ({
+        ...current,
+        [item.id]: { state: "error", message: errorText(caught) },
+      }));
+    }
   }
   async function deleteItem(item: HomepageCatch) {
     if (!window.confirm(`“${item.title}” definitief verwijderen?`)) return;
@@ -212,7 +232,7 @@ function CatchAdminSection() {
         </div>
       </form>
     </Form>
-    <div className="mt-8 border-t border-border pt-6">
+    <div id="catch-concept-list" className="mt-8 scroll-mt-6 border-t border-border pt-6" data-testid="catch-concept-list">
       <div className="flex items-end justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[.15em] text-[#7c8a7d]">Werkvoorraad</p><h3 className="display mt-1 text-xl font-bold">Concepten en publicaties</h3></div><span className="text-[10px] text-muted-foreground">Maximaal drie tegelijk gepubliceerd</span></div>
       <div className="mt-4 space-y-2">
         {items.isLoading ? <div className="skeleton h-20 rounded-xl" role="status" aria-label="Catch-items laden" />
@@ -221,10 +241,27 @@ function CatchAdminSection() {
               <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h4 className="text-sm font-bold">{item.title || "Titel onbekend"}</h4><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${item.isActive ? "bg-[#e5efe6] text-[#36704c]" : "bg-muted text-muted-foreground"}`} data-testid={`status-catch-${item.id}`}>{item.isActive ? "Gepubliceerd" : "Concept"}</span><span className="rounded-full bg-secondary px-2 py-1 text-[9px] font-bold">{item.ownerEntered ? "Eigenaar ingevoerd" : "Eigenaar-invoer onbekend"}</span></div>
                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{item.address || "Adres onbekend"} · {item.location || "Locatie onbekend"} · {item.searchRing === "ring1" ? "Ring 1 · Gorinchem e.o." : item.searchRing === "ring2" ? "Ring 2 · Het Gooi" : item.searchRing === "ring3" ? `Ring 3 · ${item.ring3Region ?? "regio onbekend"}` : "Zoekring onbekend"} · {item.propertyType || "Type onbekend"} · {euro(item.askingPrice)} · {item.sourceLabel && item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline" data-testid={`admin-source-link-${item.id}`}>{item.sourceLabel}<ArrowUpRight size={10} /></a> : "Bronverwijzing onbekend"} · {item.publishedAt ? `Gepubliceerd ${new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.publishedAt))}` : "Nog niet gepubliceerd"}</p>
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
+              <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-start">
                 <Link href={`/control-room/catch-creatie?catchId=${encodeURIComponent(item.id)}`} className="rounded-lg border border-[#b9d2c2] px-3 py-2 text-[11px] font-bold text-[#287b6a]" data-testid={`link-catch-scenario-${item.id}`}>Scenario</Link>
                 <button type="button" onClick={() => edit(item)} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold" data-testid={`button-edit-catch-${item.id}`}>Bewerken</button>
-                <button type="button" disabled={update.isPending} onClick={() => void toggle(item)} className={`rounded-lg border px-3 py-2 text-[11px] font-bold disabled:opacity-60 ${item.isActive ? "border-[#d9bdb4] text-[#8c5146]" : "border-[#b9d2c2] text-[#287b6a]"}`} data-testid={`button-toggle-catch-${item.id}`}>{item.isActive ? "Publicatie stoppen" : "Expliciet publiceren"}</button>
+                <div className="flex w-full min-w-56 flex-col gap-1 sm:w-56">
+                  <button
+                    type="button"
+                    disabled={update.isPending || (!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? ""))}
+                    onClick={() => void toggle(item)}
+                    aria-busy={publishFeedback[item.id]?.state === "pending"}
+                    aria-describedby={!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "") ? `publish-source-required-${item.id}` : undefined}
+                    data-state={publishFeedback[item.id]?.state ?? "idle"}
+                    className={`inline-flex min-h-12 w-full items-center justify-center rounded-xl border px-4 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60 ${item.isActive ? "border-[#d9bdb4] bg-[#fff7f4] text-[#8c5146]" : "border-[#9ab99f] bg-[#e9f3e9] text-[#245a36]"}`}
+                    data-testid={`button-toggle-catch-${item.id}`}
+                  >
+                    {publishFeedback[item.id]?.state === "pending"
+                      ? item.isActive ? "Intrekken…" : "Publiceren…"
+                      : item.isActive ? "Publicatie stoppen" : "Expliciet publiceren"}
+                  </button>
+                  {!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "") && <p id={`publish-source-required-${item.id}`} className="text-xs font-semibold text-[#755a38]" role="status" data-testid={`status-source-required-${item.id}`}>Voeg eerst een geldige HTTPS-bronlink toe om dit concept te publiceren.</p>}
+                  {publishFeedback[item.id] && <p className={`text-xs font-semibold ${publishFeedback[item.id].state === "error" ? "text-destructive" : "text-[#387153]"}`} role={publishFeedback[item.id].state === "error" ? "alert" : "status"} data-state={publishFeedback[item.id].state} data-testid={`feedback-catch-action-${item.id}`}>{publishFeedback[item.id].message}</p>}
+                </div>
                 <button type="button" disabled={remove.isPending} onClick={() => void deleteItem(item)} className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-2 text-[11px] font-bold text-destructive disabled:opacity-60" data-testid={`button-delete-catch-${item.id}`}><Trash2 size={12} /> Verwijderen</button>
               </div>
             </article>) : <div className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground" data-testid="empty-admin-catches"><p className="font-semibold text-foreground">Nog geen Catch-kandidaten.</p><p className="mt-1 text-xs">Voeg een item toe als concept; het wordt niet publiek voordat je expliciet publiceert.</p></div>}
@@ -255,10 +292,14 @@ function RagSourceScan() {
 
 export function HomepageManagement() {
   return <AppShell><main className="mx-auto min-h-[100dvh] max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-9" data-testid="page-homepage-management">
-    <header><p className="mono text-[10px] uppercase tracking-[.17em] text-[#758679]">Control room · Catch</p><h1 className="display mt-2 text-3xl font-bold tracking-[-.05em]">Homepage beheren</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Beheer handmatig ingevoerde kandidaten en brononderzoek. Deze werkruimte blijft achter de bestaande admin/PIN-beveiliging.</p></header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="mono text-[10px] uppercase tracking-[.17em] text-[#758679]">Control room · Catch</p><h1 className="display mt-2 text-3xl font-bold tracking-[-.05em]">Homepage beheren</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Beheer handmatig ingevoerde kandidaten en brononderzoek. Deze werkruimte blijft achter de bestaande admin/PIN-beveiliging.</p></div><a href="#catch-concept-list" className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#315b40] px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#254a33]" data-testid="link-admin-publish-entry">Catch publiceren</a></header>
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b8cfba] bg-[#edf5ed] p-4 sm:p-5" aria-label="Publicatie via eigenaar-PIN" data-testid="admin-publish-entry">
+      <div><p className="text-sm font-bold text-[#315b40]">Publiceren blijft een bewuste actie</p><p className="mt-1 text-xs leading-5 text-[#52675a]">Controleer het concept en de bron. Alleen de eigenaar kan met de bestaande PIN de Catch publiceren.</p></div>
+      <a href="#catch-concept-list" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#9ab99f] bg-white px-4 py-2.5 text-xs font-bold text-[#315b40]" data-testid="link-admin-publish-list">Naar Catch-concepten</a>
+    </section>
      <CatchScannerWorkspace />
-    <details className={panelClass}>
-      <summary className="cursor-pointer text-sm font-bold" data-testid="summary-advanced-catch-management">Volledig Catch-beheer en publicatie</summary>
+    <details id="catch-concepts" open className={panelClass}>
+      <summary className="cursor-pointer text-base font-bold" data-testid="summary-advanced-catch-management">Catch-concepten en publicaties</summary>
       <div className="mt-4"><CatchAdminSection /></div>
     </details>
     <details className={panelClass}>
