@@ -15,6 +15,9 @@ const BAG_PAND_URL =
 const PDOK_ADDRESS_URL =
   "https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup?id=adr-0e88b49238102118c82928fe1bcd0681";
 
+export const BOERENSTRAAT_24_CONCEPT_ID =
+  "b0242026-1228-4d24-9240-000000000001";
+
 type SeedResult =
   | "created"
   | "already-exists"
@@ -196,6 +199,128 @@ export async function seedApprovedLangendijkFirstCatch(
         SOURCE_LABEL,
         FUNDA_URL,
         SOURCE_ACTOR,
+      ],
+    );
+
+    await client.query("COMMIT");
+    transactionStarted = false;
+    return "created";
+  } catch (error) {
+    if (transactionStarted) await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function seedBoerenstraat24Draft(
+  databasePool: typeof pool = pool,
+): Promise<"created" | "already-exists" | "no-database"> {
+  if (!databasePool) return "no-database";
+
+  const client = await databasePool.connect();
+  let transactionStarted = false;
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtext('realestatex.homepage-catch'))",
+    );
+
+    const existing = await client.query<{ id: string }>(
+      `SELECT id
+       FROM homepage_catch_of_the_day
+       WHERE (
+         lower(btrim(address)) = lower(btrim($1))
+         AND lower(btrim(location)) = lower(btrim($2))
+       ) OR lower(btrim(title)) = lower(btrim($3))
+       ORDER BY is_active DESC, published_at DESC NULLS LAST, created_at ASC
+       LIMIT 1
+       FOR UPDATE`,
+      ["Boerenstraat 24", "Gorinchem", "Boerenstraat 24, Gorinchem"],
+    );
+    if (existing.rowCount) {
+      await client.query("COMMIT");
+      transactionStarted = false;
+      return "already-exists";
+    }
+
+    const summary =
+      "Ongepubliceerd Catch-concept op basis van door Eli opgegeven gegevens; niet onafhankelijk geverifieerd. Pararius-waarneming circa 25 december 2026; bron-URL en bronpassage ontbreken. Vraagprijs €650.000, vloeroppervlak 290 m² en centrumlocatie. Score 55/100 zoals door Eli opgegeven; deze seed berekent de score niet opnieuw. Asbest/modernisering is gemeld, maar omvang en kosten zijn onbekend. Parkeren, energielabel, splitsingsmogelijkheid en vergunningstatus zijn onbekend. Er is geen foto of bevestiging van fotorechten. Publicatie vereist een afzonderlijke handeling door Eli.";
+    const featureEvidence = {
+      asking_price: {
+        value: "€650.000 (door Eli opgegeven; niet onafhankelijk geverifieerd)",
+        sourceUrl: null,
+        citationExcerpt: "Kandidaatgegeven van Eli; geen bron-URL of bronpassage ontvangen.",
+      },
+      floor_area: {
+        value: "290 m² (door Eli opgegeven; niet onafhankelijk geverifieerd)",
+        sourceUrl: null,
+        citationExcerpt: "Kandidaatgegeven van Eli; geen bron-URL of bronpassage ontvangen.",
+      },
+      location: {
+        value: "Centrum, Gorinchem (door Eli opgegeven)",
+        sourceUrl: null,
+        citationExcerpt: "Kandidaatgegeven van Eli; geen bron-URL ontvangen.",
+      },
+      eli_score: {
+        value: "55/100 (door Eli opgegeven; niet opnieuw berekend)",
+        sourceUrl: null,
+        citationExcerpt: "De vastgelegde score is 55/100. Onbekende kenmerken blijven onbekend; deze seed doet geen nieuwe scoreberekening.",
+      },
+      source_observation: {
+        value: "Pararius-waarneming circa 25 december 2026; URL ontbreekt",
+        sourceUrl: null,
+        citationExcerpt: "Door Eli opgegeven bron en globale waarnemingsdatum; de app heeft de pagina niet opgehaald.",
+      },
+      renovation_note: {
+        value: "Asbest/modernisering gemeld; omvang en kosten onbekend",
+        sourceUrl: null,
+        citationExcerpt: "Door Eli opgegeven aandachtspunt; geen inspectie- of kostenbewijs ontvangen.",
+      },
+      parking: {
+        value: "Onbekend",
+        sourceUrl: null,
+        citationExcerpt: "Parkeerplaatsen en parkeernorm zijn niet aangeleverd.",
+      },
+      energy_label: {
+        value: "Onbekend",
+        sourceUrl: null,
+        citationExcerpt: "Er is geen energielabel aangeleverd of opgehaald.",
+      },
+      split_and_permit: {
+        value: "Onbekend",
+        sourceUrl: null,
+        citationExcerpt: "Splitsingsmogelijkheid en vergunningstatus zijn niet aangeleverd of gecontroleerd.",
+      },
+      photo_rights: {
+        value: "Geen foto; fotorechten onbekend",
+        sourceUrl: null,
+        citationExcerpt: "Er is geen foto aangeleverd en geen fotorecht bevestigd.",
+      },
+    };
+
+    await client.query(
+      `INSERT INTO homepage_catch_of_the_day (
+         id, title, address, summary, location, search_ring, feature_evidence,
+         transformation_potential, asking_price, floor_area_sqm, source_label,
+         source_url, detail_url, is_active, published_at, created_by
+       ) VALUES (
+         $1, $2, $3, $4, $5, 'ring1', $6::jsonb,
+         $7, $8, $9, $10, NULL, NULL, false, NULL, $11
+       )`,
+      [
+        BOERENSTRAAT_24_CONCEPT_ID,
+        "Boerenstraat 24, Gorinchem",
+        "Boerenstraat 24",
+        summary,
+        "Gorinchem",
+        JSON.stringify(featureEvidence),
+        "Asbest/modernisering gemeld; omvang en kosten onbekend. Splitsing en vergunningstatus onbekend.",
+        650000,
+        290,
+        "Pararius · door Eli opgegeven; bron-URL ontbreekt",
+        "boerenstraat-24-unpublished-concept-seed",
       ],
     );
 

@@ -21,7 +21,11 @@ test("approved first Catch seed is idempotent, source-backed, public, and preser
   let legacySchema;
   let server;
   try {
-    const [{ initializeStartupTables, pool: databasePool }, { seedApprovedLangendijkFirstCatch }, { default: homepageRouter }] =
+    const [
+      { initializeStartupTables, pool: databasePool },
+      { seedApprovedLangendijkFirstCatch, seedBoerenstraat24Draft, BOERENSTRAAT_24_CONCEPT_ID },
+      { default: homepageRouter },
+    ] =
       await Promise.all([
         import("@workspace/db"),
         import("../src/lib/homepage-catch-seed.ts"),
@@ -40,6 +44,8 @@ test("approved first Catch seed is idempotent, source-backed, public, and preser
     assert.equal(empty.rows[0]?.count, 0);
     assert.equal(await seedApprovedLangendijkFirstCatch(pool), "created");
     assert.equal(await seedApprovedLangendijkFirstCatch(pool), "already-exists");
+    assert.equal(await seedBoerenstraat24Draft(pool), "created");
+    assert.equal(await seedBoerenstraat24Draft(pool), "already-exists");
 
     const seeded = await pool.query(
       `SELECT id, title, address, summary, location, search_ring, property_type,
@@ -76,6 +82,33 @@ test("approved first Catch seed is idempotent, source-backed, public, and preser
     assert.match(item.feature_evidence.floor_area.value, /BAG: 133 m².*listing: 147 m²/u);
     assert.match(item.feature_evidence.build_year.value, /1915/u);
 
+    const conceptResult = await pool.query(
+      `SELECT id, title, address, summary, location, asking_price::int AS asking_price,
+              floor_area_sqm::int AS floor_area_sqm, source_label, source_url, detail_url,
+              is_active, published_at, feature_evidence
+       FROM homepage_catch_of_the_day
+       WHERE id = $1`,
+      [BOERENSTRAAT_24_CONCEPT_ID],
+    );
+    assert.equal(conceptResult.rowCount, 1);
+    const concept = conceptResult.rows[0];
+    assert.equal(concept.title, "Boerenstraat 24, Gorinchem");
+    assert.equal(concept.address, "Boerenstraat 24");
+    assert.equal(concept.location, "Gorinchem");
+    assert.equal(concept.asking_price, 650000);
+    assert.equal(concept.floor_area_sqm, 290);
+    assert.equal(concept.source_label, "Pararius · door Eli opgegeven; bron-URL ontbreekt");
+    assert.equal(concept.source_url, null);
+    assert.equal(concept.detail_url, null);
+    assert.equal(concept.is_active, false);
+    assert.equal(concept.published_at, null);
+    assert.match(concept.summary, /Score 55\/100 zoals door Eli opgegeven/u);
+    assert.match(concept.summary, /geen foto of bevestiging van fotorechten/u);
+    assert.equal(concept.feature_evidence.parking.value, "Onbekend");
+    assert.equal(concept.feature_evidence.energy_label.value, "Onbekend");
+    assert.equal(concept.feature_evidence.split_and_permit.value, "Onbekend");
+    assert.equal(concept.feature_evidence.eli_score.value, "55/100 (door Eli opgegeven; niet opnieuw berekend)");
+
     const source = await pool.query(
       `SELECT name, source_type, permission_status, target_ids
        FROM catch_scan_sources
@@ -102,6 +135,7 @@ test("approved first Catch seed is idempotent, source-backed, public, and preser
     assert.equal(catches[0].id, item.id);
     assert.equal(catches[0].sourceUrl, item.source_url);
     assert.equal(catches[0].isActive, true);
+    assert.equal(catches.some((catchItem) => catchItem.id === BOERENSTRAAT_24_CONCEPT_ID), false);
 
     const dailyResponse = await fetch(`${baseUrl}/homepage/catch-of-the-day`);
     assert.equal(dailyResponse.status, 200);
@@ -141,6 +175,12 @@ test("approved first Catch seed is idempotent, source-backed, public, and preser
       ["https://www.funda.nl/detail/koop/gorinchem/huis-langendijk-15/80056722/"],
     );
     assert.equal(repeatedSeedCount.rows[0]?.count, 1);
+    const repeatedConceptCount = await pool.query(
+      `SELECT count(*)::int AS count FROM homepage_catch_of_the_day
+       WHERE lower(btrim(address)) = 'boerenstraat 24'
+         AND lower(btrim(location)) = 'gorinchem'`,
+    );
+    assert.equal(repeatedConceptCount.rows[0]?.count, 1);
 
     legacySchema = `first_catch_legacy_${randomUUID().replaceAll("-", "")}`;
     await pool.query(`CREATE SCHEMA "${legacySchema}"`);

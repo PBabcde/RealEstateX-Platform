@@ -2,7 +2,10 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { initialiseEnterpriseCore } from "./lib/enterprise-core";
 import { initializeStartupTables, pool } from "@workspace/db";
-import { seedApprovedLangendijkFirstCatch } from "./lib/homepage-catch-seed";
+import {
+  seedApprovedLangendijkFirstCatch,
+  seedBoerenstraat24Draft,
+} from "./lib/homepage-catch-seed";
 import { getConnectorSchedulerStatus } from "./lib/connector-scheduler";
 import { seedOfficialPublicConnectorSources } from "./lib/public-source-registry";
 
@@ -26,6 +29,8 @@ void initializeStartupTables(pool)
     if (result !== "created" && result !== "already-exists") {
       logger.warn({ result }, "Approved first Catch seed was not applied");
     }
+    const conceptResult = await seedBoerenstraat24Draft(pool);
+    logger.info({ result: conceptResult }, "Boerenstraat 24 unpublished Catch concept checked");
   })
   .then(() => {
     const scheduler = getConnectorSchedulerStatus();
