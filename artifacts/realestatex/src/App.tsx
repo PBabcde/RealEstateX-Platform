@@ -22,6 +22,7 @@ import { OpportunityEngine } from '@/pages/opportunity-engine';
 import { Landing } from '@/pages/landing';
 import { GoldenProfilePage } from '@/pages/golden-profile';
 import { GoldenMembersAdminPage } from '@/pages/golden-members-admin';
+import { AiArchitectPage } from '@/pages/ai-architect';
 import { AdminAccessPage } from '@/pages/admin-access';
 import { MeasurementConsentBanner, TrafficTracker } from '@/components/measurement-consent';
 import { CircleOnePreview } from '@/pages/circle-one';
@@ -216,6 +217,7 @@ function Router() {
     <Route path="/dashboard"><ProtectedPage><Dashboard /></ProtectedPage></Route>
     <Route path="/properties"><ProtectedPage><Properties /></ProtectedPage></Route>
     <Route path="/calculators"><Calculators /></Route>
+    <Route path="/ai-architect"><AiArchitectPage /></Route>
     <Route path="/market"><ProtectedPage><Market /></ProtectedPage></Route>
     <Route path="/suite"><ProtectedPage><Suite /></ProtectedPage></Route>
     <Route path="/dealing-room"><ProtectedPage><DealingRoom /></ProtectedPage></Route>

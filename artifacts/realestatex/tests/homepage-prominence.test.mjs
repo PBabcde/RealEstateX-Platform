@@ -10,6 +10,14 @@ const homepageManagement = readFileSync(
   new URL("../src/pages/homepage-management.tsx", import.meta.url),
   "utf8",
 );
+const appRoutes = readFileSync(
+  new URL("../src/App.tsx", import.meta.url),
+  "utf8",
+);
+const architectPage = readFileSync(
+  new URL("../src/pages/ai-architect.tsx", import.meta.url),
+  "utf8",
+);
 const homepageModules = readFileSync(
   new URL("../src/components/homepage-modules.tsx", import.meta.url),
   "utf8",
@@ -205,9 +213,20 @@ test("publish entry is prominent on homepage and Catch concepts open in admin", 
   assert.match(homepageManagement, /data-testid=\{`feedback-catch-action-\$\{item\.id\}`\}/u);
   assert.match(homepageManagement, /CatchGenerationAction/u);
   assert.match(oneTouchWorkflow, /data-testid="button-generate-catch-concepts"/u);
-  assert.match(oneTouchWorkflow, /data-testid="button-approve-news-/u);
-  assert.match(oneTouchWorkflow, /data-testid="button-publish-news-/u);
-  assert.match(oneTouchWorkflow, /Niets wordt gepubliceerd/u);
+  assert.match(oneTouchWorkflow, /button-approve-news-\$\{post\.id\}/u);
+  assert.match(oneTouchWorkflow, /button-publish-news-\$\{post\.id\}/u);
+  assert.match(oneTouchWorkflow, /niets wordt gepubliceerd/iu);
+});
+
+test("AI architect is reachable from high-score Catches and keeps the stated safety limits visible", () => {
+  assert.match(appRoutes, /path="\/ai-architect"/u);
+  assert.match(homepageModules, /link-ai-architect-high-score-\$\{item\.id\}/u);
+  assert.match(homepageModules, /match\.score >= 70/u);
+  assert.match(homepageManagement, /link-ai-architect-catch-\$\{item\.id\}/u);
+  assert.match(architectPage, /text-prefilled-catch-score/u);
+  assert.match(architectPage, /text-ai-architect-disclaimer/u);
+  assert.match(architectPage, /Bestand blijft in deze browser/u);
+  assert.match(architectPage, /Geen OCR, beeldherkenning/u);
 });
 
 test("daily Catch highlight and single search field appear before the hero", () => {

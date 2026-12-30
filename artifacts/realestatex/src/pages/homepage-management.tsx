@@ -277,6 +277,7 @@ export function CatchAdminSection() {
               </div>
               <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-start">
                 <Link href={`/control-room/catch-creatie?catchId=${encodeURIComponent(item.id)}`} className="rounded-lg border border-[#b9d2c2] px-3 py-2 text-[11px] font-bold text-[#287b6a]" data-testid={`link-catch-scenario-${item.id}`}>Scenario</Link>
+                <Link href={`/ai-architect?${new URLSearchParams({ address: item.address ?? "", area: item.floorAreaSqm == null ? "" : String(item.floorAreaSqm) }).toString()}`} className="inline-flex min-h-12 items-center justify-center rounded-lg border border-[#9ab99f] bg-[#edf5ed] px-4 py-3 text-sm font-bold text-[#315b40]" data-testid={`link-ai-architect-catch-${item.id}`}>AI-architect concept</Link>
                 <button type="button" onClick={() => edit(item)} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold" data-testid={`button-edit-catch-${item.id}`}>Bewerken</button>
                 {!item.isActive && !isValidCatchSourceInput(item.sourceLabel ?? "", item.sourceUrl ?? "") && <div className="flex w-full flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 sm:min-w-72 sm:max-w-md">
                   <p className="text-sm font-bold text-amber-950">Stap 3 geblokkeerd: bron-URL ontbreekt</p>

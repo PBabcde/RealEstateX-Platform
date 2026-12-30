@@ -112,7 +112,8 @@ export function NewsfeedPublishWorkflow() {
   const updatePost = useUpdateHomepageNewsfeedPost();
   const [approved, setApproved] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<Record<string, { state: "pending" | "success" | "error"; message: string }>>({});
-  const drafts = (posts.data ?? []).filter((post) => !post.isPublished && post.archiveStatus !== "archived");
+  const drafts = (posts.data ?? []).filter((post) =>
+    post.archiveStatus !== "archived" && (!post.isPublished || feedback[post.id]?.state === "success"));
 
   async function publish(post: NewsfeedPost) {
     if (!approved[post.id] || !hasHttpsSource(post)) return;
@@ -145,11 +146,11 @@ export function NewsfeedPublishWorkflow() {
           return <article key={post.id} className="rounded-xl border border-border bg-background p-4" data-testid={`newsfeed-draft-${post.id}`}>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-bold">{post.title}</h3>
-              <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold">Concept</span>
+              <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold">{post.isPublished ? "Gepubliceerd" : "Concept"}</span>
             </div>
             <p className="mt-2 text-sm leading-6">{post.summary}</p>
             <p className="mt-2 text-xs text-muted-foreground">{post.sourceLabel || "Bronnaam ontbreekt"}{post.sourceUrl ? <> · <a className="underline" href={post.sourceUrl} target="_blank" rel="noreferrer">bron openen</a></> : " · bron-URL ontbreekt"} · {post.whyRelevant || "Waarom relevant: niet ingevuld"}</p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {!post.isPublished && <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <button type="button" disabled={approvedForSession || !ready} onClick={() => { setApproved((current) => ({ ...current, [post.id]: true })); setFeedback((current) => ({ ...current, [post.id]: { state: "success", message: "Goedgekeurd voor deze beheersessie. Publiceren is nog een aparte stap." } })); }} className="inline-flex min-h-14 touch-manipulation items-center justify-center gap-2 rounded-xl border border-[#9ab99f] bg-[#edf5ed] px-4 py-3 text-base font-bold text-[#315b40] disabled:opacity-55" data-testid={`button-approve-news-${post.id}`}>
                 <Check size={19} />{approvedForSession ? "Goedgekeurd" : "Goedkeuren"}
               </button>
@@ -157,8 +158,8 @@ export function NewsfeedPublishWorkflow() {
                 {state?.state === "pending" ? <LoaderCircle size={19} className="animate-spin" /> : null}
                 {state?.state === "pending" ? "Publiceren…" : "Publiceren"}
               </button>
-            </div>
-            {!ready && <p className="mt-2 text-sm font-semibold text-amber-800" role="status">Publiceren geblokkeerd: vul eerst een bronnaam en geldige HTTPS-bronlink in bij het nieuwsconcept.</p>}
+            </div>}
+            {!post.isPublished && !ready && <p className="mt-2 text-sm font-semibold text-amber-800" role="status">Publiceren geblokkeerd: vul eerst een bronnaam en geldige HTTPS-bronlink in bij het nieuwsconcept.</p>}
             {state && <p className={`mt-2 text-sm font-semibold ${state.state === "error" ? "text-destructive" : "text-[#315b40]"}`} role={state.state === "error" ? "alert" : "status"} data-state={state.state} data-testid={`feedback-news-${post.id}`}>{state.message}</p>}
           </article>;
         })}</div>

@@ -122,9 +122,9 @@ try {
   assert.match(draftBefore.sourceHint, /geldige HTTPS-bronlink/u);
   await evaluate(`(() => {
     const input = document.querySelector('[data-testid="input-catch-source-url-inline-b0242026-1228-4d24-9240-000000000001"]');
-    input.value = "https://pararius.example/boerenstraat-24";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setValue.call(input, "https://pararius.example/boerenstraat-24");
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "https://pararius.example/boerenstraat-24" }));
     document.querySelector('[data-testid="button-save-catch-source-url-b0242026-1228-4d24-9240-000000000001"]').click();
   })()`);
   await waitFor(`document.querySelector('[data-testid="feedback-catch-action-b0242026-1228-4d24-9240-000000000001"]')?.dataset.state === "success"`, "Bronlink-feedback verscheen niet.");
