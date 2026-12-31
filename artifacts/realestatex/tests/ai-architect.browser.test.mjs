@@ -32,7 +32,7 @@ let closeBrowser;
 
 try {
   await writeFile(uploadPath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p7sAAAAASUVORK5CYII=", "base64"));
-  const url = `http://127.0.0.1:${port}/tests/ai-architect.browser.html?address=Boerenstraat%2024%2C%20Gorinchem&area=290&score=55`;
+  const url = `http://127.0.0.1:${port}/tests/ai-architect.browser.html?address=Boerenstraat%2024%2C%20Gorinchem&area=290&score=55&catchId=daily-catch-1`;
   for (let attempt = 0; ; attempt++) {
     try {
       if ((await fetch(url)).ok) break;
@@ -98,11 +98,13 @@ try {
     address: document.querySelector('[data-testid="input-architect-address"]')?.value,
     area: document.querySelector('[data-testid="input-architect-area"]')?.value,
     score: document.querySelector('[data-testid="text-prefilled-catch-score"]')?.textContent,
+    premiumLink: document.querySelector('[data-testid="link-ai-architect-premium-project-leader"]')?.getAttribute("href"),
     disclaimer: document.querySelector('[data-testid="text-ai-architect-disclaimer"]')?.textContent
   })`);
   assert.equal(prefill.address, "Boerenstraat 24, Gorinchem");
   assert.equal(prefill.area, "290");
   assert.match(prefill.score, /55\/100/u);
+  assert.match(prefill.premiumLink, /ai-projectleider-premium\?catchId=daily-catch-1/u);
   assert.match(prefill.disclaimer, /geen bouwtekening en geen vergunningadvies/u);
 
   const fileDisabledBeforeRights = await evaluate(`document.querySelector('[data-testid="input-architect-file"]')?.disabled`);

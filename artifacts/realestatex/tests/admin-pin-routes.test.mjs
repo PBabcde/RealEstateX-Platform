@@ -31,9 +31,18 @@ test("all administrator pages, including Golden profile management, retain the s
     "/control-room/catch-creatie",
     "/control-room/content-autopilot",
     "/control-room/golden-members",
+    "/ai-projectleider-premium",
   ]) {
     assert.match(appSource, new RegExp(`<Route path="${path}"><AdminProtectedPage>`), `${path} must remain admin-protected`);
   }
+});
+
+test("Premium project leader stays behind the existing AdminProtectedPage gate", () => {
+  assert.match(
+    appSource,
+    /<Route path="\/ai-projectleider-premium"><AdminProtectedPage><AiProjectleiderPremiumPage \/><\/AdminProtectedPage><\/Route>/u,
+  );
+  assert.match(appSource, /function AdminProtectedPage[\s\S]*?adminSession\.data\?\.authenticated[\s\S]*?role === 'admin'/u);
 });
 
 test("PIN-only Golden profile management is protected and remains browser-local", () => {

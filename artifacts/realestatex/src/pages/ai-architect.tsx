@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, FileImage, FileText, LoaderCircle, Sparkles, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, FileImage, FileText, LoaderCircle, ShieldCheck, Sparkles, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import {
   AI_ARCHITECT_DISCLAIMER,
@@ -37,7 +37,7 @@ const riskChecks = [
 ];
 
 function prefillFromUrl() {
-  if (typeof window === "undefined") return { address: "", area: "", score: null as number | null };
+  if (typeof window === "undefined") return { address: "", area: "", score: null as number | null, catchId: null as string | null };
   const params = new URLSearchParams(window.location.search);
   const scoreValue = params.get("score")?.trim() ?? "";
   const rawScore = scoreValue ? Number(scoreValue) : Number.NaN;
@@ -46,6 +46,7 @@ function prefillFromUrl() {
     address: params.get("address")?.slice(0, 240) ?? "",
     area: areaValue ? areaValue.slice(0, 12) : "",
     score: Number.isFinite(rawScore) && rawScore >= 0 && rawScore <= 100 ? rawScore : null,
+    catchId: params.get("catchId")?.trim().slice(0, 120) || null,
   };
 }
 
@@ -134,6 +135,7 @@ export function AiArchitectTool() {
         <h1 className="display mt-2 text-3xl font-bold tracking-[-.05em] sm:text-4xl">AI-architect concept</h1>
         <p className="mt-3 max-w-3xl text-base leading-7 text-[#52675a]">Maak op basis van ingevoerde m² enkele rekenkundige indelingsscenario’s. Dit is regelgebaseerde oppervlaktemath, geen AI-beeld- of bouwkundige analyse.</p>
         {prefill.score != null && <p className="mt-3 inline-flex rounded-full bg-white px-3 py-2 text-sm font-bold text-[#315b40]" data-testid="text-prefilled-catch-score">Catch-score als referentie: {prefill.score}/100 · geen punten toegevoegd aan de indelingsvarianten</p>}
+        {prefill.catchId && <Link href={`/ai-projectleider-premium?${new URLSearchParams({ catchId: prefill.catchId }).toString()}`} className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl border border-[#b48f55] bg-[#f8f0df] px-4 py-3 text-sm font-bold text-[#604c2b]" data-testid="link-ai-architect-premium-project-leader"><ShieldCheck size={16} aria-hidden="true" /> AI Projectleider Premium · PIN vereist</Link>}
         <p className="mt-4 rounded-xl border border-[#c7d7c5] bg-white p-4 text-sm font-semibold leading-6 text-[#3e5844]" data-testid="text-ai-architect-disclaimer">{AI_ARCHITECT_DISCLAIMER}</p>
       </header>
 

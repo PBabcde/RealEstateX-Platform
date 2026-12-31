@@ -16,6 +16,8 @@
     "test:homepage-publish-browser": "node ./tests/catch-admin-publish.browser.test.mjs",
     "test:ai-architect": "tsx --test ./tests/ai-architect.test.mjs",
     "test:ai-architect-browser": "node ./tests/ai-architect.browser.test.mjs",
+    "test:ai-projectleader-premium": "tsx --test ./tests/ai-project-leader-premium.test.mjs",
+    "test:ai-projectleader-premium-browser": "node ./tests/ai-projectleader-premium.browser.test.mjs",
     "test:property-enrichment-route": "tsx --test ../api-server/tests/property-enrichment-route.test.mjs",
     "test:catch-carousel": "tsx --test ./tests/catch-carousel.test.mjs",
     "test:catch-scan-queue": "tsx --test ./tests/catch-scan-queue.test.mjs",

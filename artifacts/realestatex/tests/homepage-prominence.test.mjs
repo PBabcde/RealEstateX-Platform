@@ -229,6 +229,18 @@ test("AI architect is reachable from high-score Catches and keeps the stated saf
   assert.match(architectPage, /Geen OCR, beeldherkenning/u);
 });
 
+test("Premium project-leader entry is limited to the high-score current daily Catch", () => {
+  assert.match(homepageModules, /dailyCatchId=\{dailyCatch\?\.id \?\? null\}/u);
+  assert.match(homepageModules, /dailyCatchId === item\.id && match\.score != null && match\.score >= 70/u);
+  assert.match(homepageModules, /link-premium-project-leader-\$\{item\.id\}/u);
+  assert.match(homepageModules, /catchId: item\.id/u);
+  assert.match(appRoutes, /<Route path="\/ai-projectleider-premium"><AdminProtectedPage>/u);
+  assert.match(
+    readFileSync(new URL("../src/pages/ai-projectleider-premium.tsx", import.meta.url), "utf8"),
+    /isCurrentDailyCatch\(dailyCatch, catchId\)/u,
+  );
+});
+
 test("daily Catch highlight and single search field appear before the hero", () => {
   const quickSearch = landing.indexOf("<CatchQuickStart />");
   const dailyCatch = landing.indexOf("<HomepageCatchOfTheDay />");
