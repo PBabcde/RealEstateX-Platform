@@ -81,7 +81,7 @@ try {
   await send("Page.navigate", { url });
   const evaluate = async (expression) => {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (result.exceptionDetails) throw new Error(result.result?.description ?? result.exceptionDetails.text);
+    if (result.exceptionDetails) throw new Error(`${expression}: ${result.result?.description ?? result.exceptionDetails.text}`);
     return result.result?.value;
   };
   const waitFor = async (expression, message) => {
@@ -95,7 +95,7 @@ try {
 
   await waitFor(`Boolean(document.querySelector('[data-testid="panel-project-leader-agents"]'))`, "Projectleiderpaneel verscheen niet.");
   await evaluate(`document.querySelector('[data-testid="button-project-leader-generate"]').click()`);
-  await waitFor(`document.querySelector('[data-testid="status-project-leader-success"]')`, "Succesfeedback verscheen niet.");
+  await waitFor(`Boolean(document.querySelector('[data-testid="status-project-leader-success"]'))`, "Succesfeedback verscheen niet.");
   assert.equal(await evaluate(`document.querySelectorAll('[data-testid^="card-project-agent-"]').length`), 5);
   assert.equal(await evaluate(`document.querySelectorAll('[data-testid^="project-next-check-"]').length`), 3);
   assert.match(await evaluate(`document.querySelector('[data-testid="text-project-x-factor-reasons-heading"]')?.textContent`), /Dit object is uniek omdat/u);
@@ -106,7 +106,7 @@ try {
   await evaluate(`document.querySelector('[data-testid="button-fixture-remove-candidate"]').click()`);
   await evaluate(`document.querySelector('[data-testid="button-fixture-clear-intake"]').click()`);
   await evaluate(`document.querySelector('[data-testid="button-project-leader-generate"]').click()`);
-  await waitFor(`document.querySelector('[data-testid="status-project-leader-error"]')`, "Eerlijke foutfeedback verscheen niet.");
+  await waitFor(`Boolean(document.querySelector('[data-testid="status-project-leader-error"]'))`, "Eerlijke foutfeedback verscheen niet.");
   assert.equal(await evaluate(`document.querySelector('[data-testid="text-project-verdict"]')?.textContent`), reportBeforeFailure);
   assert.equal(await evaluate(`document.querySelectorAll('[data-testid^="card-project-agent-"]').length`), 5);
   assert.ok((await evaluate(`document.documentElement.scrollWidth <= window.innerWidth`)), "Mobiele layout veroorzaakt horizontale overflow.");

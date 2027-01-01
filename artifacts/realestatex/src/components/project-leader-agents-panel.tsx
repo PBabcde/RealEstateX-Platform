@@ -375,7 +375,7 @@ export function ProjectLeaderAgentsPanel({
                   </div>
                   <p className="mt-1.5 text-[11px] font-semibold leading-4 text-[#667b69]" data-testid={`status-public-source-${item.id}`}>{item.status}</p>
                   <p className="mt-1.5 flex-1 text-xs leading-5 text-[#7a8679]">{item.detail}</p>
-                  {item.sourceUrl && <a className="mt-2 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[#416d61] underline underline-offset-2" href={item.sourceUrl} target="_blank" rel="noreferrer" data-testid={`link-public-source-${item.id}`}>Broninformatie <ArrowUpRight size={13} aria-hidden="true" /></a>}
+                  {"sourceUrl" in item && item.sourceUrl && <a className="mt-2 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[#416d61] underline underline-offset-2" href={item.sourceUrl} target="_blank" rel="noreferrer" data-testid={`link-public-source-${item.id}`}>Broninformatie <ArrowUpRight size={13} aria-hidden="true" /></a>}
                 </li>)}
               </ul>
               <p className="mt-3 text-[10px] leading-4 text-[#7a8679]">Een gekoppelde adapterstatus bewijst op zichzelf geen geslaagde of geplande live bronrun.</p>

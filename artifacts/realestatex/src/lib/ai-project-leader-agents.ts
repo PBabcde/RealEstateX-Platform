@@ -14,7 +14,7 @@ import {
   type HiddenOpportunityCandidate,
 } from "./hidden-opportunity-score";
 import { PUBLIC_SOURCE_CATALOG } from "./public-source-catalog";
-import { scoreEliCriteria, type MatchScore } from "./catch-golden";
+import { scoreEliCriteria } from "./catch-golden";
 
 export const PROJECT_LEADER_AGENTS = [
   { id: "scoutx", name: "ScoutX", role: "Bronnen en kandidaat-intake" },
@@ -102,6 +102,31 @@ function validSourceUrl(value: string | null | undefined): string | null {
   }
 }
 
+function parseEvidenceNumber(value: string): number | null {
+  let numeric = value.replace(/[^\d,.-]/gu, "");
+  if (!numeric || !/\d/u.test(numeric)) return null;
+  const comma = numeric.lastIndexOf(",");
+  const dot = numeric.lastIndexOf(".");
+  if (comma >= 0 && dot >= 0) {
+    const decimalSeparator = comma > dot ? "," : ".";
+    const thousandsSeparator = decimalSeparator === "," ? "." : ",";
+    numeric = numeric.replaceAll(thousandsSeparator, "");
+    if (decimalSeparator === ",") numeric = numeric.replace(",", ".");
+  } else if (comma >= 0) {
+    const decimals = numeric.length - comma - 1;
+    numeric = decimals > 0 && decimals <= 2
+      ? numeric.replace(",", ".")
+      : numeric.replaceAll(",", "");
+  } else if (dot >= 0) {
+    const decimals = numeric.length - dot - 1;
+    numeric = decimals === 3
+      ? numeric.replaceAll(".", "")
+      : numeric;
+  }
+  const parsed = Number(numeric);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function sourceEvidence(candidate: HomepageCatch | null, keys: readonly string[]): AgentEvidenceItem | null {
   if (!candidate?.featureEvidence) return null;
   const acceptedKeys = new Set(keys.map((key) => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLocaleLowerCase("nl-NL")));
@@ -110,11 +135,11 @@ function sourceEvidence(candidate: HomepageCatch | null, keys: readonly string[]
     const normalizedKey = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLocaleLowerCase("nl-NL");
     if (!acceptedKeys.has(normalizedKey)) continue;
     const sourceUrl = validSourceUrl(item.sourceUrl);
-    if (!sourceUrl || !item.citationExcerpt.trim()) continue;
+    if (!sourceUrl || item.citationExcerpt.trim().length < 20) continue;
     return {
       label: key,
       value: item.value.trim(),
-      sourceLabel: item.sourceName?.trim() || new URL(sourceUrl).hostname,
+      sourceLabel: new URL(sourceUrl).hostname,
       sourceUrl,
       confidence: "bronverwijzing",
     };
@@ -207,7 +232,7 @@ export function buildProjectLeaderReport(
     featureEvidence: {},
   };
   const hiddenOpportunity = scoreHiddenOpportunity(hiddenCandidate);
-  const eliScore: MatchScore | null = candidate ? scoreEliCriteria(candidate) : null;
+  const eliScore = candidate ? scoreEliCriteria(candidate) : null;
   const architect = candidate?.floorAreaSqm
     ? generateArchitectVariants({ totalAreaSqm: candidate.floorAreaSqm, preset: "owner_3x50" })
     : null;
@@ -218,9 +243,7 @@ export function buildProjectLeaderReport(
   const areaEvidence = catchEvidence(candidate, "Vloeroppervlakte", candidate?.floorAreaSqm);
   const sourceEvidenceItem = catchEvidence(candidate, "Objectbron", candidate?.sourceLabel);
   const localSalePriceEvidence = sourceEvidence(candidate, ["sale_price_per_sqm", "verkoopprijs_per_m2", "local_sale_price_sqm"]);
-  const salePrice = localSalePriceEvidence
-    ? Number(localSalePriceEvidence.value.replace(/[^\d,.]/gu, "").replace(",", "."))
-    : null;
+  const salePrice = localSalePriceEvidence ? parseEvidenceNumber(localSalePriceEvidence.value) : null;
   const purchaseRecoverySqm = candidate?.askingPrice != null && salePrice !== null && Number.isFinite(salePrice) && salePrice > 0
     ? Math.ceil(candidate.askingPrice / salePrice)
     : null;

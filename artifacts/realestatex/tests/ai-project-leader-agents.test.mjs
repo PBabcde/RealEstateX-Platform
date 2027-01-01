@@ -102,6 +102,22 @@ describe("RealEstateX five-agent project-leader report", () => {
     assert.ok(investment?.unknowns.some((item) => /huurvraag/u.test(item)));
   });
 
+  it("parses a cited Dutch sale price before estimating purchase-recovery area", () => {
+    const report = buildProjectLeaderReport({
+      ...candidate,
+      featureEvidence: {
+        ...candidate.featureEvidence,
+        sale_price_per_sqm: {
+          value: "€3.500 per m²",
+          sourceUrl: "https://example.test/local-sales",
+          citationExcerpt: "Gedateerde lokale verkoopreferentie met bronvermelding.",
+        },
+      },
+    });
+    const investment = report.agents.find((agent) => agent.id === "investmentx");
+    assert.match(investment?.summary ?? "", /186 m² op basis van geciteerd €3\.500\/m²/u);
+  });
+
   it("shows permission-gated source categories without claiming connected auction or government supply", () => {
     const report = buildProjectLeaderReport(candidate);
     const auction = report.sourceInventory.find((item) => item.id === "executive_auction");
