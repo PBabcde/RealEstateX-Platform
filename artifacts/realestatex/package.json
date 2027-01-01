@@ -17,6 +17,8 @@
     "test:ai-architect": "tsx --test ./tests/ai-architect.test.mjs",
     "test:ai-architect-browser": "node ./tests/ai-architect.browser.test.mjs",
     "test:ai-projectleader-premium": "tsx --test ./tests/ai-project-leader-premium.test.mjs",
+    "test:ai-projectleader-agents": "tsx --test ./tests/ai-project-leader-agents.test.mjs",
+    "test:ai-projectleader-agents-browser": "node ./tests/project-leader-agents.browser.test.mjs",
     "test:ai-projectleader-premium-browser": "node ./tests/ai-projectleader-premium.browser.test.mjs",
     "test:hidden-opportunity": "tsx --test ./tests/hidden-opportunity-score.test.mjs && node --test ./tests/hidden-opportunity-ui.test.mjs",
     "test:hidden-opportunity-browser": "node ./tests/hidden-opportunity.browser.test.mjs",

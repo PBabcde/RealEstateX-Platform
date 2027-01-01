@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowUpRight, CircleHelp, ShieldCheck } from "lucide-react";
+import type { ReactNode } from "react";
 import type { HomepageCatch } from "@workspace/api-client-react";
 import type { PremiumAnalysisResult, PremiumInputs } from "@/lib/ai-project-leader-premium";
 
@@ -12,6 +13,7 @@ export interface AiProjectleiderPremiumViewProps {
   inputs: PremiumInputs;
   onInputChange: (name: keyof PremiumInputs, value: string) => void;
   result: PremiumAnalysisResult | null;
+  agentPanel?: ReactNode;
 }
 
 const disclaimer =
@@ -192,7 +194,7 @@ function VariantCard({ variant, index }: { variant: Record<string, unknown>; ind
 }
 
 export function AiProjectleiderPremiumView({
-  candidate, mode, errorMessage, emptyMessage, onRetry, onBack, inputs, onInputChange, result,
+  candidate, mode, errorMessage, emptyMessage, onRetry, onBack, inputs, onInputChange, result, agentPanel,
 }: AiProjectleiderPremiumViewProps) {
   const inputEntries = Object.entries(inputs) as Array<[keyof PremiumInputs, string]>;
   const record = resultRecord(result);
@@ -222,6 +224,8 @@ export function AiProjectleiderPremiumView({
         <p className="mt-5 border-t border-[#d9e1d5] pt-4 text-xs leading-5 text-[#657568]" data-testid="text-premium-scope">Deze presentatie berekent of verifieert niets zelf. Resultaten en invoer worden door de bovenliggende analyse aangeleverd; er worden geen gegevens opgeslagen of verzonden.</p>
           <p className="mt-2 text-xs leading-5 text-[#657568]" data-testid="text-premium-model-limit">Rekenmodel op ingevoerde bandbreedtes; geen externe AI-modelvoorspelling en geen Premium-abonnement of betaling geactiveerd.</p>
       </header>
+
+      {agentPanel}
 
       {mode === "loading" && <section className={`${panel} mt-5`} role="status" aria-label="Catch-analyse laden" data-testid="status-premium-loading">
         <div className="skeleton h-4 w-40 rounded" /><div className="skeleton mt-4 h-8 max-w-lg rounded" /><div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="skeleton h-20 rounded-xl" /><div className="skeleton h-20 rounded-xl" /><div className="skeleton h-20 rounded-xl" /></div>
