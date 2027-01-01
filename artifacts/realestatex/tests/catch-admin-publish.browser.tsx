@@ -37,6 +37,22 @@ const testItems = [
     ownerEntered: true,
     sourceLabel: "Testbron",
     sourceUrl: "https://example.org/catch",
+    propertyType: "Kerk",
+    transformationPotential: "Splitsing mogelijk",
+    energyLabel: "F",
+    vacancyStatus: "yes",
+    featureEvidence: {
+      floor_area: {
+        value: "147 m²",
+        sourceUrl: "https://example.org/catch",
+        citationExcerpt: "Testcitaat dat de vloeroppervlakte van 147 vierkante meter bevestigt.",
+      },
+      plot_area_sqm: {
+        value: "1.200 m² perceel",
+        sourceUrl: "https://example.org/catch",
+        citationExcerpt: "Een testcitaat dat de perceeloppervlakte van 1.200 vierkante meter bevestigt.",
+      },
+    },
     isActive: false,
     publishedAt: null,
     createdAt: "2026-12-30T12:00:00.000Z",

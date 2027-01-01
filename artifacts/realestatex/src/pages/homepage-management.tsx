@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ApiError,
@@ -23,6 +23,14 @@ import { ArrowLeft, ArrowUpRight, Check, FileSearch, Plus, ScanSearch, ShieldChe
 import { isValidCatchSourceInput } from "@/lib/catch-creation";
 import { CatchScannerWorkspace } from "@/components/catch-scanner-workspace";
 import { CatchGenerationAction, NewsfeedPublishWorkflow } from "@/components/one-touch-publish-workflow";
+import { HiddenOpportunityFilterChips } from "@/components/hidden-opportunity-filter-chips";
+import { HiddenOpportunityPanel } from "@/components/hidden-opportunity-panel";
+import {
+  matchesHiddenOpportunityFilter,
+  scoreHiddenOpportunity,
+  sortByHiddenOpportunity,
+  type HiddenOpportunityFilterId,
+} from "@/lib/hidden-opportunity-score";
 
 const inputClass = "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm";
 const panelClass = "rounded-2xl border border-border bg-card p-5 sm:p-7";
@@ -124,6 +132,12 @@ function errorText(error: unknown) {
 export function CatchAdminSection() {
   const queryClient = useQueryClient();
   const items = useListAdminHomepageCatchItems({ query: { retry: false, queryKey: getListAdminHomepageCatchItemsQueryKey() } });
+  const [hiddenFilter, setHiddenFilter] = useState<HiddenOpportunityFilterId>("all");
+  const [sortByPotential, setSortByPotential] = useState(false);
+  const visibleCatchItems = useMemo(() => {
+    const filtered = (items.data ?? []).filter((item) => matchesHiddenOpportunityFilter(item, hiddenFilter));
+    return sortByPotential ? sortByHiddenOpportunity(filtered) : filtered;
+  }, [items.data, hiddenFilter, sortByPotential]);
   const form = useForm<CatchFormValues>({ defaultValues: emptyValues });
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -267,13 +281,20 @@ export function CatchAdminSection() {
     </Form>
     <div id="catch-concept-list" className="mt-8 scroll-mt-6 border-t border-border pt-6" data-testid="catch-concept-list">
       <div className="flex items-end justify-between gap-3"><div><p className="mono text-[9px] uppercase tracking-[.15em] text-[#7c8a7d]">Werkvoorraad</p><h3 className="display mt-1 text-xl font-bold">Concepten en publicaties</h3></div><span className="text-[10px] text-muted-foreground">Maximaal drie tegelijk gepubliceerd</span></div>
+      <HiddenOpportunityFilterChips
+        selected={hiddenFilter}
+        onSelect={setHiddenFilter}
+        sortByPotential={sortByPotential}
+        onSortByPotentialChange={setSortByPotential}
+      />
       <div className="mt-4 space-y-2">
         {items.isLoading ? <div className="skeleton h-20 rounded-xl" role="status" aria-label="Catch-items laden" />
           : items.isError ? <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-xs text-destructive" role="alert" data-testid="error-catch-list">Catch-items konden niet worden geladen. <button onClick={() => items.refetch()} className="ml-1 font-bold underline" data-testid="button-retry-catch-list">Opnieuw proberen</button></div>
-            : items.data?.length ? items.data.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between" data-testid={`admin-catch-item-${item.id}`}>
+            : visibleCatchItems.length ? visibleCatchItems.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between" data-testid={`admin-catch-item-${item.id}`}>
               <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h4 className="text-sm font-bold">{item.title || "Titel onbekend"}</h4><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${item.isActive ? "bg-[#e5efe6] text-[#36704c]" : "bg-muted text-muted-foreground"}`} data-testid={`status-catch-${item.id}`}>{item.isActive ? "Gepubliceerd" : "Concept"}</span><span className="rounded-full bg-secondary px-2 py-1 text-[9px] font-bold">{item.ownerEntered ? "Eigenaar ingevoerd" : "Eigenaar-invoer onbekend"}</span></div>
                   <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{item.address || "Adres onbekend"} · {item.location || "Locatie onbekend"} · {item.searchRing === "ring1" ? "Ring 1 · Gorinchem e.o." : item.searchRing === "ring2" ? "Ring 2 · Het Gooi" : item.searchRing === "ring3" ? `Ring 3 · ${item.ring3Region ?? "regio onbekend"}` : "Zoekring onbekend"} · {item.propertyType || "Type onbekend"} · {euro(item.askingPrice)} · {item.sourceLabel && item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline" data-testid={`admin-source-link-${item.id}`}>{item.sourceLabel}<ArrowUpRight size={10} /></a> : item.sourceLabel ? `${item.sourceLabel} · bron-URL ontbreekt` : "Bronverwijzing onbekend"} · {item.publishedAt ? `Gepubliceerd ${new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.publishedAt))}` : "Nog niet gepubliceerd"}</p>
                   <p className="mt-2 text-sm leading-6 text-foreground" data-testid={`summary-catch-${item.id}`}>{item.summary || "Samenvatting onbekend."}</p>
+                   <HiddenOpportunityPanel candidate={item} assessment={scoreHiddenOpportunity(item)} compact />
               </div>
               <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-start">
                 <Link href={`/control-room/catch-creatie?catchId=${encodeURIComponent(item.id)}`} className="rounded-lg border border-[#b9d2c2] px-3 py-2 text-[11px] font-bold text-[#287b6a]" data-testid={`link-catch-scenario-${item.id}`}>Scenario</Link>
@@ -311,7 +332,7 @@ export function CatchAdminSection() {
                 </div>
                 <button type="button" disabled={remove.isPending} onClick={() => void deleteItem(item)} className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-2 text-[11px] font-bold text-destructive disabled:opacity-60" data-testid={`button-delete-catch-${item.id}`}><Trash2 size={12} /> Verwijderen</button>
               </div>
-            </article>) : <div className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground" data-testid="empty-admin-catches"><p className="font-semibold text-foreground">Nog geen Catch-kandidaten.</p><p className="mt-1 text-xs">Voeg een item toe als concept; het wordt niet publiek voordat je expliciet publiceert.</p></div>}
+            </article>) : items.data?.length ? <div className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground" data-testid="empty-hidden-opportunity-filter">Geen Catch voldoet aan dit filter. Kies ‘Alle objecten’ om de volledige lijst te zien.</div> : <div className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground" data-testid="empty-admin-catches"><p className="font-semibold text-foreground">Nog geen Catch-kandidaten.</p><p className="mt-1 text-xs">Voeg een item toe als concept; het wordt niet publiek voordat je expliciet publiceert.</p></div>}
       </div>
     </div>
   </section>;

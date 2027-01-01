@@ -93,6 +93,34 @@ try {
   };
 
   await waitFor(`Boolean(document.querySelector('[data-testid="admin-catch-section"]'))`, "Catch-conceptenlijst verscheen niet.");
+  await waitFor(`document.querySelectorAll('[data-testid^="admin-catch-item-"]').length === 2`, "Catch-conceptkaarten verschenen niet.");
+  const hiddenCard = await evaluate(`({
+    panel: Boolean(document.querySelector('[data-testid="panel-hidden-opportunity-b0242026-1228-4d24-9240-000000000001"]')),
+    unknowns: Array.from(document.querySelectorAll('[data-testid^="status-hidden-opportunity-factor-b0242026-1228-4d24-9240-000000000001"]')).filter((node) => node.textContent.trim() === "Onbekend").length,
+    slogan: document.querySelector('[data-testid="text-hidden-opportunity-slogan-b0242026-1228-4d24-9240-000000000001"]')?.textContent,
+    score: document.querySelector('[data-testid="status-hidden-opportunity-score-browser-publish-failure-case"]')?.textContent,
+    eliBoer: document.querySelector('[data-testid="status-eli-catch-score-b0242026-1228-4d24-9240-000000000001"]')?.textContent,
+    eliCandidate: document.querySelector('[data-testid="status-eli-catch-score-browser-publish-failure-case"]')?.textContent
+  })`);
+  assert.equal(hiddenCard.panel, true);
+  assert.equal(hiddenCard.unknowns, 9);
+  assert.equal(hiddenCard.slogan, "Niet het goedkoopste object van vandaag, maar het object met de meeste verborgen potentie.");
+  assert.match(hiddenCard.score, /8\/12 punten/u);
+  assert.match(hiddenCard.eliBoer, /Eli Catch-score: 0\/100/u);
+  assert.match(hiddenCard.eliCandidate, /Eli Catch-score: 0\/100/u);
+  await evaluate(`document.querySelector('[data-testid="button-hidden-opportunity-filter-church"]').click()`);
+  await waitFor(`document.querySelectorAll('[data-testid^="admin-catch-item-"]').length === 1`, "Kerk-filter veranderde de conceptlijst niet.");
+  assert.equal(await evaluate(`document.querySelector('[data-testid^="admin-catch-item-"]')?.dataset.testid`), "admin-catch-item-browser-publish-failure-case");
+  await evaluate(`document.querySelector('[data-testid="button-hidden-opportunity-filter-large_plot"]').click()`);
+  await waitFor(`document.querySelectorAll('[data-testid^="admin-catch-item-"]').length === 1`, "Perceelfilter veranderde de conceptlijst niet.");
+  assert.equal(await evaluate(`document.querySelector('[data-testid^="admin-catch-item-"]')?.dataset.testid`), "admin-catch-item-browser-publish-failure-case");
+  await evaluate(`document.querySelector('[data-testid="switch-hidden-opportunity-sort"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="switch-hidden-opportunity-sort"]')?.getAttribute("aria-checked") === "true"`, "Potentiesortering werd niet ingeschakeld.");
+  await evaluate(`document.querySelector('[data-testid="button-hidden-opportunity-filter-all"]').click()`);
+  await waitFor(`document.querySelectorAll('[data-testid^="admin-catch-item-"]').length === 2`, "Alle-objectenfilter herstelde de conceptlijst niet.");
+  assert.equal(await evaluate(`document.querySelector('[data-testid^="admin-catch-item-"]')?.dataset.testid`), "admin-catch-item-browser-publish-failure-case");
+  await evaluate(`document.querySelector('[data-testid="switch-hidden-opportunity-sort"]').click()`);
+  await waitFor(`document.querySelector('[data-testid="switch-hidden-opportunity-sort"]')?.getAttribute("aria-checked") === "false"`, "Huidige lijstvolgorde werd niet hersteld.");
   await evaluate(`document.querySelector('[data-testid="button-generate-catch-concepts"]').click()`);
   await waitFor(`Boolean(document.querySelector('[data-testid="feedback-generate-catch"][data-state="success"]'))`, "Genereren gaf geen succesfeedback.");
   const generatedState = await evaluate(`({

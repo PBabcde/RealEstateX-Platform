@@ -7,6 +7,8 @@ import {
 import { ArrowLeft, ArrowRight, CircleAlert, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { calculateCatchSplitScenario } from "@/lib/catch-creation";
+import { HiddenOpportunityPanel } from "@/components/hidden-opportunity-panel";
+import { scoreHiddenOpportunity } from "@/lib/hidden-opportunity-score";
 
 const fieldClass = "mt-1.5 w-full rounded-xl border border-[#d6d8ca] bg-[#fffefa] px-3.5 py-3 text-sm text-[#2d4037] outline-none transition focus:border-[#55775f] focus:ring-2 focus:ring-[#55775f]/15";
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -123,6 +125,12 @@ export function CatchCreationPage() {
           <div className="mt-5 flex gap-3 rounded-xl border border-[#e6dfca] bg-[#faf7ed] p-4 text-[11px] leading-5 text-[#75694e]"><CircleAlert size={16} className="mt-0.5 shrink-0" /><p><strong>Aannames, geen feiten.</strong> Ontbrekende aankoop-, installatie-, renovatie- of verdelingsinvoer houdt investering onbekend. Huur en verkoop gebruiken alleen wat hierboven is ingevuld. Uitkomsten zijn bruto en houden geen rekening met financiering, belastingen, leegstand, transactiekosten of onderhoud.</p></div>
         </article>
       </section>
+
+      {selected && <HiddenOpportunityPanel
+        candidate={selected}
+        assessment={scoreHiddenOpportunity(selected)}
+        showSourceCategories
+      />}
 
       <section className="rounded-2xl border border-[#cfdccf] bg-[#edf3ee] p-5 sm:p-7" aria-labelledby="scenario-results-title">
         <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="mono text-[9px] uppercase tracking-[.16em] text-[#64806d]">Rekenuitkomst · lokaal in deze sessie</p><h2 id="scenario-results-title" className="display mt-2 text-2xl font-bold tracking-[-.04em] text-[#263b34]">Scenario-overzicht</h2></div><span className="rounded-full border border-[#d2ddd1] bg-[#f9fbf7] px-3 py-2 text-[10px] font-bold text-[#55705d]">{unitCount} eenheden · {ownerUseValid ? `${scenario.rentedUnits} verhuur- of ${scenario.saleUnits} verkoop-eenheden` : "verdeling onbekend"}</span></div>
